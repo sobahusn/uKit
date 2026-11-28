@@ -1,17 +1,55 @@
-import { type Component, Renderer } from "@effect/ui";
+import { type Component, Renderer, type View as EffectView } from "@effect/ui";
+import { Native } from "@effect/ui-native";
 import { Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Crop,
+  Download,
+  FileCode2,
+  FileImage,
+  FilePlus2,
+  FolderOpen,
+  FolderUp,
+  GripVertical,
+  HardDrive,
+  History,
+  ImagePlus,
+  Images,
+  Info,
+  LayoutGrid,
+  Menu,
+  Minimize2,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Scissors,
+  Share2,
+  SlidersHorizontal,
+  Trash2,
+  UserSquare2,
+  WifiOff,
+  X,
+} from "lucide-react-native";
 import React, {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { EnginesLive } from "./EnginesLayer";
-import { FileSystemLive } from "./FileSystemLayer";
-import { HistoryLive } from "./HistoryLayer";
-import { PickerLive } from "./PickerLayer";
+import {
+  Modal as RNModal,
+  Pressable,
+  ScrollView,
+  Switch as RNSwitch,
+  Text as RNText,
+  TextInput as RNTextInput,
+  View as RNView,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import type { UkitIconName } from "../components/ui/Icon";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
@@ -19,26 +57,196 @@ import {
   ShareHistoryEntryCommand,
 } from "../features/history/History.commands";
 import {
+  ClearTempCacheFromDrawerCommand,
+  LoadHomeDefaultsCommand,
+  PickDropzoneDocumentsCommand,
+  PickDropzoneGalleryCommand,
+  PickForToolCommand,
+} from "../features/home/Home.commands";
+import {
+  LoadSettingsCommand,
+  PurgeAllDataCommand,
+  SaveSettingsCommand,
+} from "../features/settings/Settings.commands";
+import {
+  InspectPdfPagesCommand,
   PickDocumentsCommand,
   PickImagesCommand,
   ProcessFilesCommand,
   SaveOutputCommand,
   ShareOutputCommand,
 } from "../features/workspace/Workspace.commands";
+import { EnginesLive } from "./EnginesLayer";
+import { FileSystemLive } from "./FileSystemLayer";
+import { HistoryLive } from "./HistoryLayer";
+import { PickerLive } from "./PickerLayer";
+import { SettingsLive } from "./SettingsLayer";
 
-interface StateNode {
+interface BridgeNode {
+  readonly id: number;
   readonly _tag: "Element" | "Text";
-  parent?: StateNode | undefined;
-  readonly children: StateNode[];
+  readonly tag: string;
+  text: string;
+  props: Record<string, unknown>;
+  attrs: Record<string, string>;
+  handlers: Readonly<Record<string, EffectView.Handler<unknown, any>>>;
+  eventOptions: Readonly<Record<string, EffectView.EventOptions>>;
+  dispatch: Renderer.Dispatch | undefined;
+  parent: BridgeNode | undefined;
+  readonly children: BridgeNode[];
 }
 
-function createStateHost(onCommit: () => void): Renderer.Host<StateNode> {
+const STYLE_KEYS = new Set([
+  "display",
+  "position",
+  "direction",
+  "boxSizing",
+  "flex",
+  "flexBasis",
+  "flexDirection",
+  "flexGrow",
+  "flexShrink",
+  "flexWrap",
+  "justifyContent",
+  "alignItems",
+  "alignSelf",
+  "alignContent",
+  "gap",
+  "rowGap",
+  "columnGap",
+  "width",
+  "height",
+  "minWidth",
+  "minHeight",
+  "maxWidth",
+  "maxHeight",
+  "aspectRatio",
+  "top",
+  "right",
+  "bottom",
+  "left",
+  "start",
+  "end",
+  "inset",
+  "margin",
+  "marginHorizontal",
+  "marginVertical",
+  "marginTop",
+  "marginRight",
+  "marginBottom",
+  "marginLeft",
+  "padding",
+  "paddingHorizontal",
+  "paddingVertical",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
+  "overflow",
+  "zIndex",
+  "backgroundColor",
+  "opacity",
+  "backfaceVisibility",
+  "borderWidth",
+  "borderTopWidth",
+  "borderRightWidth",
+  "borderBottomWidth",
+  "borderLeftWidth",
+  "borderColor",
+  "borderTopColor",
+  "borderRightColor",
+  "borderBottomColor",
+  "borderLeftColor",
+  "borderRadius",
+  "borderStyle",
+  "shadowColor",
+  "shadowOffset",
+  "shadowOpacity",
+  "shadowRadius",
+  "elevation",
+  "transform",
+  "color",
+  "fontFamily",
+  "fontSize",
+  "fontStyle",
+  "fontWeight",
+  "fontVariant",
+  "letterSpacing",
+  "lineHeight",
+  "textAlign",
+  "textAlignVertical",
+  "textDecorationLine",
+  "textTransform",
+]);
+
+function splitNativeProps(rawProps: Record<string, unknown>): {
+  readonly style: Record<string, unknown>;
+  readonly rest: Record<string, unknown>;
+} {
+  const style: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawProps)) {
+    if (value === undefined) continue;
+    if (STYLE_KEYS.has(key)) {
+      style[key] = value;
+    } else {
+      rest[key] = value;
+    }
+  }
+  return { style, rest };
+}
+
+function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
+  let nextId = 1;
   return {
-    createElement: () => ({ _tag: "Element", children: [] }),
-    createText: () => ({ _tag: "Text", children: [] }),
-    setText: () => {},
-    setAttr: () => {},
-    setProp: () => {},
+    createElement: (tag) => ({
+      id: nextId++,
+      _tag: "Element",
+      tag,
+      text: "",
+      props: {},
+      attrs: {},
+      handlers: {},
+      eventOptions: {},
+      dispatch: undefined,
+      parent: undefined,
+      children: [],
+    }),
+    createText: (text) => ({
+      id: nextId++,
+      _tag: "Text",
+      tag: "#text",
+      text,
+      props: {},
+      attrs: {},
+      handlers: {},
+      eventOptions: {},
+      dispatch: undefined,
+      parent: undefined,
+      children: [],
+    }),
+    setText: (node, text) => {
+      node.text = text;
+    },
+    setAttr: (node, name, value) => {
+      if (value === undefined) {
+        delete node.attrs[name];
+      } else {
+        node.attrs[name] = value;
+      }
+    },
+    setProp: (node, name, value) => {
+      if (value === undefined) {
+        delete node.props[name];
+      } else {
+        node.props[name] = value;
+      }
+    },
+    setEvents: (node, handlers, dispatch, options) => {
+      node.handlers = handlers;
+      node.dispatch = dispatch;
+      node.eventOptions = options;
+    },
     insertBefore: (parent, node, ref) => {
       if (node.parent) {
         const prevIdx = node.parent.children.indexOf(node);
@@ -73,24 +281,254 @@ function createStateHost(onCommit: () => void): Renderer.Host<StateNode> {
       if (idx < 0) return undefined;
       return node.parent.children[idx + 1];
     },
-    setEvents: () => {},
     elements: "any",
-    controlled: new Set<string>(),
+    controlled: new Set(["value", "checked", "selected", "open"]),
     runsMounts: false,
     commit: onCommit,
   };
 }
 
-const ServicesLayer = Layer.mergeAll(
+const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
+  LayoutGrid,
+  History,
+  SlidersHorizontal,
+  Menu,
+  WifiOff,
+  FilePlus2,
+  Scissors,
+  RotateCw,
+  FileImage,
+  Images,
+  Minimize2,
+  RefreshCw,
+  Crop,
+  FileCode2,
+  FolderUp,
+  FolderOpen,
+  ImagePlus,
+  GripVertical,
+  Share2,
+  Download,
+  Trash2,
+  UserSquare2,
+  X,
+  Check,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  HardDrive,
+  Info,
+};
+
+function renderBridgeNode(node: BridgeNode): React.ReactNode {
+  if (node._tag === "Text") {
+    return node.text;
+  }
+
+  const { style, rest } = splitNativeProps(node.props);
+  const children = node.children.map(renderBridgeNode);
+  const dispatch = node.dispatch;
+
+  switch (node.tag) {
+    case "ukit-icon": {
+      const iconName = rest.name as UkitIconName | undefined;
+      const IconComponent = iconName ? ICON_MAP[iconName] : undefined;
+      if (!IconComponent) return null;
+      return (
+        <IconComponent
+          key={node.id}
+          size={typeof rest.size === "number" ? rest.size : 20}
+          color={typeof rest.color === "string" ? rest.color : "#F2EFE9"}
+          strokeWidth={
+            typeof rest.strokeWidth === "number" ? rest.strokeWidth : 2
+          }
+        />
+      );
+    }
+
+    case "text":
+      return (
+        <RNText
+          key={node.id}
+          style={style as any}
+          numberOfLines={rest.numberOfLines as number | undefined}
+          ellipsizeMode={
+            rest.ellipsizeMode as
+              | "head"
+              | "middle"
+              | "tail"
+              | "clip"
+              | undefined
+          }
+          selectable={rest.selectable as boolean | undefined}
+        >
+          {children}
+        </RNText>
+      );
+
+    case "input": {
+      const inputHandler = node.handlers.input;
+      const submitHandler = node.handlers.submit;
+      return (
+        <RNTextInput
+          key={node.id}
+          style={style as any}
+          value={typeof rest.value === "string" ? rest.value : ""}
+          placeholder={rest.placeholder as string | undefined}
+          placeholderTextColor={rest.placeholderTextColor as string | undefined}
+          autoCapitalize={
+            rest.autoCapitalize as
+              | "none"
+              | "sentences"
+              | "words"
+              | "characters"
+              | undefined
+          }
+          autoCorrect={rest.autoCorrect as boolean | undefined}
+          keyboardType={rest.keyboardType as any}
+          onChangeText={
+            inputHandler && dispatch
+              ? (value) => dispatch("input", inputHandler, { value })
+              : undefined
+          }
+          onSubmitEditing={
+            submitHandler && dispatch
+              ? (evt) =>
+                  dispatch("submit", submitHandler, {
+                    value: evt.nativeEvent.text,
+                  })
+              : undefined
+          }
+        />
+      );
+    }
+
+    case "switch": {
+      const changeHandler = node.handlers.change;
+      return (
+        <RNSwitch
+          key={node.id}
+          value={Boolean(rest.value)}
+          disabled={Boolean(rest.disabled)}
+          thumbColor={rest.thumbColor as string | undefined}
+          trackColor={rest.trackColor as any}
+          ios_backgroundColor={rest.iosBackgroundColor as string | undefined}
+          onValueChange={
+            changeHandler && dispatch
+              ? (checked) => {
+                  dispatch("change", changeHandler, { checked });
+                }
+              : undefined
+          }
+        />
+      );
+    }
+
+    case "scroll":
+      return (
+        <ScrollView
+          key={node.id}
+          style={style as any}
+          horizontal={Boolean(rest.horizontal)}
+          contentContainerStyle={rest.contentContainerStyle as any}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      );
+
+    case "safeArea":
+      return (
+        <SafeAreaView key={node.id} style={style as any}>
+          {children}
+        </SafeAreaView>
+      );
+
+    case "modal": {
+      const requestCloseHandler = node.handlers.requestClose;
+      return (
+        <RNModal
+          key={node.id}
+          visible
+          transparent={Boolean(rest.transparent)}
+          animationType={
+            (rest.animationType as "none" | "slide" | "fade" | undefined) ??
+            "none"
+          }
+          onRequestClose={
+            requestCloseHandler && dispatch
+              ? () => {
+                  dispatch("requestClose", requestCloseHandler, {});
+                }
+              : undefined
+          }
+        >
+          {children}
+        </RNModal>
+      );
+    }
+
+    default: {
+      const pressHandler = node.handlers.press;
+      if (pressHandler && dispatch) {
+        const hasHardShadow =
+          typeof style.shadowOffset === "object" && style.shadowOffset !== null;
+        return (
+          <Pressable
+            key={node.id}
+            accessibilityRole={rest.role as any}
+            accessibilityLabel={rest.accessibilityLabel as string | undefined}
+            accessibilityState={rest.accessibilityState as any}
+            onPress={() => dispatch("press", pressHandler, {})}
+            style={({ pressed }) => [
+              style as any,
+              pressed &&
+                (hasHardShadow
+                  ? { transform: [{ translateX: 2 }, { translateY: 2 }], opacity: 0.92 }
+                  : { opacity: 0.8 }),
+            ]}
+          >
+            {children}
+          </Pressable>
+        );
+      }
+      return (
+        <RNView
+          key={node.id}
+          style={style as any}
+          accessibilityRole={rest.role as any}
+          accessibilityLabel={rest.accessibilityLabel as string | undefined}
+        >
+          {children}
+        </RNView>
+      );
+    }
+  }
+}
+
+const noopNativeHostOps: Native.Host["Service"] = {
+  focus: () => {},
+  blur: () => {},
+  scrollTo: () => {},
+  scrollToEnd: () => {},
+  measure: () => undefined,
+  command: () => {},
+  accessibilityEvent: () => {},
+};
+
+const BaseServicesLayer = Layer.mergeAll(
   FileSystemLive,
   PickerLive,
   EnginesLive.pipe(Layer.provide(FileSystemLive)),
   HistoryLive.pipe(Layer.provide(FileSystemLive)),
+  SettingsLive.pipe(Layer.provide(FileSystemLive)),
+  Layer.succeed(Native.Host, noopNativeHostOps),
 );
 
 const CommandsLayer = Layer.mergeAll(
   PickDocumentsCommand.layer,
   PickImagesCommand.layer,
+  InspectPdfPagesCommand.layer,
   ProcessFilesCommand.layer,
   ShareOutputCommand.layer,
   SaveOutputCommand.layer,
@@ -98,9 +536,17 @@ const CommandsLayer = Layer.mergeAll(
   DeleteHistoryEntryCommand.layer,
   ShareHistoryEntryCommand.layer,
   ClearCacheCommand.layer,
-).pipe(Layer.provide(ServicesLayer));
+  LoadHomeDefaultsCommand.layer,
+  PickDropzoneDocumentsCommand.layer,
+  PickDropzoneGalleryCommand.layer,
+  PickForToolCommand.layer,
+  ClearTempCacheFromDrawerCommand.layer,
+  LoadSettingsCommand.layer,
+  SaveSettingsCommand.layer,
+  PurgeAllDataCommand.layer,
+).pipe(Layer.provide(BaseServicesLayer));
 
-export const AppLayer = Layer.mergeAll(ServicesLayer, CommandsLayer);
+export const AppLayer = Layer.mergeAll(BaseServicesLayer, CommandsLayer);
 
 export type AppServices = Layer.Success<typeof AppLayer>;
 export type AppRuntime = ManagedRuntime.ManagedRuntime<AppServices, never>;
@@ -135,73 +581,76 @@ export function useAppRuntime(): AppRuntime {
   return runtime;
 }
 
-export function useEffectComponent<
+export function EffectNativeMount<
   Name extends string,
   Props,
   Model,
   Msg,
   Events,
   R extends AppServices,
->(
-  component: Component.Members<Name, Props, Model, Msg, Events, R, any, any>,
-  props: Props,
-): {
-  readonly model: Model;
-  readonly send: (message: Msg) => void;
-} {
+>({
+  component,
+  props,
+  onEmit,
+}: {
+  readonly component: Component.Members<Name, Props, Model, Msg, Events, R, any, any>;
+  readonly props: Props;
+  readonly onEmit?: ((event: Events) => void) | undefined;
+}) {
   const runtime = useAppRuntime();
-  const rootRef = useRef<Renderer.Root<Model, Msg, Props> | null>(null);
+  const [treeState, setTreeState] = useState<{
+    readonly root: BridgeNode | null;
+    readonly revision: number;
+  }>({ root: null, revision: 0 });
+  const onEmitRef = useRef(onEmit);
 
-  const [model, setModel] = useState<Model>(
-    () => component.init(props).model,
-  );
+  useEffect(() => {
+    onEmitRef.current = onEmit;
+  }, [onEmit]);
 
   useEffect(() => {
     let active = true;
-    const container: StateNode = { _tag: "Element", children: [] };
-    const host = createStateHost(() => {
-      if (!active) return;
-      const current = rootRef.current?.model();
-      if (current !== undefined) {
-        setModel(current);
+    let rootNode: BridgeNode | null = null;
+    const host = createBridgeHost(() => {
+      if (active) {
+        setTreeState((prev) => ({
+          root: rootNode,
+          revision: prev.revision + 1,
+        }));
       }
     });
+    const container = host.createElement("root");
+    rootNode = container;
 
     const scope = Effect.runSync(Scope.make());
-    const mountProgram = Renderer.mount(component as any, props as any, container).pipe(
+    const mountProgram = Renderer.mount(
+      component as any,
+      props as any,
+      container,
+      {
+        onEmit: (event: Events) => {
+          onEmitRef.current?.(event);
+        },
+      },
+    ).pipe(
       Effect.provide(Renderer.layer(host)),
       Scope.provide(scope),
     ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, AppServices>;
 
-    const fiber = runtime.runFork(
-      mountProgram.pipe(
-        Effect.tap((mounted) =>
-          Effect.sync(() => {
-            if (!active) return;
-            rootRef.current = mounted;
-            const current = mounted.model();
-            if (current !== undefined) {
-              setModel(current);
-            }
-          }),
-        ),
-      ),
-    );
+    const fiber = runtime.runFork(mountProgram);
 
     return () => {
       active = false;
-      rootRef.current = null;
       void runtime.runPromise(
         Fiber.interrupt(fiber).pipe(
           Effect.andThen(Scope.close(scope, Exit.void)),
         ),
       );
     };
-  }, [component, runtime, props]);
+  }, [component, props, runtime]);
 
-  const send = useCallback((message: Msg) => {
-    rootRef.current?.send(message);
-  }, []);
-
-  return { model, send };
+  if (!treeState.root) {
+    return null;
+  }
+  return <>{treeState.root.children.map(renderBridgeNode)}</>;
 }

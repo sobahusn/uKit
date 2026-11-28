@@ -28,7 +28,6 @@ export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
 export const WorkspaceStatusSchema = Schema.Literals([
   "idle",
   "configuring",
-  "processing",
   "completed",
 ]);
 
@@ -67,13 +66,22 @@ export const ActionParamsSchema = Schema.Struct({
 });
 export type ActionParams = typeof ActionParamsSchema.Type;
 
+export const WorkspacePropsSchema = Schema.Struct({
+  initialFiles: Schema.optional(Schema.Array(WorkspaceFileSchema)),
+  preselectedAction: Schema.optional(Schema.NullOr(ActionIdSchema)),
+  defaultQuality: Schema.optional(Schema.Number),
+  defaultPageSize: Schema.optional(PdfPageSizeSchema),
+});
+export type WorkspacePropsType = typeof WorkspacePropsSchema.Type;
+
 export const WorkspaceModel = Schema.Struct({
   status: WorkspaceStatusSchema,
   files: Schema.Array(WorkspaceFileSchema),
   availableActions: Schema.Array(ActionIdSchema),
   selectedAction: Schema.NullOr(ActionIdSchema),
+  lockedToolMode: Schema.Boolean,
+  pdfPageCount: Schema.NullOr(Schema.Number),
   params: ActionParamsSchema,
-  progressPercent: Schema.Number,
   activeFileName: Schema.String,
   totalInputBytes: Schema.Number,
   outputs: Schema.Array(OutputFileSchema),
@@ -92,6 +100,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   },
   CanceledPickFiles: {},
   FailedPickFiles: { reason: Schema.String },
+  LoadedPdfPageCount: { pageCount: Schema.NullOr(Schema.Number) },
   RemovedFile: { id: Schema.String },
   ReorderedFiles: { fromIndex: Schema.Number, toIndex: Schema.Number },
   SelectedAction: { action: ActionIdSchema },
@@ -121,9 +130,15 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   SucceededSaveOutput: { id: Schema.String, savedUri: Schema.String },
   FailedSaveOutput: { reason: Schema.String },
   ClickedReset: {},
+  ClickedClose: {},
   DismissedError: {},
 });
 export type WorkspaceMessageType = typeof WorkspaceMessage.Type;
+
+export const WorkspaceEvents = UiSchema.TaggedEnum({
+  Closed: {},
+});
+export type WorkspaceEventsType = typeof WorkspaceEvents.Type;
 
 export const DEFAULT_ACTION_PARAMS: ActionParams = {
   compressQuality: 70,
@@ -134,5 +149,5 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   pdfToImagesFormat: "jpeg",
   cropAspect: "free",
   resizeWidth: "",
-  markupTitle: "Dokumen uKit",
+  markupTitle: "uKit Document",
 };

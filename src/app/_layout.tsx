@@ -15,8 +15,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.bg.canvas },
           }}
         >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="history" />
+          <Stack.Screen name="(tabs)" />
         </Stack>
       </EffectUiProvider>
     </SafeAreaProvider>

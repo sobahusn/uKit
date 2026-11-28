@@ -73,7 +73,7 @@ export class ShareHistoryEntryCommand extends Command.Service<ShareHistoryEntryC
         fs
           .shareFile(uri, {
             mimeType,
-            dialogTitle: "Bagikan berkas uKit",
+            dialogTitle: "Share uKit file",
           })
           .pipe(
             Effect.match({

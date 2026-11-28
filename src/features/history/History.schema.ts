@@ -16,7 +16,6 @@ export type HistoryEntry = typeof HistoryEntrySchema.Type;
 export const HistoryModel = Schema.Struct({
   entries: Schema.Array(HistoryEntrySchema),
   cacheSizeBytes: Schema.Number,
-  isLoading: Schema.Boolean,
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
 });

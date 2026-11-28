@@ -1,5 +1,6 @@
 import { Command } from "@effect/ui";
 import { Effect, Schema } from "effect";
+import { PDFDocument } from "pdf-lib";
 import {
   type EngineOutput,
   EnginesService,
@@ -8,6 +9,7 @@ import {
 import { FileSystemService } from "../../core/FileSystemLayer";
 import { HistoryService } from "../../core/HistoryLayer";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
+import { SettingsService } from "../../core/SettingsLayer";
 import { detectFileType, extractExtension } from "../../utils/mimeDetector";
 import {
   ActionIdSchema,
@@ -18,7 +20,7 @@ import {
   WorkspaceMessage,
 } from "./Workspace.schema";
 
-function mapPickedToWorkspaceFiles(
+export function mapPickedToWorkspaceFiles(
   picked: readonly PickedFile[],
 ): readonly WorkspaceFile[] {
   return picked.map((item, idx) => {
@@ -139,6 +141,37 @@ export class PickImagesCommand extends Command.Service<PickImagesCommand>()(
   );
 }
 
+export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesCommand>()(
+  "workspace/InspectPdfPages",
+  {
+    args: { uri: Schema.String },
+    success: WorkspaceMessage,
+    mode: "switch",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return ({ uri }) =>
+        Effect.gen(function* () {
+          const bytes = yield* fs.readBytes(uri);
+          const doc = yield* Effect.tryPromise({
+            try: () => PDFDocument.load(bytes),
+            catch: () => null,
+          });
+          return doc.getPageCount();
+        }).pipe(
+          Effect.match({
+            onSuccess: (pageCount) =>
+              WorkspaceMessage.LoadedPdfPageCount({ pageCount }),
+            onFailure: () =>
+              WorkspaceMessage.LoadedPdfPageCount({ pageCount: null }),
+          }),
+        );
+    }),
+  );
+}
+
 export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
   "workspace/ProcessFiles",
   {
@@ -162,7 +195,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
           let rawOutputs: readonly EngineOutput[] = [];
           const first = files[0];
           if (!first) {
-            return yield* Effect.fail("Tidak ada berkas yang dipilih.");
+            return yield* Effect.fail("No files selected for conversion.");
           }
 
           switch (action) {
@@ -333,7 +366,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                     ? error
                     : error instanceof Error
                       ? error.message
-                      : "Proses konversi gagal dijalankan.",
+                      : "Conversion failed on device.",
               }),
           }),
         );
@@ -351,19 +384,27 @@ export class ShareOutputCommand extends Command.Service<ShareOutputCommand>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
+      const settings = yield* SettingsService;
       return ({ uri, mimeType }) =>
-        fs
-          .shareFile(uri, {
+        Effect.gen(function* () {
+          yield* fs.shareFile(uri, {
             mimeType,
-            dialogTitle: "Bagikan berkas uKit",
-          })
-          .pipe(
-            Effect.match({
-              onSuccess: () => WorkspaceMessage.SucceededShareOutput(),
-              onFailure: (error) =>
-                WorkspaceMessage.FailedShareOutput({ reason: error.message }),
-            }),
-          );
+            dialogTitle: "Share uKit output",
+          });
+          const prefs = yield* settings.loadSettings.pipe(Effect.option);
+          if (
+            prefs._tag === "Some" &&
+            prefs.value.autoDeleteTempAfterShare
+          ) {
+            yield* fs.deleteFile(uri).pipe(Effect.ignore);
+          }
+        }).pipe(
+          Effect.match({
+            onSuccess: () => WorkspaceMessage.SucceededShareOutput(),
+            onFailure: (error) =>
+              WorkspaceMessage.FailedShareOutput({ reason: error.message }),
+          }),
+        );
     }),
   );
 }

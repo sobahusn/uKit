@@ -1,394 +1,379 @@
+import { SafeArea } from "@effect/ui-native/kit";
 import {
-  ArrowLeft,
-  HardDrive,
-  Share2,
-  Trash2,
-  X,
-} from "lucide-react-native";
-import React from "react";
+  brutalistButton,
+  brutalistProgressBar,
+  ukitIcon,
+} from "../../components/ui";
 import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ProgressBar } from "../../components/ui";
-import { colors, formatBytes, layout, typography } from "../../theme/tokens";
+  colors,
+  formatBytes,
+  hardShadow,
+  layout,
+  typography,
+} from "../../theme/tokens";
 import {
-  type HistoryEntry,
-  HistoryMessage,
-  type HistoryMessageType,
-  type HistoryModelType,
-} from "./History.schema";
-
-export interface HistoryViewProps {
-  readonly model: HistoryModelType;
-  readonly send: (message: HistoryMessageType) => void;
-  readonly onBack: () => void;
-}
+  ClearCacheCommand,
+  LoadHistoryCommand,
+} from "./History.commands";
+import { HistoryMessage } from "./History.schema";
+import { HistoryDef, initHistory, updateHistory } from "./History.update";
 
 const CACHE_SOFT_CAP_BYTES = 100 * 1024 * 1024;
 
 function formatTimestamp(ms: number): string {
   const date = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${pad(date.getHours())}:${pad(date.getMinutes())} · ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function HistoryView({ model, send, onBack }: HistoryViewProps) {
-  const insets = useSafeAreaInsets();
-  const storagePercent = Math.min(
-    100,
-    Math.round((model.cacheSizeBytes / CACHE_SOFT_CAP_BYTES) * 100),
-  );
+export const HistoryComponent = HistoryDef.make({
+  init: initHistory,
+  update: updateHistory,
+  view: (h, model) => {
+    const isLoading = h.isRunning(LoadHistoryCommand);
+    const isClearing = h.isRunning(ClearCacheCommand);
+    const storagePercent = Math.min(
+      100,
+      Math.round((model.cacheSizeBytes / CACHE_SOFT_CAP_BYTES) * 100),
+    );
 
-  const renderItem = ({ item }: { readonly item: HistoryEntry }) => (
-    <View style={styles.itemCard}>
-      <View style={styles.formatBadge}>
-        <Text style={styles.formatBadgeText}>{item.extension}</Text>
-      </View>
+    return SafeArea(h)
+      .style({ flex: 1, backgroundColor: colors.bg.canvas })
+      .children(
+        h.view
+          .style({ flex: 1, backgroundColor: colors.bg.canvas })
+          .children(
+            // Header
+            h.view
+              .style({
+                paddingHorizontal: layout.screenPaddingH,
+                paddingVertical: 12,
+                borderBottomWidth: layout.thickBorderWidth,
+                borderBottomColor: colors.border.hard,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              })
+              .children(
+                h.text
+                  .style({ ...typography.screenTitle })
+                  .children("LOCAL HISTORY"),
+                h.view
+                  .style({
+                    width: layout.minTouchTarget,
+                    height: layout.minTouchTarget,
+                    borderRadius: layout.radiusSm,
+                    borderWidth: layout.borderWidth,
+                    borderColor: colors.border.hard,
+                    backgroundColor: colors.bg.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  })
+                  .prop("role", "button")
+                  .prop("accessibilityLabel", "Refresh history")
+                  .on("press", HistoryMessage.RequestedRefresh())
+                  .children(
+                    ukitIcon(h, {
+                      name: "RefreshCw",
+                      size: 17,
+                      color: isLoading
+                        ? colors.accent.primary
+                        : colors.ink.primary,
+                    }),
+                  ),
+              ),
 
-      <View style={styles.itemMeta}>
-        <Text
-          style={styles.itemName}
-          numberOfLines={1}
-          ellipsizeMode="middle"
-        >
-          {item.name}
-        </Text>
-        <Text style={styles.itemSub}>
-          {formatBytes(item.size)} · {formatTimestamp(item.createdAt)}
-        </Text>
-      </View>
+            // Storage Meter Card
+            h.view
+              .style({
+                marginHorizontal: layout.screenPaddingH,
+                marginTop: 16,
+                backgroundColor: colors.bg.surface,
+                borderWidth: layout.borderWidth,
+                borderColor: colors.border.hard,
+                borderRadius: layout.radiusMd,
+                padding: 14,
+                gap: 12,
+                ...hardShadow,
+              })
+              .children(
+                h.view
+                  .style({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  })
+                  .children(
+                    h.view
+                      .style({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        flex: 1,
+                      })
+                      .children(
+                        ukitIcon(h, {
+                          name: "HardDrive",
+                          size: 16,
+                          color: colors.accent.primary,
+                        }),
+                        h.text
+                          .style({
+                            ...typography.monoMeta,
+                            color: colors.ink.primary,
+                            fontWeight: "700",
+                          })
+                          .children(
+                            `USED: ${formatBytes(model.cacheSizeBytes)}`,
+                          ),
+                      ),
+                    brutalistButton(h, {
+                      label: isClearing ? "WIPING..." : "[ CLEAR CACHE ]",
+                      variant: "danger",
+                      icon: "Trash2",
+                      shadow: false,
+                      disabled: isClearing,
+                      onPress: HistoryMessage.ClickedClearCache(),
+                    }),
+                  ),
+                brutalistProgressBar(h, {
+                  progress: storagePercent,
+                  showPercentage: false,
+                  height: 8,
+                }),
+                h.text
+                  .style({ ...typography.monoMeta, fontSize: 11 })
+                  .children("Directory: ukit_temp/ (100% local cache)"),
+              ),
 
-      <Pressable
-        onPress={() =>
-          send(
-            HistoryMessage.ClickedShareEntry({
-              uri: item.uri,
-              mimeType: item.mimeType,
-            }),
-          )
-        }
-        accessibilityRole="button"
-        accessibilityLabel={`Bagikan ${item.name}`}
-        style={({ pressed }) => [
-          styles.iconActionBtn,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Share2 size={17} color={colors.accent.primary} />
-      </Pressable>
+            // Error / Notice Banner
+            model.errorMessage !== null
+              ? h.view
+                  .style({
+                    marginHorizontal: layout.screenPaddingH,
+                    marginTop: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderRadius: layout.radiusSm,
+                    borderWidth: layout.borderWidth,
+                    borderColor: colors.status.danger,
+                    backgroundColor: colors.bg.surface,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  })
+                  .children(
+                    h.text
+                      .style({
+                        flex: 1,
+                        fontSize: 13,
+                        color: colors.status.danger,
+                      })
+                      .children(model.errorMessage),
+                    h.view
+                      .style({
+                        width: 30,
+                        height: 30,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      })
+                      .prop("role", "button")
+                      .on("press", HistoryMessage.DismissedNotice())
+                      .children(
+                        ukitIcon(h, {
+                          name: "X",
+                          size: 15,
+                          color: colors.status.danger,
+                        }),
+                      ),
+                  )
+              : null,
 
-      <Pressable
-        onPress={() =>
-          send(HistoryMessage.ClickedDeleteEntry({ id: item.id }))
-        }
-        accessibilityRole="button"
-        accessibilityLabel={`Hapus ${item.name}`}
-        style={({ pressed }) => [
-          styles.iconActionBtn,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Trash2 size={17} color={colors.status.danger} />
-      </Pressable>
-    </View>
-  );
+            model.noticeMessage !== null
+              ? h.view
+                  .style({
+                    marginHorizontal: layout.screenPaddingH,
+                    marginTop: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderRadius: layout.radiusSm,
+                    borderWidth: layout.borderWidth,
+                    borderColor: colors.status.success,
+                    backgroundColor: colors.bg.surface,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  })
+                  .children(
+                    h.text
+                      .style({
+                        flex: 1,
+                        fontSize: 13,
+                        color: colors.status.success,
+                      })
+                      .children(model.noticeMessage),
+                    h.view
+                      .style({
+                        width: 30,
+                        height: 30,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      })
+                      .prop("role", "button")
+                      .on("press", HistoryMessage.DismissedNotice())
+                      .children(
+                        ukitIcon(h, {
+                          name: "X",
+                          size: 15,
+                          color: colors.status.success,
+                        }),
+                      ),
+                  )
+              : null,
 
-  return (
-    <View
-      style={[
-        styles.screen,
-        {
-          paddingTop: Math.max(insets.top, 12),
-          paddingBottom: Math.max(insets.bottom, 12),
-        },
-      ]}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Pressable
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel="Kembali"
-            style={({ pressed }) => [
-              styles.backBtn,
-              pressed && styles.pressed,
-            ]}
-          >
-            <ArrowLeft size={20} color={colors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Riwayat Lokal</Text>
-        </View>
-
-        <Pressable
-          onPress={() => send(HistoryMessage.ClickedClearCache())}
-          accessibilityRole="button"
-          accessibilityLabel="Bersihkan Cache"
-          style={({ pressed }) => [
-            styles.clearBtn,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.clearBtnText}>Bersihkan Cache</Text>
-        </Pressable>
-      </View>
-
-      {/* Storage Indicator */}
-      <View style={styles.storageCard}>
-        <View style={styles.storageHeader}>
-          <View style={styles.storageTitleRow}>
-            <HardDrive size={15} color={colors.text.secondary} />
-            <Text style={styles.storageLabel}>Ruang Cache (ukit_temp/)</Text>
-          </View>
-          <Text style={styles.storageBytes}>
-            {formatBytes(model.cacheSizeBytes)}
-          </Text>
-        </View>
-        <ProgressBar
-          progress={storagePercent}
-          showPercentage={false}
-          height={4}
-        />
-      </View>
-
-      {/* Error / Notice */}
-      {model.errorMessage !== null ? (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{model.errorMessage}</Text>
-          <Pressable
-            onPress={() => send(HistoryMessage.DismissedNotice())}
-            style={styles.bannerClose}
-          >
-            <X size={15} color={colors.status.danger} />
-          </Pressable>
-        </View>
-      ) : null}
-
-      {model.noticeMessage !== null ? (
-        <View style={styles.noticeBanner}>
-          <Text style={styles.noticeText}>{model.noticeMessage}</Text>
-          <Pressable
-            onPress={() => send(HistoryMessage.DismissedNotice())}
-            style={styles.bannerClose}
-          >
-            <X size={15} color={colors.status.success} />
-          </Pressable>
-        </View>
-      ) : null}
-
-      {/* FlatList of Generated Files */}
-      <FlatList
-        data={model.entries}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>Belum Ada Riwayat Lokal</Text>
-            <Text style={styles.emptySubtitle}>
-              Berkas yang selesai dikonversi di perangkat akan muncul di sini.
-            </Text>
-          </View>
-        }
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.bg.canvas,
-  },
-  header: {
-    paddingHorizontal: layout.screenPaddingH,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border.subtle,
-    gap: 8,
-  },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
-  backBtn: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    borderRadius: layout.pillRadius,
-    backgroundColor: colors.bg.surface,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    ...typography.screenTitle,
-  },
-  clearBtn: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: 12,
-    borderRadius: layout.pillRadius,
-    backgroundColor: "rgba(248, 113, 113, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(248, 113, 113, 0.35)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  clearBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.status.danger,
-  },
-  pressed: {
-    opacity: 0.78,
-  },
-  storageCard: {
-    marginHorizontal: layout.screenPaddingH,
-    marginTop: 14,
-    backgroundColor: colors.bg.surface,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: layout.cardRadius,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
-  },
-  storageHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  storageTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  storageLabel: {
-    ...typography.monoMeta,
-    color: colors.text.secondary,
-  },
-  storageBytes: {
-    ...typography.monoMeta,
-    color: colors.text.primary,
-    fontWeight: "600",
-  },
-  errorBanner: {
-    marginHorizontal: layout.screenPaddingH,
-    marginTop: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: layout.pillRadius,
-    backgroundColor: "rgba(248, 113, 113, 0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(248, 113, 113, 0.4)",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.status.danger,
-  },
-  noticeBanner: {
-    marginHorizontal: layout.screenPaddingH,
-    marginTop: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: layout.pillRadius,
-    backgroundColor: "rgba(74, 222, 128, 0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(74, 222, 128, 0.35)",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.status.success,
-  },
-  bannerClose: {
-    width: 30,
-    height: 30,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  listContent: {
-    paddingHorizontal: layout.screenPaddingH,
-    paddingTop: 14,
-    paddingBottom: 24,
-    gap: 8,
-    flexGrow: 1,
-  },
-  itemCard: {
-    backgroundColor: colors.bg.surface,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-    borderRadius: layout.cardRadius,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  formatBadge: {
-    minWidth: 44,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: colors.bg.elevated,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  formatBadgeText: {
-    ...typography.monoMeta,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.accent.primary,
-  },
-  itemMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  itemName: {
-    ...typography.bodyFileName,
-  },
-  itemSub: {
-    ...typography.monoMeta,
-  },
-  iconActionBtn: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    borderRadius: layout.pillRadius,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyBox: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 64,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  emptyTitle: {
-    ...typography.sectionLabel,
-    color: colors.text.primary,
-  },
-  emptySubtitle: {
-    ...typography.monoMeta,
-    textAlign: "center",
-    lineHeight: 18,
+            // Processed Files List
+            h.scroll
+              .style({ flex: 1, marginTop: 14 })
+              .contentContainerStyle({
+                paddingHorizontal: layout.screenPaddingH,
+                paddingBottom: 24,
+                gap: 8,
+              })
+              .children(
+                model.entries.length === 0
+                  ? h.view
+                      .style({
+                        backgroundColor: colors.bg.surface,
+                        borderWidth: layout.borderWidth,
+                        borderColor: colors.border.muted,
+                        borderRadius: layout.radiusMd,
+                        padding: 28,
+                        alignItems: "center",
+                        gap: 8,
+                        marginTop: 12,
+                      })
+                      .children(
+                        h.text
+                          .style({ ...typography.tileLabel })
+                          .children(
+                            isLoading
+                              ? "LOADING HISTORY..."
+                              : "NO LOCAL HISTORY YET",
+                          ),
+                        h.text
+                          .style({
+                            ...typography.monoMeta,
+                            textAlign: "center",
+                            lineHeight: 18,
+                          })
+                          .children(
+                            "Converted files processed on this device will appear here.",
+                          ),
+                      )
+                  : model.entries.map((entry) =>
+                      h.view
+                        .key(entry.id)
+                        .style({
+                          backgroundColor: colors.bg.surface,
+                          borderWidth: layout.borderWidth,
+                          borderColor: colors.border.muted,
+                          borderRadius: layout.radiusMd,
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                        })
+                        .children(
+                          h.view
+                            .style({
+                              minWidth: 46,
+                              paddingHorizontal: 6,
+                              paddingVertical: 5,
+                              borderRadius: layout.radiusSm,
+                              borderWidth: 1,
+                              borderColor: colors.border.hard,
+                              backgroundColor: colors.bg.elevated,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            })
+                            .children(
+                              h.text
+                                .style({
+                                  ...typography.monoMeta,
+                                  fontSize: 10,
+                                  fontWeight: "700",
+                                  color: colors.accent.primary,
+                                })
+                                .children(`[${entry.extension}]`),
+                            ),
+                          h.view
+                            .style({ flex: 1, gap: 2 })
+                            .children(
+                              h.text
+                                .style({ ...typography.bodyFileName })
+                                .prop("numberOfLines", 1)
+                                .prop("ellipsizeMode", "middle")
+                                .children(entry.name),
+                              h.text
+                                .style({ ...typography.monoMeta })
+                                .children(
+                                  `${formatBytes(entry.size)} • ${formatTimestamp(entry.createdAt)}`,
+                                ),
+                            ),
+                          h.view
+                            .style({
+                              width: layout.minTouchTarget,
+                              height: layout.minTouchTarget,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            })
+                            .prop("role", "button")
+                            .prop("accessibilityLabel", `Share ${entry.name}`)
+                            .on(
+                              "press",
+                              HistoryMessage.ClickedShareEntry({
+                                uri: entry.uri,
+                                mimeType: entry.mimeType,
+                              }),
+                            )
+                            .children(
+                              ukitIcon(h, {
+                                name: "Share2",
+                                size: 17,
+                                color: colors.accent.primary,
+                              }),
+                            ),
+                          h.view
+                            .style({
+                              width: layout.minTouchTarget,
+                              height: layout.minTouchTarget,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            })
+                            .prop("role", "button")
+                            .prop("accessibilityLabel", `Delete ${entry.name}`)
+                            .on(
+                              "press",
+                              HistoryMessage.ClickedDeleteEntry({
+                                id: entry.id,
+                              }),
+                            )
+                            .children(
+                              ukitIcon(h, {
+                                name: "Trash2",
+                                size: 17,
+                                color: colors.status.danger,
+                              }),
+                            ),
+                        ),
+                    ),
+              ),
+          ),
+      );
   },
 });

@@ -1,20 +1,22 @@
-import { Platform, type TextStyle } from "react-native";
+import { Platform } from "react-native";
 
 export const colors = {
   bg: {
     canvas: "#252627",
     surface: "#2E3032",
-    elevated: "#383A3D",
+    elevated: "#3A3D40",
   },
-  border: {
-    subtle: "#3E4144",
-  },
-  text: {
+  ink: {
     primary: "#F2EFE9",
     secondary: "#A1A1AA",
   },
+  border: {
+    hard: "#F2EFE9",
+    muted: "#45484C",
+  },
   accent: {
     primary: "#E5A93C",
+    ink: "#18181B",
   },
   status: {
     success: "#4ADE80",
@@ -29,35 +31,60 @@ const monoFontFamily = Platform.select({
 });
 
 export const typography = {
+  wordmark: {
+    fontSize: 22,
+    fontWeight: "700" as const,
+    letterSpacing: -0.8,
+    color: colors.ink.primary,
+  },
   screenTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    letterSpacing: -0.4,
-    color: colors.text.primary,
-  } satisfies TextStyle,
-  sectionLabel: {
-    fontSize: 15,
-    fontWeight: "500",
-    color: colors.text.primary,
-  } satisfies TextStyle,
-  bodyFileName: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    letterSpacing: 0.5,
+    color: colors.ink.primary,
+  },
+  tileLabel: {
     fontSize: 14,
-    fontWeight: "400",
-    color: colors.text.primary,
-  } satisfies TextStyle,
+    fontWeight: "600" as const,
+    color: colors.ink.primary,
+  },
+  bodyFileName: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: colors.ink.primary,
+  },
   monoMeta: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontFamily: monoFontFamily,
-    fontVariant: ["tabular-nums"],
-    color: colors.text.secondary,
-  } satisfies TextStyle,
+    fontVariant: ["tabular-nums"] as const,
+    color: colors.ink.secondary,
+  },
 } as const;
 
 export const layout = {
-  screenPaddingH: 20,
-  cardRadius: 14,
-  pillRadius: 10,
+  screenPaddingH: 16,
+  radiusSm: 4,
+  radiusMd: 6,
+  radiusLg: 8,
+  borderWidth: 1.5,
+  thickBorderWidth: 2,
   minTouchTarget: 44,
+} as const;
+
+export const hardShadow = {
+  shadowColor: colors.border.hard,
+  shadowOffset: { width: 3, height: 3 },
+  shadowOpacity: 1,
+  shadowRadius: 0,
+  elevation: 0,
+} as const;
+
+export const ctaShadow = {
+  shadowColor: colors.border.hard,
+  shadowOffset: { width: 4, height: 4 },
+  shadowOpacity: 1,
+  shadowRadius: 0,
+  elevation: 0,
 } as const;
 
 export function formatBytes(bytes: number): string {
@@ -82,9 +109,10 @@ export function formatSizeDeltaPercent(
   if (beforeBytes <= 0) {
     return { label: "0%", isReduced: false };
   }
-  const delta = Math.round(((afterBytes - beforeBytes) / beforeBytes) * 100);
+  const delta = ((afterBytes - beforeBytes) / beforeBytes) * 100;
+  const formatted = Math.abs(delta) >= 10 ? delta.toFixed(0) : delta.toFixed(1);
   if (delta <= 0) {
-    return { label: `${delta}%`, isReduced: true };
+    return { label: `${formatted}% SAVED`, isReduced: true };
   }
-  return { label: `+${delta}%`, isReduced: false };
+  return { label: `+${formatted}%`, isReduced: false };
 }

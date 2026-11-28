@@ -1,4 +1,4 @@
-import { Component } from "@effect/ui";
+import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { formatBytes } from "../../theme/tokens";
 import {
@@ -16,80 +16,74 @@ import {
 const initialHistoryModel: HistoryModelType = {
   entries: [],
   cacheSizeBytes: 0,
-  isLoading: true,
   errorMessage: null,
   noticeMessage: null,
 };
 
-export const HistoryDef = Component.define({
+export const HistoryDef = Native.component({
   name: "History",
   props: Schema.Struct({}),
   model: HistoryModel,
   message: HistoryMessage,
 });
 
-export const HistoryComponent = HistoryDef.make({
-  init: ($) => $.set(initialHistoryModel).run(LoadHistoryCommand.make()),
-  update: ($, message) =>
-    HistoryMessage.match(message, {
-      RequestedRefresh: () =>
-        $.evolve({ isLoading: true, errorMessage: null }).run(
-          LoadHistoryCommand.make(),
-        ),
+export const initHistory = HistoryDef.init(($) =>
+  $.set(initialHistoryModel).run(LoadHistoryCommand.make()),
+);
 
-      LoadedHistory: ({ entries, cacheSizeBytes }) =>
-        $.evolve({
-          entries: [...entries],
-          cacheSizeBytes,
-          isLoading: false,
-          errorMessage: null,
-        }),
+export const updateHistory = HistoryDef.update(($, message) =>
+  HistoryMessage.match(message, {
+    RequestedRefresh: () =>
+      $.evolve({ errorMessage: null }).run(LoadHistoryCommand.make()),
 
-      FailedHistory: ({ reason }) =>
-        $.evolve({
-          isLoading: false,
-          errorMessage: reason,
-        }),
+    LoadedHistory: ({ entries, cacheSizeBytes }) =>
+      $.evolve({
+        entries: [...entries],
+        cacheSizeBytes,
+        errorMessage: null,
+      }),
 
-      ClickedShareEntry: ({ uri, mimeType }) =>
-        $.evolve({ errorMessage: null }).run(
-          ShareHistoryEntryCommand.make({ uri, mimeType }),
-        ),
+    FailedHistory: ({ reason }) =>
+      $.evolve({
+        errorMessage: reason,
+      }),
 
-      SucceededShareEntry: () => $.model,
+    ClickedShareEntry: ({ uri, mimeType }) =>
+      $.evolve({ errorMessage: null }).run(
+        ShareHistoryEntryCommand.make({ uri, mimeType }),
+      ),
 
-      ClickedDeleteEntry: ({ id }) =>
-        $.evolve({ errorMessage: null, noticeMessage: null }).run(
-          DeleteHistoryEntryCommand.make({ id }),
-        ),
+    SucceededShareEntry: () => $.model,
 
-      SucceededDeleteEntry: ({ entries, cacheSizeBytes }) =>
-        $.evolve({
-          entries: [...entries],
-          cacheSizeBytes,
-          noticeMessage: "Berkas dihapus dari riwayat lokal.",
-        }),
+    ClickedDeleteEntry: ({ id }) =>
+      $.evolve({ errorMessage: null, noticeMessage: null }).run(
+        DeleteHistoryEntryCommand.make({ id }),
+      ),
 
-      ClickedClearCache: () =>
-        $.evolve({
-          isLoading: true,
-          errorMessage: null,
-          noticeMessage: null,
-        }).run(ClearCacheCommand.make()),
+    SucceededDeleteEntry: ({ entries, cacheSizeBytes }) =>
+      $.evolve({
+        entries: [...entries],
+        cacheSizeBytes,
+        noticeMessage: "Removed entry from local history.",
+      }),
 
-      SucceededClearCache: ({ freedBytes }) =>
-        $.evolve({
-          entries: [],
-          cacheSizeBytes: 0,
-          isLoading: false,
-          noticeMessage:
-            freedBytes > 0
-              ? `Cache dibersihkan (${formatBytes(freedBytes)} dibebaskan).`
-              : "Cache sementara sudah bersih.",
-        }),
+    ClickedClearCache: () =>
+      $.evolve({
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(ClearCacheCommand.make()),
 
-      DismissedNotice: () =>
-        $.evolve({ errorMessage: null, noticeMessage: null }),
-    }),
-  view: (h) => h.text(""),
-});
+    SucceededClearCache: ({ freedBytes }) =>
+      $.evolve({
+        entries: [],
+        cacheSizeBytes: 0,
+        noticeMessage:
+          freedBytes > 0
+            ? `Cache cleared (${formatBytes(freedBytes)} freed).`
+            : "Temporary cache is already empty.",
+      }),
+
+    DismissedNotice: () =>
+      $.evolve({ errorMessage: null, noticeMessage: null }),
+  }),
+);
