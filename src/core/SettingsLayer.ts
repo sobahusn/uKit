@@ -1,10 +1,12 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Queue, Stream } from "effect";
 import { File, Paths } from "expo-file-system";
+import { THEME_IDS, type ThemeId } from "../theme/themes";
 import { FileSystemError, FileSystemService } from "./FileSystemLayer";
 
 export type DefaultPdfPageSize = "Fit" | "A4" | "Letter";
 
 export interface LocalSettings {
+  readonly themeId: ThemeId;
   readonly displayName: string;
   readonly workspaceLabel: string;
   readonly defaultCompressQuality: number;
@@ -13,6 +15,7 @@ export interface LocalSettings {
 }
 
 export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
+  themeId: "charcoal",
   displayName: "Local Operator",
   workspaceLabel: "On-Device Workspace",
   defaultCompressQuality: 70,
@@ -20,11 +23,46 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   autoDeleteTempAfterShare: false,
 };
 
+let activeThemeId: ThemeId = DEFAULT_LOCAL_SETTINGS.themeId;
+const themeListeners = new Set<(themeId: ThemeId) => void>();
+
+export function getCurrentThemeId(): ThemeId {
+  return activeThemeId;
+}
+
+export function subscribeTheme(listener: (themeId: ThemeId) => void): () => void {
+  themeListeners.add(listener);
+  return () => {
+    themeListeners.delete(listener);
+  };
+}
+
+export function publishThemeId(nextThemeId: ThemeId): void {
+  if (activeThemeId === nextThemeId) {
+    return;
+  }
+  activeThemeId = nextThemeId;
+  for (const listener of themeListeners) {
+    listener(nextThemeId);
+  }
+}
+
+export const themeChangesStream: Stream.Stream<ThemeId> = Stream.callback<ThemeId>(
+  (queue) =>
+    Effect.sync(() => {
+      const unsubscribe = subscribeTheme((nextThemeId) => {
+        Queue.offerUnsafe(queue, nextThemeId);
+      });
+      return Effect.sync(unsubscribe);
+    }),
+);
+
 export interface SettingsServiceShape {
   readonly loadSettings: Effect.Effect<LocalSettings, FileSystemError>;
   readonly saveSettings: (
     next: LocalSettings,
   ) => Effect.Effect<LocalSettings, FileSystemError>;
+  readonly setTheme: (themeId: ThemeId) => Effect.Effect<LocalSettings, FileSystemError>;
   readonly getExportDirectoryUri: Effect.Effect<string, never>;
 }
 
@@ -37,6 +75,10 @@ const SETTINGS_FILE_NAME = "ukit-settings.json";
 
 function getSettingsFileUri(): string {
   return new File(Paths.document, SETTINGS_FILE_NAME).uri;
+}
+
+function isValidThemeId(value: unknown): value is ThemeId {
+  return typeof value === "string" && (THEME_IDS as readonly string[]).includes(value);
 }
 
 function normalizeSettings(raw: unknown): LocalSettings {
@@ -58,6 +100,9 @@ function normalizeSettings(raw: unknown): LocalSettings {
       : DEFAULT_LOCAL_SETTINGS.defaultPdfPageSize;
 
   return {
+    themeId: isValidThemeId(record.themeId)
+      ? record.themeId
+      : DEFAULT_LOCAL_SETTINGS.themeId,
     displayName:
       typeof record.displayName === "string" && record.displayName.trim().length > 0
         ? record.displayName
@@ -94,31 +139,46 @@ export const SettingsLive: Layer.Layer<
             new FileSystemError({
               operation: "loadSettings",
               uri,
-              message: "Failed to check settings file existence",
+              message: "Failed to inspect local settings file",
               cause,
             }),
         });
         if (!exists) {
+          publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
           return DEFAULT_LOCAL_SETTINGS;
         }
         const rawText = yield* fs.readText(uri);
         try {
-          return normalizeSettings(JSON.parse(rawText));
+          const parsed = normalizeSettings(JSON.parse(rawText));
+          publishThemeId(parsed.themeId);
+          return parsed;
         } catch {
+          publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
           return DEFAULT_LOCAL_SETTINGS;
         }
       });
 
+    const saveSettings = (next: LocalSettings) =>
+      Effect.gen(function* () {
+        const normalized = normalizeSettings(next);
+        yield* fs.writeText(getSettingsFileUri(), JSON.stringify(normalized));
+        publishThemeId(normalized.themeId);
+        return normalized;
+      });
+
     return {
       loadSettings,
-      saveSettings: (next) =>
+      saveSettings,
+      setTheme: (themeId) =>
         Effect.gen(function* () {
-          const normalized = normalizeSettings(next);
-          yield* fs.writeText(
-            getSettingsFileUri(),
-            JSON.stringify(normalized),
+          publishThemeId(themeId);
+          const current = yield* loadSettings.pipe(
+            Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
           );
-          return normalized;
+          return yield* saveSettings({
+            ...current,
+            themeId,
+          });
         }),
       getExportDirectoryUri: Effect.sync(
         () => new File(Paths.document, "ukit-exports").uri,

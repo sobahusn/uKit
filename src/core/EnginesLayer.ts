@@ -1,9 +1,11 @@
 import { Context, Data, Effect, Layer } from "effect";
 import { FlipType, ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as Print from "expo-print";
-import { PDFDocument, PageSizes, degrees } from "pdf-lib";
+import JSZip from "jszip";
+import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from "pdf-lib";
+import QRCode from "qrcode";
 import PdfThumbnail from "react-native-pdf-thumbnail";
-import { extractExtension } from "../utils/mimeDetector";
+import { detectFileType, extractExtension } from "../utils/mimeDetector";
 import { FileSystemError, FileSystemService } from "./FileSystemLayer";
 
 export class PdfEngineError extends Data.TaggedError("PdfEngineError")<{
@@ -30,6 +32,18 @@ export class InvalidPageRangeError extends Data.TaggedError(
   readonly range: string;
   readonly maxPages: number;
   readonly message: string;
+}> {}
+
+export class ArchiveEngineError extends Data.TaggedError("ArchiveEngineError")<{
+  readonly operation: string;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+export class QrEngineError extends Data.TaggedError("QrEngineError")<{
+  readonly operation: string;
+  readonly message: string;
+  readonly cause?: unknown;
 }> {}
 
 export interface EngineOutput {
@@ -87,6 +101,61 @@ export interface MarkupToPdfInput {
   readonly outputName?: string | undefined;
 }
 
+export type WatermarkPosition = "center-diagonal" | "bottom-right";
+
+export interface PdfWatermarkOptions {
+  readonly text: string;
+  readonly opacity?: number | undefined;
+  readonly position?: WatermarkPosition | undefined;
+  readonly fontSize?: number | undefined;
+  readonly outputName?: string | undefined;
+}
+
+export interface DetectedExifTag {
+  readonly key: string;
+  readonly value: string;
+}
+
+export interface ImageMetadataSummary {
+  readonly hasMetadata: boolean;
+  readonly hasGps: boolean;
+  readonly formatLabel: string;
+  readonly tags: readonly DetectedExifTag[];
+}
+
+export interface StripExifOptions {
+  readonly format?: ImageOutputFormat | undefined;
+  readonly outputName?: string | undefined;
+}
+
+export interface ZipInputEntry {
+  readonly uri: string;
+  readonly name: string;
+}
+
+export interface ZipEntryInfo {
+  readonly name: string;
+  readonly uncompressedSize: number;
+  readonly compressedSize: number;
+}
+
+export interface ZipInspectionResult {
+  readonly totalFiles: number;
+  readonly totalUncompressedSize: number;
+  readonly entries: readonly ZipEntryInfo[];
+}
+
+export type QrOutputFormat = "png" | "svg";
+export type QrErrorCorrectionLevel = "L" | "M" | "Q" | "H";
+
+export interface QrGenerateOptions {
+  readonly content: string;
+  readonly format?: QrOutputFormat | undefined;
+  readonly size?: number | undefined;
+  readonly errorCorrectionLevel?: QrErrorCorrectionLevel | undefined;
+  readonly outputName?: string | undefined;
+}
+
 export interface EnginesServiceShape {
   readonly mergePdfs: (
     uris: readonly string[],
@@ -104,6 +173,11 @@ export interface EnginesServiceShape {
     angle: RotationDegrees,
     pageIndices?: readonly number[] | undefined,
     outputName?: string | undefined,
+  ) => Effect.Effect<EngineOutput, PdfEngineError>;
+
+  readonly watermarkPdf: (
+    uri: string,
+    options: PdfWatermarkOptions,
   ) => Effect.Effect<EngineOutput, PdfEngineError>;
 
   readonly imagesToPdf: (
@@ -124,9 +198,36 @@ export interface EnginesServiceShape {
     options: ImageManipulationOptions,
   ) => Effect.Effect<EngineOutput, ImageEngineError>;
 
+  readonly inspectImageMetadata: (
+    uri: string,
+    fileName?: string | undefined,
+  ) => Effect.Effect<ImageMetadataSummary, ImageEngineError>;
+
+  readonly stripExifMetadata: (
+    uri: string,
+    options?: StripExifOptions | undefined,
+  ) => Effect.Effect<EngineOutput, ImageEngineError>;
+
   readonly markupToPdf: (
     input: MarkupToPdfInput,
   ) => Effect.Effect<EngineOutput, MarkupEngineError>;
+
+  readonly createZipArchive: (
+    entries: readonly ZipInputEntry[],
+    outputName?: string | undefined,
+  ) => Effect.Effect<EngineOutput, ArchiveEngineError>;
+
+  readonly inspectZipArchive: (
+    uri: string,
+  ) => Effect.Effect<ZipInspectionResult, ArchiveEngineError>;
+
+  readonly extractZipArchive: (
+    uri: string,
+  ) => Effect.Effect<readonly EngineOutput[], ArchiveEngineError>;
+
+  readonly generateQrCode: (
+    options: QrGenerateOptions,
+  ) => Effect.Effect<EngineOutput, QrEngineError>;
 }
 
 export class EnginesService extends Context.Service<
@@ -401,6 +502,368 @@ function mapFsToPdfError(
     message: error.message,
     cause: error,
   });
+}
+
+function readAsciiRange(
+  bytes: Uint8Array,
+  start: number,
+  length: number,
+): string {
+  const end = Math.min(bytes.length, start + length);
+  let out = "";
+  for (let i = start; i < end; i += 1) {
+    const code = bytes[i] ?? 0;
+    if (code === 0) break;
+    if (code >= 32 && code <= 126) {
+      out += String.fromCharCode(code);
+    }
+  }
+  return out.trim();
+}
+
+export function inspectImageBytesMetadata(
+  bytes: Uint8Array,
+  nameOrUri: string,
+): ImageMetadataSummary {
+  const tags: DetectedExifTag[] = [];
+  let hasGps = false;
+
+  // JPEG SOI marker (0xFF 0xD8)
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 < bytes.length) {
+      if (bytes[offset] !== 0xff) {
+        break;
+      }
+      const marker = bytes[offset + 1] ?? 0;
+      if (marker === 0xda || marker === 0xd9) {
+        break;
+      }
+      const segmentLength =
+        ((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0);
+      if (segmentLength < 2 || offset + 2 + segmentLength > bytes.length) {
+        break;
+      }
+
+      if (marker === 0xe1) {
+        const header = readAsciiRange(bytes, offset + 4, 6);
+        if (header === "Exif") {
+          tags.push({ key: "EXIF Segment", value: "APP1 Present" });
+          const tiffStart = offset + 10;
+          if (tiffStart + 8 < bytes.length) {
+            const littleEndian =
+              bytes[tiffStart] === 0x49 && bytes[tiffStart + 1] === 0x49;
+            const readU16 = (pos: number): number =>
+              littleEndian
+                ? (bytes[pos] ?? 0) | ((bytes[pos + 1] ?? 0) << 8)
+                : ((bytes[pos] ?? 0) << 8) | (bytes[pos + 1] ?? 0);
+            const readU32 = (pos: number): number =>
+              littleEndian
+                ? ((bytes[pos] ?? 0) |
+                    ((bytes[pos + 1] ?? 0) << 8) |
+                    ((bytes[pos + 2] ?? 0) << 16) |
+                    ((bytes[pos + 3] ?? 0) << 24)) >>>
+                  0
+                : (((bytes[pos] ?? 0) << 24) |
+                    ((bytes[pos + 1] ?? 0) << 16) |
+                    ((bytes[pos + 2] ?? 0) << 8) |
+                    (bytes[pos + 3] ?? 0)) >>>
+                  0;
+
+            const ifd0Offset = readU32(tiffStart + 4);
+            const ifd0Start = tiffStart + ifd0Offset;
+            if (ifd0Start + 2 < bytes.length) {
+              const entryCount = Math.min(64, readU16(ifd0Start));
+              for (let i = 0; i < entryCount; i += 1) {
+                const entryPos = ifd0Start + 2 + i * 12;
+                if (entryPos + 12 > bytes.length) break;
+                const tagId = readU16(entryPos);
+                const count = readU32(entryPos + 4);
+                const valueOrOffset = readU32(entryPos + 8);
+                if (tagId === 0x8825) {
+                  hasGps = true;
+                  tags.push({ key: "GPS Location", value: "Embedded IFD" });
+                } else if (
+                  tagId === 0x010f ||
+                  tagId === 0x0110 ||
+                  tagId === 0x0131 ||
+                  tagId === 0x0132
+                ) {
+                  const textPos =
+                    count <= 4 ? entryPos + 8 : tiffStart + valueOrOffset;
+                  if (textPos >= 0 && textPos < bytes.length) {
+                    const textVal = readAsciiRange(
+                      bytes,
+                      textPos,
+                      Math.min(count, 48),
+                    );
+                    if (textVal.length > 0) {
+                      const label =
+                        tagId === 0x010f
+                          ? "Camera Make"
+                          : tagId === 0x0110
+                            ? "Camera Model"
+                            : tagId === 0x0131
+                              ? "Software"
+                              : "Timestamp";
+                      tags.push({ key: label, value: textVal });
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } else if (readAsciiRange(bytes, offset + 4, 16).includes("http://")) {
+          tags.push({ key: "XMP Metadata", value: "APP1 Packet" });
+        }
+      } else if (marker === 0xe2) {
+        tags.push({ key: "ICC Profile", value: "APP2 Embedded" });
+      }
+
+      offset += 2 + segmentLength;
+    }
+
+    return {
+      hasMetadata: tags.length > 0,
+      hasGps,
+      formatLabel: "JPEG",
+      tags,
+    };
+  }
+
+  // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length > 16 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    let offset = 8;
+    while (offset + 8 < bytes.length) {
+      const length =
+        (((bytes[offset] ?? 0) << 24) |
+          ((bytes[offset + 1] ?? 0) << 16) |
+          ((bytes[offset + 2] ?? 0) << 8) |
+          (bytes[offset + 3] ?? 0)) >>>
+        0;
+      const chunkType = readAsciiRange(bytes, offset + 4, 4);
+      if (
+        chunkType === "tEXt" ||
+        chunkType === "iTXt" ||
+        chunkType === "zTXt" ||
+        chunkType === "eXIf" ||
+        chunkType === "tIME"
+      ) {
+        tags.push({ key: `PNG ${chunkType}`, value: `${length} B chunk` });
+      }
+      if (chunkType === "IEND" || offset + 12 + length > bytes.length) {
+        break;
+      }
+      offset += 12 + length;
+    }
+
+    return {
+      hasMetadata: tags.length > 0,
+      hasGps: false,
+      formatLabel: "PNG",
+      tags,
+    };
+  }
+
+  const ext = extractExtension(nameOrUri).toUpperCase();
+  return {
+    hasMetadata: false,
+    hasGps: false,
+    formatLabel: ext || "IMAGE",
+    tags: [],
+  };
+}
+
+export function deduplicateArchiveName(
+  rawName: string,
+  usedNames: Set<string>,
+): string {
+  const cleanBase = (rawName.split("/").pop() ?? "file")
+    .replace(/[\0<>:"|?*]/g, "_")
+    .trim();
+  const safeBase = cleanBase.length > 0 ? cleanBase : "file";
+  if (!usedNames.has(safeBase)) {
+    usedNames.add(safeBase);
+    return safeBase;
+  }
+
+  const dotIdx = safeBase.lastIndexOf(".");
+  const stem = dotIdx > 0 ? safeBase.slice(0, dotIdx) : safeBase;
+  const ext = dotIdx > 0 ? safeBase.slice(dotIdx) : "";
+  let counter = 2;
+  while (usedNames.has(`${stem}-${counter}${ext}`)) {
+    counter += 1;
+  }
+  const unique = `${stem}-${counter}${ext}`;
+  usedNames.add(unique);
+  return unique;
+}
+
+export function sanitizeExtractedEntryName(
+  entryPath: string,
+  usedNames: Set<string>,
+): string | null {
+  const normalized = entryPath.replace(/\\/g, "/");
+  if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
+    return null;
+  }
+  const segments = normalized.split("/").filter((seg) => seg.length > 0);
+  if (segments.some((seg) => seg === "..")) {
+    return null;
+  }
+  const leaf = segments[segments.length - 1];
+  if (!leaf) {
+    return null;
+  }
+  return deduplicateArchiveName(leaf, usedNames);
+}
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i += 1) {
+    c = (CRC32_TABLE[(c ^ (bytes[i] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  const MOD = 65521;
+  for (let i = 0; i < bytes.length; i += 1) {
+    a = (a + (bytes[i] ?? 0)) % MOD;
+    b = (b + a) % MOD;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function writeU32BE(target: Uint8Array, offset: number, value: number): void {
+  target[offset] = (value >>> 24) & 0xff;
+  target[offset + 1] = (value >>> 16) & 0xff;
+  target[offset + 2] = (value >>> 8) & 0xff;
+  target[offset + 3] = value & 0xff;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  writeU32BE(chunk, 0, data.length);
+  chunk[4] = type.charCodeAt(0);
+  chunk[5] = type.charCodeAt(1);
+  chunk[6] = type.charCodeAt(2);
+  chunk[7] = type.charCodeAt(3);
+  chunk.set(data, 8);
+  const crcInput = chunk.subarray(4, 8 + data.length);
+  writeU32BE(chunk, 8 + data.length, crc32(crcInput));
+  return chunk;
+}
+
+function zlibStore(raw: Uint8Array): Uint8Array {
+  const maxBlock = 65535;
+  const blockCount = Math.max(1, Math.ceil(raw.length / maxBlock));
+  const out = new Uint8Array(2 + blockCount * 5 + raw.length + 4);
+  let pos = 0;
+  // zlib header (CM=8 deflate, CINFO=7, FCHECK so 0x7801 % 31 === 0)
+  out[pos++] = 0x78;
+  out[pos++] = 0x01;
+
+  let offset = 0;
+  for (let b = 0; b < blockCount; b += 1) {
+    const len = Math.min(maxBlock, raw.length - offset);
+    const isFinal = b === blockCount - 1 ? 1 : 0;
+    out[pos++] = isFinal;
+    out[pos++] = len & 0xff;
+    out[pos++] = (len >>> 8) & 0xff;
+    const nlen = (~len) & 0xffff;
+    out[pos++] = nlen & 0xff;
+    out[pos++] = (nlen >>> 8) & 0xff;
+    out.set(raw.subarray(offset, offset + len), pos);
+    pos += len;
+    offset += len;
+  }
+
+  writeU32BE(out, pos, adler32(raw));
+  return out;
+}
+
+export function encodeQrMatrixToPng(
+  modules: { readonly size: number; get(row: number, col: number): number },
+  targetSize: number,
+  marginModules = 2,
+): { readonly bytes: Uint8Array; readonly dimension: number } {
+  const totalModules = modules.size + marginModules * 2;
+  const scale = Math.max(1, Math.floor(targetSize / totalModules));
+  const dimension = totalModules * scale;
+
+  // Grayscale 8-bit PNG (color type 0): 1 filter byte + `dimension` pixel bytes per row
+  const stride = 1 + dimension;
+  const scanlines = new Uint8Array(stride * dimension);
+  scanlines.fill(255);
+
+  for (let y = 0; y < dimension; y += 1) {
+    const rowOffset = y * stride;
+    scanlines[rowOffset] = 0; // filter None
+    const modRow = Math.floor(y / scale) - marginModules;
+    if (modRow < 0 || modRow >= modules.size) continue;
+
+    for (let x = 0; x < dimension; x += 1) {
+      const modCol = Math.floor(x / scale) - marginModules;
+      if (
+        modCol >= 0 &&
+        modCol < modules.size &&
+        modules.get(modRow, modCol) !== 0
+      ) {
+        scanlines[rowOffset + 1 + x] = 0;
+      }
+    }
+  }
+
+  const ihdr = new Uint8Array(13);
+  writeU32BE(ihdr, 0, dimension);
+  writeU32BE(ihdr, 4, dimension);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 0; // color type: grayscale
+  ihdr[10] = 0; // compression
+  ihdr[11] = 0; // filter
+  ihdr[12] = 0; // interlace
+
+  const signature = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  const ihdrChunk = makePngChunk("IHDR", ihdr);
+  const idatChunk = makePngChunk("IDAT", zlibStore(scanlines));
+  const iendChunk = makePngChunk("IEND", new Uint8Array(0));
+
+  const png = new Uint8Array(
+    signature.length + ihdrChunk.length + idatChunk.length + iendChunk.length,
+  );
+  let cursor = 0;
+  png.set(signature, cursor);
+  cursor += signature.length;
+  png.set(ihdrChunk, cursor);
+  cursor += ihdrChunk.length;
+  png.set(idatChunk, cursor);
+  cursor += idatChunk.length;
+  png.set(iendChunk, cursor);
+
+  return { bytes: png, dimension };
 }
 
 export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> =
@@ -847,6 +1310,126 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
         manipulateImage: manipulateImageImpl,
 
+        watermarkPdf: (uri, options) =>
+          Effect.gen(function* () {
+            const watermarkText = options.text.trim();
+            if (watermarkText.length === 0) {
+              return yield* new PdfEngineError({
+                operation: "watermarkPdf",
+                message: "Watermark text cannot be empty",
+              });
+            }
+
+            const bytes = yield* fs
+              .readBytes(uri)
+              .pipe(Effect.mapError((e) => mapFsToPdfError("watermarkPdf", e)));
+
+            const opacity = Math.min(
+              0.9,
+              Math.max(0.05, options.opacity ?? 0.25),
+            );
+            const position: WatermarkPosition =
+              options.position ?? "center-diagonal";
+
+            const { outBytes, pageCount } = yield* Effect.tryPromise({
+              try: async () => {
+                const doc = await PDFDocument.load(bytes);
+                const font = await doc.embedFont(StandardFonts.HelveticaBold);
+                const pages = doc.getPages();
+
+                for (const page of pages) {
+                  const { width, height } = page.getSize();
+                  const fontSize =
+                    options.fontSize ??
+                    (position === "center-diagonal"
+                      ? Math.max(24, Math.min(56, Math.round(width * 0.08)))
+                      : 16);
+                  const textWidth = font.widthOfTextAtSize(
+                    watermarkText,
+                    fontSize,
+                  );
+
+                  if (position === "bottom-right") {
+                    page.drawText(watermarkText, {
+                      x: Math.max(20, width - textWidth - 24),
+                      y: 24,
+                      size: fontSize,
+                      font,
+                      color: rgb(0.45, 0.45, 0.45),
+                      opacity,
+                    });
+                  } else {
+                    const angleRad = (35 * Math.PI) / 180;
+                    const cos = Math.cos(angleRad);
+                    const sin = Math.sin(angleRad);
+                    const centerX = width / 2 - (textWidth * cos) / 2;
+                    const centerY = height / 2 - (textWidth * sin) / 2;
+                    page.drawText(watermarkText, {
+                      x: Math.max(16, centerX),
+                      y: Math.max(16, centerY),
+                      size: fontSize,
+                      font,
+                      color: rgb(0.45, 0.45, 0.45),
+                      opacity,
+                      rotate: degrees(35),
+                    });
+                  }
+                }
+
+                return {
+                  outBytes: await doc.save(),
+                  pageCount: pages.length,
+                };
+              },
+              catch: (cause) =>
+                new PdfEngineError({
+                  operation: "watermarkPdf",
+                  message: `Failed to apply watermark to PDF ${uri}`,
+                  cause,
+                }),
+            });
+
+            return yield* writePdfBytes(
+              outBytes,
+              options.outputName ?? "watermarked.pdf",
+              "watermarkPdf",
+              pageCount,
+            );
+          }),
+
+        inspectImageMetadata: (uri, fileName) =>
+          Effect.gen(function* () {
+            const bytes = yield* fs.readBytes(uri).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ImageEngineError({
+                    operation: "inspectImageMetadata",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+            return inspectImageBytesMetadata(bytes, fileName ?? uri);
+          }),
+
+        stripExifMetadata: (uri, options) =>
+          Effect.gen(function* () {
+            const detectedExt = extractExtension(uri).toLowerCase();
+            const resolvedFormat: ImageOutputFormat =
+              options?.format ??
+              (detectedExt === "png"
+                ? "png"
+                : detectedExt === "webp"
+                  ? "webp"
+                  : "jpeg");
+            const ext = imageExtension(resolvedFormat);
+            return yield* manipulateImageImpl(uri, {
+              format: resolvedFormat,
+              quality: 95,
+              outputName: options?.outputName ?? `clean-${Date.now()}.${ext}`,
+            });
+          }),
+
         markupToPdf: (input) =>
           Effect.gen(function* () {
             const html =
@@ -902,6 +1485,342 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               size,
               mimeType: "application/pdf",
               pageCount: printed.numberOfPages,
+            };
+          }),
+
+        createZipArchive: (entries, outputName) =>
+          Effect.gen(function* () {
+            if (entries.length === 0) {
+              return yield* new ArchiveEngineError({
+                operation: "createZipArchive",
+                message: "Select at least one file to compress into a ZIP archive",
+              });
+            }
+
+            const zip = new JSZip();
+            const usedNames = new Set<string>();
+
+            for (const entry of entries) {
+              const bytes = yield* fs.readBytes(entry.uri).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ArchiveEngineError({
+                      operation: "createZipArchive",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+              const uniqueName = deduplicateArchiveName(entry.name, usedNames);
+              zip.file(uniqueName, bytes);
+            }
+
+            const archiveBytes = yield* Effect.tryPromise({
+              try: () =>
+                zip.generateAsync({
+                  type: "uint8array",
+                  compression: "DEFLATE",
+                  compressionOptions: { level: 6 },
+                }),
+              catch: (cause) =>
+                new ArchiveEngineError({
+                  operation: "createZipArchive",
+                  message: "Failed to compress files into ZIP archive",
+                  cause,
+                }),
+            });
+
+            const name = outputName ?? `archive-${Date.now()}.zip`;
+            const targetUri = yield* fs.createTempFileUri(name).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ArchiveEngineError({
+                    operation: "createZipArchive",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+            const writtenUri = yield* fs.writeBytes(targetUri, archiveBytes).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ArchiveEngineError({
+                    operation: "createZipArchive",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+
+            return {
+              uri: writtenUri,
+              name,
+              size: archiveBytes.byteLength,
+              mimeType: "application/zip",
+            };
+          }),
+
+        inspectZipArchive: (uri) =>
+          Effect.gen(function* () {
+            const bytes = yield* fs.readBytes(uri).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ArchiveEngineError({
+                    operation: "inspectZipArchive",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+
+            return yield* Effect.tryPromise({
+              try: async (): Promise<ZipInspectionResult> => {
+                const zip = await JSZip.loadAsync(bytes);
+                const entries: ZipEntryInfo[] = [];
+                let totalUncompressedSize = 0;
+
+                for (const [entryPath, zipObj] of Object.entries(zip.files)) {
+                  if (zipObj.dir) continue;
+                  const internalData = (
+                    zipObj as unknown as {
+                      _data?: {
+                        uncompressedSize?: number;
+                        compressedSize?: number;
+                      };
+                    }
+                  )._data;
+                  const uncompressedSize =
+                    typeof internalData?.uncompressedSize === "number"
+                      ? internalData.uncompressedSize
+                      : 0;
+                  const compressedSize =
+                    typeof internalData?.compressedSize === "number"
+                      ? internalData.compressedSize
+                      : 0;
+                  totalUncompressedSize += uncompressedSize;
+                  entries.push({
+                    name: entryPath,
+                    uncompressedSize,
+                    compressedSize,
+                  });
+                }
+
+                return {
+                  totalFiles: entries.length,
+                  totalUncompressedSize,
+                  entries,
+                };
+              },
+              catch: (cause) =>
+                new ArchiveEngineError({
+                  operation: "inspectZipArchive",
+                  message: `Invalid or unreadable ZIP archive: ${uri}`,
+                  cause,
+                }),
+            });
+          }),
+
+        extractZipArchive: (uri) =>
+          Effect.gen(function* () {
+            const bytes = yield* fs.readBytes(uri).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ArchiveEngineError({
+                    operation: "extractZipArchive",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+
+            const zip = yield* Effect.tryPromise({
+              try: () => JSZip.loadAsync(bytes),
+              catch: (cause) =>
+                new ArchiveEngineError({
+                  operation: "extractZipArchive",
+                  message: `Failed to open ZIP archive ${uri}`,
+                  cause,
+                }),
+            });
+
+            const outputs: EngineOutput[] = [];
+            const usedNames = new Set<string>();
+
+            for (const [entryPath, zipObj] of Object.entries(zip.files)) {
+              if (zipObj.dir) continue;
+              const safeName = sanitizeExtractedEntryName(entryPath, usedNames);
+              if (!safeName) {
+                return yield* new ArchiveEngineError({
+                  operation: "extractZipArchive",
+                  message: `Unsafe archive entry path rejected: ${entryPath}`,
+                });
+              }
+
+              const extractedBytes = yield* Effect.tryPromise({
+                try: () => zipObj.async("uint8array"),
+                catch: (cause) =>
+                  new ArchiveEngineError({
+                    operation: "extractZipArchive",
+                    message: `Failed to extract archive entry ${entryPath}`,
+                    cause,
+                  }),
+              });
+
+              const targetUri = yield* fs.createTempFileUri(safeName).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ArchiveEngineError({
+                      operation: "extractZipArchive",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+              const writtenUri = yield* fs.writeBytes(targetUri, extractedBytes).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ArchiveEngineError({
+                      operation: "extractZipArchive",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+              const detected = detectFileType({ name: safeName });
+              outputs.push({
+                uri: writtenUri,
+                name: safeName,
+                size: extractedBytes.byteLength,
+                mimeType: detected.mimeType,
+              });
+            }
+
+            if (outputs.length === 0) {
+              return yield* new ArchiveEngineError({
+                operation: "extractZipArchive",
+                message: "ZIP archive does not contain any extractable files",
+              });
+            }
+
+            return outputs;
+          }),
+
+        generateQrCode: (options) =>
+          Effect.gen(function* () {
+            const content = options.content.trim();
+            if (content.length === 0) {
+              return yield* new QrEngineError({
+                operation: "generateQrCode",
+                message: "Enter text or a URL to generate a QR code",
+              });
+            }
+
+            const format: QrOutputFormat = options.format ?? "png";
+            const size = Math.min(1024, Math.max(128, options.size ?? 512));
+            const errorCorrectionLevel: QrErrorCorrectionLevel =
+              options.errorCorrectionLevel ?? "M";
+
+            if (format === "svg") {
+              const svgMarkup = yield* Effect.tryPromise({
+                try: () =>
+                  QRCode.toString(content, {
+                    type: "svg",
+                    width: size,
+                    margin: 2,
+                    errorCorrectionLevel,
+                  }),
+                catch: (cause) =>
+                  new QrEngineError({
+                    operation: "generateQrCode",
+                    message: "Failed to generate SVG QR code",
+                    cause,
+                  }),
+              });
+
+              const name = options.outputName ?? `qr-${Date.now()}.svg`;
+              const targetUri = yield* fs.createTempFileUri(name).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new QrEngineError({
+                      operation: "generateQrCode",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+              const writtenUri = yield* fs.writeText(targetUri, svgMarkup).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new QrEngineError({
+                      operation: "generateQrCode",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+              const fileSize = yield* fs.getFileSize(writtenUri).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new QrEngineError({
+                      operation: "generateQrCode",
+                      message: cause.message,
+                      cause,
+                    }),
+                ),
+              );
+
+              return {
+                uri: writtenUri,
+                name,
+                size: fileSize,
+                mimeType: "image/svg+xml",
+                width: size,
+                height: size,
+              };
+            }
+
+            const pngData = yield* Effect.try({
+              try: () => {
+                const qr = QRCode.create(content, { errorCorrectionLevel });
+                return encodeQrMatrixToPng(qr.modules, size, 2);
+              },
+              catch: (cause) =>
+                new QrEngineError({
+                  operation: "generateQrCode",
+                  message: "Failed to encode PNG QR code",
+                  cause,
+                }),
+            });
+
+            const name = options.outputName ?? `qr-${Date.now()}.png`;
+            const targetUri = yield* fs.createTempFileUri(name).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new QrEngineError({
+                    operation: "generateQrCode",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+            const writtenUri = yield* fs.writeBytes(targetUri, pngData.bytes).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new QrEngineError({
+                    operation: "generateQrCode",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
+
+            return {
+              uri: writtenUri,
+              name,
+              size: pngData.bytes.byteLength,
+              mimeType: "image/png",
+              width: pngData.dimension,
+              height: pngData.dimension,
             };
           }),
       };

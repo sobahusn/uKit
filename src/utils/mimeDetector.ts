@@ -1,15 +1,25 @@
-export type FileCategory = "pdf" | "image" | "markup" | "unsupported";
+export type FileCategory =
+  | "pdf"
+  | "image"
+  | "markup"
+  | "archive"
+  | "unsupported";
 
 export type UkitActionId =
   | "pdf-merge"
   | "pdf-split"
   | "pdf-rotate"
+  | "pdf-watermark"
   | "pdf-to-images"
   | "images-to-pdf"
   | "image-compress"
   | "image-convert"
   | "image-resize-crop"
-  | "markup-to-pdf";
+  | "image-strip-exif"
+  | "markup-to-pdf"
+  | "zip-compress"
+  | "zip-extract"
+  | "qr-generate";
 
 export interface FileTypeInput {
   readonly name?: string | undefined;
@@ -27,7 +37,7 @@ export interface UkitActionDescriptor {
   readonly id: UkitActionId;
   readonly label: string;
   readonly description: string;
-  readonly category: Exclude<FileCategory, "unsupported">;
+  readonly category: Exclude<FileCategory, "unsupported"> | "utility";
   readonly minFiles: number;
   readonly maxFiles: number | null;
 }
@@ -48,6 +58,10 @@ const MARKUP_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   htm: "text/html",
 };
 
+const ARCHIVE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  zip: "application/zip",
+};
+
 const EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
   "application/pdf": "pdf",
   "image/jpeg": "jpg",
@@ -60,12 +74,16 @@ const EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
   "text/x-markdown": "md",
   "text/html": "html",
   "application/xhtml+xml": "html",
+  "application/zip": "zip",
+  "application/x-zip-compressed": "zip",
+  "application/x-zip": "zip",
+  "multipart/x-zip": "zip",
 };
 
 const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> = {
   "pdf-merge": {
     id: "pdf-merge",
-    label: "Merge PDFs",
+    label: "Merge PDF",
     description: "Combine multiple PDF documents in order",
     category: "pdf",
     minFiles: 2,
@@ -73,7 +91,7 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
   },
   "pdf-split": {
     id: "pdf-split",
-    label: "Split / Extract",
+    label: "Split PDF",
     description: "Extract selected page ranges into a new PDF",
     category: "pdf",
     minFiles: 1,
@@ -81,15 +99,23 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
   },
   "pdf-rotate": {
     id: "pdf-rotate",
-    label: "Rotate Pages",
+    label: "Rotate & Organize PDF",
     description: "Rotate PDF pages by 90°, 180°, or 270°",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "pdf-watermark": {
+    id: "pdf-watermark",
+    label: "Watermark PDF",
+    description: "Stamp text across every page offline",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
   },
   "pdf-to-images": {
     id: "pdf-to-images",
-    label: "PDF to Images",
+    label: "PDF to Image",
     description: "Render PDF pages as JPG or PNG images",
     category: "pdf",
     minFiles: 1,
@@ -97,7 +123,7 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
   },
   "images-to-pdf": {
     id: "images-to-pdf",
-    label: "Images to PDF",
+    label: "Image to PDF",
     description: "Pack selected images into a PDF document",
     category: "image",
     minFiles: 1,
@@ -105,7 +131,7 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
   },
   "image-compress": {
     id: "image-compress",
-    label: "Compress",
+    label: "Compress Image",
     description: "Reduce image size with quality control",
     category: "image",
     minFiles: 1,
@@ -127,13 +153,45 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     minFiles: 1,
     maxFiles: 1,
   },
+  "image-strip-exif": {
+    id: "image-strip-exif",
+    label: "Strip EXIF Metadata",
+    description: "Inspect and erase GPS, camera, and timestamp tags",
+    category: "image",
+    minFiles: 1,
+    maxFiles: 1,
+  },
   "markup-to-pdf": {
     id: "markup-to-pdf",
-    label: "Markup to PDF",
+    label: "Markdown to PDF",
     description: "Render Markdown or HTML into a printable PDF",
     category: "markup",
     minFiles: 1,
     maxFiles: 1,
+  },
+  "zip-compress": {
+    id: "zip-compress",
+    label: "Compress to ZIP",
+    description: "Bundle selected files into a single .zip archive",
+    category: "archive",
+    minFiles: 1,
+    maxFiles: null,
+  },
+  "zip-extract": {
+    id: "zip-extract",
+    label: "Extract ZIP",
+    description: "Unpack files from a .zip archive safely",
+    category: "archive",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "qr-generate": {
+    id: "qr-generate",
+    label: "QR Code Generator",
+    description: "Generate shareable PNG or SVG QR codes offline",
+    category: "utility",
+    minFiles: 0,
+    maxFiles: 0,
   },
 };
 
@@ -206,6 +264,19 @@ export function detectFileType(input: FileTypeInput): DetectedFileType {
     };
   }
 
+  if (
+    normalizedMime === "application/zip" ||
+    normalizedMime === "application/x-zip-compressed" ||
+    normalizedMime === "application/x-zip" ||
+    normalizedMime === "multipart/x-zip"
+  ) {
+    return {
+      category: "archive",
+      mimeType: "application/zip",
+      extension: rawExtension || "zip",
+    };
+  }
+
   if (rawExtension === "pdf") {
     return {
       category: "pdf",
@@ -230,6 +301,14 @@ export function detectFileType(input: FileTypeInput): DetectedFileType {
     };
   }
 
+  if (rawExtension in ARCHIVE_MIME_BY_EXTENSION) {
+    return {
+      category: "archive",
+      mimeType: ARCHIVE_MIME_BY_EXTENSION[rawExtension] ?? "application/zip",
+      extension: rawExtension,
+    };
+  }
+
   return {
     category: "unsupported",
     mimeType: normalizedMime || "application/octet-stream",
@@ -245,12 +324,16 @@ export function getAvailableActions(
   files: readonly FileTypeInput[],
 ): readonly UkitActionId[] {
   if (files.length === 0) {
-    return [];
+    return ["qr-generate"];
   }
 
   const detected = files.map(detectFileType);
   const firstCategory = detected[0]?.category;
-  if (!firstCategory || firstCategory === "unsupported") {
+  if (
+    !firstCategory ||
+    firstCategory === "unsupported" ||
+    detected.some((item) => item.category === "unsupported")
+  ) {
     return [];
   }
 
@@ -258,20 +341,29 @@ export function getAvailableActions(
     (item) => item.category === firstCategory,
   );
   if (!allSameCategory) {
-    return [];
+    return ["zip-compress"];
   }
 
   switch (firstCategory) {
     case "pdf":
       return files.length >= 2
-        ? ["pdf-merge"]
-        : ["pdf-split", "pdf-rotate", "pdf-to-images"];
+        ? ["pdf-merge", "zip-compress"]
+        : ["pdf-split", "pdf-rotate", "pdf-watermark", "pdf-to-images", "zip-compress"];
     case "image":
       return files.length === 1
-        ? ["image-compress", "image-convert", "image-resize-crop", "images-to-pdf"]
-        : ["images-to-pdf", "image-compress", "image-convert"];
+        ? [
+            "image-compress",
+            "image-convert",
+            "image-resize-crop",
+            "image-strip-exif",
+            "images-to-pdf",
+            "zip-compress",
+          ]
+        : ["images-to-pdf", "image-compress", "image-convert", "zip-compress"];
     case "markup":
-      return files.length === 1 ? ["markup-to-pdf"] : [];
+      return files.length === 1 ? ["markup-to-pdf", "zip-compress"] : ["zip-compress"];
+    case "archive":
+      return files.length === 1 ? ["zip-extract"] : ["zip-compress"];
   }
 }
 
