@@ -1,6 +1,7 @@
 import { Context, Data, Effect, Layer } from "effect";
 import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
+import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 
 export class PickerCanceledError extends Data.TaggedError(
@@ -61,16 +62,92 @@ function extractFileNameFromUri(uri: string, fallback: string): string {
   return segment && segment.length > 0 ? segment : fallback;
 }
 
-function resolveFileSize(uri: string, reportedSize?: number | null): number {
-  if (typeof reportedSize === "number" && reportedSize >= 0) {
+function sanitizePickedFileName(fileName: string): string {
+  const trimmed = fileName.trim();
+  const base = trimmed.length > 0 ? trimmed : "document";
+  return base.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+function buildPickedUriCandidates(rawUri: string): readonly string[] {
+  const list: string[] = [rawUri];
+  try {
+    const decoded = decodeURI(rawUri);
+    if (decoded !== rawUri) {
+      list.push(decoded);
+    }
+  } catch {
+    // ignore malformed encoding
+  }
+  return list;
+}
+
+/**
+ * Copies picked assets into uKit's managed cache directory with a clean
+ * ASCII filename while temporary picker/provider permissions are active.
+ * Falls back gracefully to the original URI when copying is unsupported.
+ */
+async function stabilizePickedUri(
+  sourceUri: string,
+  fileName: string,
+  index: number,
+): Promise<string> {
+  try {
+    const workDir = new Directory(Paths.cache, "ukit");
+    if (!workDir.exists) {
+      workDir.create({ intermediates: true, idempotent: true });
+    }
+    const targetName = `picked-${Date.now()}-${index}-${sanitizePickedFileName(fileName)}`;
+    const targetFile = new File(workDir, targetName);
+
+    for (const candidate of buildPickedUriCandidates(sourceUri)) {
+      try {
+        await FileSystemLegacy.copyAsync({
+          from: candidate,
+          to: targetFile.uri,
+        });
+        return targetFile.uri;
+      } catch {
+        // try File.copy next
+      }
+
+      try {
+        await new File(candidate).copy(targetFile, { overwrite: true });
+        return targetFile.uri;
+      } catch {
+        // try next candidate
+      }
+    }
+  } catch {
+    // Keep original URI if cache stabilization fails (e.g. web/test)
+  }
+
+  return sourceUri;
+}
+
+async function resolveFileSize(
+  uri: string,
+  reportedSize?: number | null,
+): Promise<number> {
+  if (typeof reportedSize === "number" && reportedSize > 0) {
     return reportedSize;
   }
   try {
     const file = new File(uri);
-    return file.exists ? file.size : 0;
+    if (file.exists && file.size > 0) {
+      return file.size;
+    }
   } catch {
-    return 0;
+    // ignore
   }
+  try {
+    const info = await FileSystemLegacy.getInfoAsync(uri);
+    if (info.exists && "size" in info && typeof info.size === "number") {
+      return info.size;
+    }
+  } catch {
+    // ignore
+  }
+  return typeof reportedSize === "number" && reportedSize >= 0 ? reportedSize : 0;
 }
 
 export const PickerLive: Layer.Layer<PickerService> = Layer.succeed(
@@ -100,14 +177,33 @@ export const PickerLive: Layer.Layer<PickerService> = Layer.succeed(
           });
         }
 
-        return result.assets.map((asset) => ({
-          uri: asset.uri,
-          name:
-            asset.name ||
-            extractFileNameFromUri(asset.uri, "document"),
-          size: resolveFileSize(asset.uri, asset.size),
-          mimeType: asset.mimeType ?? null,
-        }));
+        return yield* Effect.tryPromise({
+          try: () =>
+            Promise.all(
+              result.assets.map(async (asset, index) => {
+                const name =
+                  asset.name || extractFileNameFromUri(asset.uri, "document");
+                const stabilizedUri = await stabilizePickedUri(
+                  asset.uri,
+                  name,
+                  index,
+                );
+                const size = await resolveFileSize(stabilizedUri, asset.size);
+                return {
+                  uri: stabilizedUri,
+                  name,
+                  size,
+                  mimeType: asset.mimeType ?? null,
+                };
+              }),
+            ),
+          catch: (cause) =>
+            new PickerFailedError({
+              source: "document",
+              message: "Failed to prepare selected document",
+              cause,
+            }),
+        });
       }),
 
     pickImages: (options) =>
@@ -151,16 +247,39 @@ export const PickerLive: Layer.Layer<PickerService> = Layer.succeed(
           });
         }
 
-        return result.assets.map((asset, index) => ({
-          uri: asset.uri,
-          name:
-            asset.fileName ??
-            extractFileNameFromUri(asset.uri, `image-${index + 1}.jpg`),
-          size: resolveFileSize(asset.uri, asset.fileSize),
-          mimeType: asset.mimeType ?? null,
-          width: asset.width,
-          height: asset.height,
-        }));
+        return yield* Effect.tryPromise({
+          try: () =>
+            Promise.all(
+              result.assets.map(async (asset, index) => {
+                const name =
+                  asset.fileName ??
+                  extractFileNameFromUri(asset.uri, `image-${index + 1}.jpg`);
+                const stabilizedUri = await stabilizePickedUri(
+                  asset.uri,
+                  name,
+                  index,
+                );
+                const size = await resolveFileSize(
+                  stabilizedUri,
+                  asset.fileSize,
+                );
+                return {
+                  uri: stabilizedUri,
+                  name,
+                  size,
+                  mimeType: asset.mimeType ?? null,
+                  width: asset.width,
+                  height: asset.height,
+                };
+              }),
+            ),
+          catch: (cause) =>
+            new PickerFailedError({
+              source: "image",
+              message: "Failed to prepare selected image",
+              cause,
+            }),
+        });
       }),
   },
 );

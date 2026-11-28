@@ -22,6 +22,13 @@ vi.mock("expo-file-system", () => ({
   Paths: { cache: {}, document: {} },
 }));
 
+vi.mock("expo-file-system/legacy", () => ({
+  readAsStringAsync: vi.fn(),
+  writeAsStringAsync: vi.fn(),
+  copyAsync: vi.fn(),
+  getInfoAsync: vi.fn(async () => ({ exists: false })),
+}));
+
 vi.mock("expo-sharing", () => ({
   isAvailableAsync: vi.fn(),
   shareAsync: vi.fn(),

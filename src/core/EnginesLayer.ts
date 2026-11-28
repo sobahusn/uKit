@@ -1012,7 +1012,9 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                 .pipe(Effect.mapError((e) => mapFsToPdfError("mergePdfs", e)));
               yield* Effect.tryPromise({
                 try: async () => {
-                  const srcDoc = await PDFDocument.load(bytes);
+                  const srcDoc = await PDFDocument.load(bytes, {
+                    ignoreEncryption: true,
+                  });
                   const pages = await mergedDoc.copyPages(
                     srcDoc,
                     srcDoc.getPageIndices(),
@@ -1024,7 +1026,7 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                 catch: (cause) =>
                   new PdfEngineError({
                     operation: "mergePdfs",
-                    message: `Failed to merge PDF ${uri}`,
+                    message: `Failed to merge PDF ${uri}: ${cause instanceof Error ? cause.message : String(cause)}`,
                     cause,
                   }),
               });
@@ -1055,7 +1057,8 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               .pipe(Effect.mapError((e) => mapFsToPdfError("splitPdf", e)));
 
             const srcDoc = yield* Effect.tryPromise({
-              try: () => PDFDocument.load(bytes),
+              try: () =>
+                PDFDocument.load(bytes, { ignoreEncryption: true }),
               catch: (cause) =>
                 new PdfEngineError({
                   operation: "splitPdf",
@@ -1104,7 +1107,9 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
             const { outBytes, pageCount } = yield* Effect.tryPromise({
               try: async () => {
-                const doc = await PDFDocument.load(bytes);
+                const doc = await PDFDocument.load(bytes, {
+                  ignoreEncryption: true,
+                });
                 const pages = doc.getPages();
                 const targets = pageIndices ?? doc.getPageIndices();
                 for (const idx of targets) {
@@ -1333,7 +1338,9 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
             const { outBytes, pageCount } = yield* Effect.tryPromise({
               try: async () => {
-                const doc = await PDFDocument.load(bytes);
+                const doc = await PDFDocument.load(bytes, {
+                  ignoreEncryption: true,
+                });
                 const font = await doc.embedFont(StandardFonts.HelveticaBold);
                 const pages = doc.getPages();
 

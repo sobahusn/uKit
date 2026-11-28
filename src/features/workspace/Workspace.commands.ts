@@ -156,7 +156,7 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
         Effect.gen(function* () {
           const bytes = yield* fs.readBytes(uri);
           const doc = yield* Effect.tryPromise({
-            try: () => PDFDocument.load(bytes),
+            try: () => PDFDocument.load(bytes, { ignoreEncryption: true }),
             catch: () => null,
           });
           return doc.getPageCount();

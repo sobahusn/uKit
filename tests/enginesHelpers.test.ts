@@ -2,6 +2,9 @@ import { Effect, Exit } from "effect";
 import QRCode from "qrcode";
 import { describe, expect, it, vi } from "vitest";
 
+const mockLegacyRead = vi.hoisted(() => vi.fn());
+const mockFileBytes = vi.hoisted(() => vi.fn());
+
 vi.mock("expo-image-manipulator", () => ({
   FlipType: { Horizontal: "horizontal", Vertical: "vertical" },
   SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
@@ -18,8 +21,26 @@ vi.mock("react-native-pdf-thumbnail", () => ({
 
 vi.mock("expo-file-system", () => ({
   Directory: class {},
-  File: class {},
+  File: class {
+    uri: string;
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+    bytes() {
+      return mockFileBytes(this.uri);
+    }
+    base64() {
+      return Promise.reject(new Error("base64 disabled in test"));
+    }
+  },
   Paths: { cache: {}, document: {} },
+}));
+
+vi.mock("expo-file-system/legacy", () => ({
+  readAsStringAsync: mockLegacyRead,
+  writeAsStringAsync: vi.fn(),
+  copyAsync: vi.fn(),
+  getInfoAsync: vi.fn(async () => ({ exists: false })),
 }));
 
 vi.mock("expo-sharing", () => ({
@@ -35,6 +56,13 @@ import {
   parsePageRange,
   sanitizeExtractedEntryName,
 } from "../src/core/EnginesLayer";
+import {
+  base64ToBytes,
+  buildUriCandidates,
+  bytesToBase64,
+  FileSystemLive,
+  FileSystemService,
+} from "../src/core/FileSystemLayer";
 
 describe("EnginesLayer helpers", () => {
   it("parses valid 1-based page ranges into deduplicated 0-based indices", () => {
@@ -121,5 +149,33 @@ describe("EnginesLayer helpers", () => {
       0;
     expect(widthFromIhdr).toBe(dimension);
     expect(dimension).toBeGreaterThan(0);
+  });
+
+  it("round-trips base64 bytes and builds decoded URI candidates", () => {
+    const sample = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    const encoded = bytesToBase64(sample);
+    expect(base64ToBytes(encoded)).toEqual(sample);
+
+    const candidates = buildUriCandidates("file:///cache/my%20doc.pdf");
+    expect(candidates).toContain("file:///cache/my%20doc.pdf");
+    expect(candidates).toContain("file:///cache/my doc.pdf");
+  });
+
+  it("falls back to legacy readAsStringAsync when File.bytes throws", async () => {
+    const pdfHeader = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF
+    mockFileBytes.mockRejectedValueOnce(new Error("Native File.bytes failed"));
+    mockLegacyRead.mockResolvedValueOnce(bytesToBase64(pdfHeader));
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystemService;
+        return yield* fs.readBytes("file:///cache/test.pdf");
+      }).pipe(Effect.provide(FileSystemLive)),
+    );
+
+    expect(result).toEqual(pdfHeader);
+    expect(mockLegacyRead).toHaveBeenCalledWith("file:///cache/test.pdf", {
+      encoding: "base64",
+    });
   });
 });
