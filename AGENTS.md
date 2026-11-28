@@ -1,4 +1,4 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+This is an Expo/React Native mobile application (`ukit-mobile`) built with **Bun**, **Expo SDK 58+**, **Effect (`@effect/ui`, `@effect/ui-kit`)**, and **100% offline on-device file conversion engines**. Prioritize mobile-first patterns, zero backend dependency, strict type safety, and cross-platform compatibility (Android & iOS).
 
 ## Expo has changed — do not trust your training data
 
@@ -6,36 +6,44 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 1. Read the major version of the `expo` package in `package.json`.
 2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+3. For anything else, fetch `https://docs.expo.dev/llms.txt` — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Always use `bunx` / `bun` because `bun.lock` is present.
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+bunx expo install <package>   # ALWAYS use for Expo/RN native packages — resolves SDK-compatible versions
+bun add --exact <package>     # Use for pure JS/Effect packages
+bunx expo start               # Start the dev server
+bunx expo lint                # Lint codebase
+bunx tsc --noEmit             # Strict TypeScript check
+bun run test                  # Run Vitest + @effect/vitest story tests (NEVER bare `bun test`)
+bunx expo-doctor              # Diagnose dependency and config issues
+bunx expo install --fix       # Fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+## Git & Conventional Commits
 
-## Navigation & Routing
+Follow the **Conventional Commits 1.0.0** specification for every commit message. Format:
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+`<type>(<scope>): <imperative summary in lowercase>`
 
-## Building with EAS
+### Allowed Types
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+- `feat`: New feature or conversion engine capability (e.g., `feat(pdf): add multi-file merge engine via pdf-lib`)
+- `fix`: Bug fix or type/runtime error resolution (e.g., `fix(fs): ensure temp cache directory exists before write`)
+- `refactor`: Code restructuring without behavior change (e.g., `refactor(workspace): extract mime detection into pure utility`)
+- `test`: Adding or updating Vitest / Effect Story tests (e.g., `test(workspace): add story tests for image compression flow`)
+- `chore`: Tooling, dependencies, Expo config, or build setup (e.g., `chore(deps): configure expo sdk 58 and effect-ui`)
+- `docs`: Documentation updates (`AGENT.md`, `PLAN.md`, `README.md`)
 
-## Rules
+### Allowed Scopes
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+`core`, `workspace`, `history`, `ui`, `pdf`, `image`, `fs`, `picker`, `config`, `deps`
+
+### Commit Rules
+
+1. Keep the subject line under 72 characters, imperative mood, no trailing period.
+2. Commit atomically per completed phase or logical unit—never bundle unrelated changes into one commit.
+3. Always pass `bunx tsc --noEmit`, `bunx expo lint`, and `bun run test` before committing.
