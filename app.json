@@ -24,7 +24,9 @@
     },
     "plugins": [
       "expo-sharing",
-      "expo-router"
+      "expo-router",
+      "expo-web-browser",
+      "expo-secure-store"
     ]
   }
 }
