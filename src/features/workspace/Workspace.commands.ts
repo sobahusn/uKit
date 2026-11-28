@@ -1,0 +1,395 @@
+import { Command } from "@effect/ui";
+import { Effect, Schema } from "effect";
+import {
+  type EngineOutput,
+  EnginesService,
+  type ImageCropRect,
+} from "../../core/EnginesLayer";
+import { FileSystemService } from "../../core/FileSystemLayer";
+import { HistoryService } from "../../core/HistoryLayer";
+import { type PickedFile, PickerService } from "../../core/PickerLayer";
+import { detectFileType, extractExtension } from "../../utils/mimeDetector";
+import {
+  ActionIdSchema,
+  ActionParamsSchema,
+  type OutputFile,
+  type WorkspaceFile,
+  WorkspaceFileSchema,
+  WorkspaceMessage,
+} from "./Workspace.schema";
+
+function mapPickedToWorkspaceFiles(
+  picked: readonly PickedFile[],
+): readonly WorkspaceFile[] {
+  return picked.map((item, idx) => {
+    const detected = detectFileType({
+      name: item.name,
+      uri: item.uri,
+      mimeType: item.mimeType,
+    });
+    return {
+      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      uri: item.uri,
+      name: item.name,
+      size: item.size,
+      mimeType: item.mimeType ?? detected.mimeType,
+      category: detected.category,
+      ...(item.width !== undefined ? { width: item.width } : {}),
+      ...(item.height !== undefined ? { height: item.height } : {}),
+    };
+  });
+}
+
+function computeAspectCrop(
+  width: number | undefined,
+  height: number | undefined,
+  aspect: "free" | "1:1" | "4:3" | "16:9",
+): ImageCropRect | undefined {
+  if (
+    aspect === "free" ||
+    width === undefined ||
+    height === undefined ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+  const ratioMap = {
+    "1:1": 1,
+    "4:3": 4 / 3,
+    "16:9": 16 / 9,
+  } as const;
+  const targetRatio = ratioMap[aspect];
+  const currentRatio = width / height;
+
+  if (currentRatio > targetRatio) {
+    const cropWidth = Math.max(1, Math.round(height * targetRatio));
+    const originX = Math.max(0, Math.round((width - cropWidth) / 2));
+    return { originX, originY: 0, width: cropWidth, height };
+  }
+  const cropHeight = Math.max(1, Math.round(width / targetRatio));
+  const originY = Math.max(0, Math.round((height - cropHeight) / 2));
+  return { originX: 0, originY, width, height: cropHeight };
+}
+
+function buildOutputName(
+  sourceName: string,
+  suffix: string,
+  nextExt?: string,
+): string {
+  const dot = sourceName.lastIndexOf(".");
+  const base = dot > 0 ? sourceName.slice(0, dot) : sourceName;
+  const ext = nextExt ?? (dot > 0 ? sourceName.slice(dot + 1) : "bin");
+  return `${base}-${suffix}.${ext}`;
+}
+
+export class PickDocumentsCommand extends Command.Service<PickDocumentsCommand>()(
+  "workspace/PickDocuments",
+  {
+    args: { append: Schema.Boolean },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const picker = yield* PickerService;
+      return ({ append }) =>
+        picker.pickDocuments({ multiple: true }).pipe(
+          Effect.match({
+            onSuccess: (picked) =>
+              WorkspaceMessage.SucceededPickFiles({
+                files: mapPickedToWorkspaceFiles(picked),
+                append,
+              }),
+            onFailure: (error) =>
+              error._tag === "PickerCanceledError"
+                ? WorkspaceMessage.CanceledPickFiles()
+                : WorkspaceMessage.FailedPickFiles({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class PickImagesCommand extends Command.Service<PickImagesCommand>()(
+  "workspace/PickImages",
+  {
+    args: { append: Schema.Boolean },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const picker = yield* PickerService;
+      return ({ append }) =>
+        picker.pickImages({ multiple: true, quality: 1 }).pipe(
+          Effect.match({
+            onSuccess: (picked) =>
+              WorkspaceMessage.SucceededPickFiles({
+                files: mapPickedToWorkspaceFiles(picked),
+                append,
+              }),
+            onFailure: (error) =>
+              error._tag === "PickerCanceledError"
+                ? WorkspaceMessage.CanceledPickFiles()
+                : WorkspaceMessage.FailedPickFiles({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
+  "workspace/ProcessFiles",
+  {
+    args: {
+      action: ActionIdSchema,
+      files: Schema.Array(WorkspaceFileSchema),
+      params: ActionParamsSchema,
+    },
+    success: WorkspaceMessage,
+    mode: "switch",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const engines = yield* EnginesService;
+      const fs = yield* FileSystemService;
+      const history = yield* HistoryService;
+
+      return ({ action, files, params }) =>
+        Effect.gen(function* () {
+          let rawOutputs: readonly EngineOutput[] = [];
+          const first = files[0];
+          if (!first) {
+            return yield* Effect.fail("Tidak ada berkas yang dipilih.");
+          }
+
+          switch (action) {
+            case "pdf-merge": {
+              const out = yield* engines.mergePdfs(
+                files.map((f) => f.uri),
+                "ukit-merged.pdf",
+              );
+              rawOutputs = [out];
+              break;
+            }
+            case "pdf-split": {
+              const out = yield* engines.splitPdf(
+                first.uri,
+                params.splitPageRange,
+                buildOutputName(first.name, "split", "pdf"),
+              );
+              rawOutputs = [out];
+              break;
+            }
+            case "pdf-rotate": {
+              const out = yield* engines.rotatePdf(
+                first.uri,
+                params.rotateAngle,
+                undefined,
+                buildOutputName(first.name, `rot${params.rotateAngle}`, "pdf"),
+              );
+              rawOutputs = [out];
+              break;
+            }
+            case "pdf-to-images": {
+              rawOutputs = yield* engines.pdfToImages(first.uri, {
+                format: params.pdfToImagesFormat,
+                quality: 90,
+              });
+              break;
+            }
+            case "images-to-pdf": {
+              const out = yield* engines.imagesToPdf(
+                files.map((f) => f.uri),
+                {
+                  pageSize: params.pdfPageSize,
+                  outputName: "ukit-images.pdf",
+                },
+              );
+              rawOutputs = [out];
+              break;
+            }
+            case "image-compress": {
+              const results: EngineOutput[] = [];
+              for (const file of files) {
+                const ext = extractExtension(file.name);
+                const format =
+                  ext === "png" ? "png" : ext === "webp" ? "webp" : "jpeg";
+                const out = yield* engines.manipulateImage(file.uri, {
+                  format,
+                  quality: params.compressQuality,
+                  outputName: buildOutputName(
+                    file.name,
+                    `q${params.compressQuality}`,
+                    format === "jpeg" ? "jpg" : format,
+                  ),
+                });
+                results.push(out);
+              }
+              rawOutputs = results;
+              break;
+            }
+            case "image-convert": {
+              const results: EngineOutput[] = [];
+              const ext =
+                params.convertFormat === "jpeg" ? "jpg" : params.convertFormat;
+              for (const file of files) {
+                const out = yield* engines.manipulateImage(file.uri, {
+                  format: params.convertFormat,
+                  quality: 90,
+                  outputName: buildOutputName(file.name, "converted", ext),
+                });
+                results.push(out);
+              }
+              rawOutputs = results;
+              break;
+            }
+            case "image-resize-crop": {
+              const parsedWidth = Number(params.resizeWidth.trim());
+              const resize =
+                Number.isFinite(parsedWidth) && parsedWidth > 0
+                  ? { width: Math.round(parsedWidth) }
+                  : undefined;
+              const crop = computeAspectCrop(
+                first.width,
+                first.height,
+                params.cropAspect,
+              );
+              const out = yield* engines.manipulateImage(first.uri, {
+                format: "jpeg",
+                quality: 90,
+                ...(crop !== undefined ? { crop } : {}),
+                ...(resize !== undefined ? { resize } : {}),
+                outputName: buildOutputName(first.name, "edited", "jpg"),
+              });
+              rawOutputs = [out];
+              break;
+            }
+            case "markup-to-pdf": {
+              const text = yield* fs.readText(first.uri);
+              const ext = extractExtension(first.name);
+              const format = ext === "html" || ext === "htm" ? "html" : "markdown";
+              const out = yield* engines.markupToPdf({
+                content: text,
+                format,
+                title: first.name,
+                outputName: buildOutputName(first.name, "pdf", "pdf"),
+              });
+              rawOutputs = [out];
+              break;
+            }
+          }
+
+          const mappedOutputs: readonly OutputFile[] = rawOutputs.map(
+            (out, idx) => ({
+              id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+              uri: out.uri,
+              name: out.name,
+              size: out.size,
+              mimeType: out.mimeType,
+              savedUri: null,
+            }),
+          );
+
+          const totalOutputBytes = mappedOutputs.reduce(
+            (acc, item) => acc + item.size,
+            0,
+          );
+
+          const now = Date.now();
+          yield* history
+            .addEntries(
+              mappedOutputs.map((out) => ({
+                id: out.id,
+                name: out.name,
+                uri: out.uri,
+                size: out.size,
+                mimeType: out.mimeType,
+                extension:
+                  extractExtension(out.name).toUpperCase() || "FILE",
+                actionId: action,
+                createdAt: now,
+              })),
+            )
+            .pipe(Effect.ignore);
+
+          return {
+            outputs: mappedOutputs,
+            totalOutputBytes,
+          };
+        }).pipe(
+          Effect.match({
+            onSuccess: ({ outputs, totalOutputBytes }) =>
+              WorkspaceMessage.SucceededProcess({
+                outputs,
+                totalOutputBytes,
+              }),
+            onFailure: (error) =>
+              WorkspaceMessage.FailedProcess({
+                reason:
+                  typeof error === "string"
+                    ? error
+                    : error instanceof Error
+                      ? error.message
+                      : "Proses konversi gagal dijalankan.",
+              }),
+          }),
+        );
+    }),
+  );
+}
+
+export class ShareOutputCommand extends Command.Service<ShareOutputCommand>()(
+  "workspace/ShareOutput",
+  {
+    args: { uri: Schema.String, mimeType: Schema.String },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return ({ uri, mimeType }) =>
+        fs
+          .shareFile(uri, {
+            mimeType,
+            dialogTitle: "Bagikan berkas uKit",
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: () => WorkspaceMessage.SucceededShareOutput(),
+              onFailure: (error) =>
+                WorkspaceMessage.FailedShareOutput({ reason: error.message }),
+            }),
+          );
+    }),
+  );
+}
+
+export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
+  "workspace/SaveOutput",
+  {
+    args: { id: Schema.String, uri: Schema.String, name: Schema.String },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return ({ id, uri, name }) =>
+        fs.saveToDocuments(uri, name).pipe(
+          Effect.match({
+            onSuccess: (saved) =>
+              WorkspaceMessage.SucceededSaveOutput({
+                id,
+                savedUri: saved.uri,
+              }),
+            onFailure: (error) =>
+              WorkspaceMessage.FailedSaveOutput({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
