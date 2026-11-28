@@ -1,6 +1,6 @@
 ---
 name: effect-ui-architecture
-description: Enforce idiomatic Elm Architecture patterns using effect, @effect/ui, @effect/ui-native, @effect/ui-kit, and @effect/vitest for uKit Mobile. Trigger whenever creating or editing state machines, commands, layers, or story tests.
+description: Enforce mandatory usage of effect (^4.1.7), @effect/ui, @effect/ui-native, and @effect/vitest for every UI component, state machine, command, and story test in uKit Mobile.
 ---
 
 # Effect UI & Elm Architecture Rules

@@ -47,3 +47,17 @@ Follow the **Conventional Commits 1.0.0** specification for every commit message
 1. Keep the subject line under 72 characters, imperative mood, no trailing period.
 2. Commit atomically per completed phase or logical unit—never bundle unrelated changes into one commit.
 3. Always pass `bunx tsc --noEmit`, `bunx expo lint`, and `bun run test` before committing.
+
+## Mandatory Effect UI & Native Component Rule (ZERO EXCEPTIONS)
+
+This project explicitly installs `effect` (`^4.1.7`), `@effect/ui`, and `@effect/ui-native`. Every screen, drawer, interactive widget, form control, and stateful feature MUST be built as an **`@effect/ui` / `@effect/ui-native` Component** (`Native.component` / `UiSchema` / `Command` / pure `update`).
+
+- **STRICTLY FORBIDDEN:**
+  - Do NOT use `React.useState`, `React.useReducer`, `React.useEffect`, `React.useContext`, or third-party state libraries (Zustand, Redux, Jotai) for component state, drawers, modals, inputs, or async operations.
+  - Do NOT write plain functional React components (`export function MyComponent()`) for stateful UI.
+- **STRICTLY REQUIRED:**
+  1. Build stateful UI components using **`@effect/ui-native`** (`Native.component`) and **`@effect/ui`**.
+  2. Model all component state with `Schema.Struct` and all user/system events with `UiSchema.TaggedEnum`.
+  3. Perform all state mutations purely inside `update` via `$.evolve({ ... })` or returning the next `Model`.
+  4. Model all side effects (file picking, PDF manipulation, image compression, file system I/O, sharing) as `Command.make(name, options, handler)` backed by `Effect` Service `Layers` (`src/core/`).
+  5. Track loading/execution states natively via `h.isRunning(MyCommand)` inside the `view`—never add manual `isLoading` booleans to `Model`.
