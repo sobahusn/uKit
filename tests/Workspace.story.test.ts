@@ -36,6 +36,28 @@ vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: vi.fn(),
 }));
 
+vi.mock("expo-web-browser", () => ({
+  maybeCompleteAuthSession: vi.fn(),
+}));
+
+vi.mock("expo-secure-store", () => ({
+  isAvailableAsync: vi.fn(async () => false),
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => undefined),
+  deleteItemAsync: vi.fn(async () => undefined),
+}));
+
+vi.mock("expo-auth-session", () => ({
+  ResponseType: { Code: "code" },
+  makeRedirectUri: vi.fn(() => "ukit://auth/callback"),
+  AuthRequest: class {
+    codeVerifier = "verifier";
+    promptAsync = vi.fn();
+  },
+  exchangeCodeAsync: vi.fn(),
+  fetchUserInfoAsync: vi.fn(),
+}));
+
 import {
   ClearCacheCommand,
   LoadHistoryCommand,
@@ -43,20 +65,24 @@ import {
 import { HistoryMessage } from "../src/features/history/History.schema";
 import { HistoryComponent } from "../src/features/history/History.view";
 import {
-  ClearTempCacheFromDrawerCommand,
   LoadHomeDefaultsCommand,
   PickForToolCommand,
 } from "../src/features/home/Home.commands";
-import { HomeMessage } from "../src/features/home/Home.schema";
+import { HomeEvents, HomeMessage } from "../src/features/home/Home.schema";
 import { HomeComponent } from "../src/features/home/Home.view";
 import {
   LoadSettingsCommand,
   SaveSettingsCommand,
+  SetThemeCommand,
+  SignInGoogleCommand,
+  SignOutCommand,
 } from "../src/features/settings/Settings.commands";
 import { SettingsMessage } from "../src/features/settings/Settings.schema";
 import { SettingsComponent } from "../src/features/settings/Settings.view";
 import {
+  InspectExifCommand,
   InspectPdfPagesCommand,
+  InspectZipCommand,
   PickImagesCommand,
   ProcessFilesCommand,
   SaveOutputCommand,
@@ -101,7 +127,9 @@ describe("WorkspaceComponent story", () => {
         "image-compress",
         "image-convert",
         "image-resize-crop",
+        "image-strip-exif",
         "images-to-pdf",
+        "zip-compress",
       ]);
 
       s.send(WorkspaceMessage.UpdatedCompressQuality({ quality: 40 }));
@@ -198,9 +226,11 @@ describe("WorkspaceComponent story", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("handles mixed/unsupported files cleanly in English without entering configuring", () => {
+  it("supports mixed PDF+image files for ZIP compression, EXIF inspection, ZIP inspection, and zero-file QR generation", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(WorkspaceComponent, {});
+
+      // Mixed files allow zip-compress
       s.send(
         WorkspaceMessage.SucceededPickFiles({
           files: [
@@ -224,33 +254,158 @@ describe("WorkspaceComponent story", () => {
           append: false,
         }),
       );
+      expect(s.model.status).toBe("configuring");
+      expect(s.model.selectedAction).toBe("zip-compress");
+
+      // Rejects unsupported binaries cleanly
+      s.send(WorkspaceMessage.ClickedReset());
+      s.send(
+        WorkspaceMessage.SucceededPickFiles({
+          files: [
+            {
+              id: "f3",
+              uri: "file:///c.exe",
+              name: "c.exe",
+              size: 500,
+              mimeType: "application/octet-stream",
+              category: "unsupported",
+            },
+          ],
+          append: false,
+        }),
+      );
       expect(s.model.status).toBe("idle");
-      expect(s.model.errorMessage).toContain("Incompatible file types");
+      expect(s.model.errorMessage).toContain("Unsupported file type");
+
+      // Inspect EXIF metadata when seeded for image-strip-exif
+      const exifStory = yield* Story.make(WorkspaceComponent, {
+        initialFiles: [
+          {
+            id: "img-exif",
+            uri: "file:///cam.jpg",
+            name: "cam.jpg",
+            size: 12_000,
+            mimeType: "image/jpeg",
+            category: "image",
+          },
+        ],
+        preselectedAction: "image-strip-exif",
+      });
+      exifStory.expectExact(InspectExifCommand).resolve(
+        InspectExifCommand,
+        WorkspaceMessage.LoadedExifSummary({
+          summary: {
+            hasMetadata: true,
+            hasGps: true,
+            formatLabel: "JPEG",
+            tags: [{ key: "GPS Location", value: "Embedded IFD" }],
+          },
+        }),
+      );
+      expect(exifStory.model.exifSummary?.hasGps).toBe(true);
+
+      // Inspect ZIP manifest when seeded with .zip
+      const zipStory = yield* Story.make(WorkspaceComponent, {
+        initialFiles: [
+          {
+            id: "zip-1",
+            uri: "file:///bundle.zip",
+            name: "bundle.zip",
+            size: 5_000,
+            mimeType: "application/zip",
+            category: "archive",
+          },
+        ],
+        preselectedAction: "zip-extract",
+      });
+      zipStory.expectExact(InspectZipCommand).resolve(
+        InspectZipCommand,
+        WorkspaceMessage.LoadedZipSummary({
+          summary: {
+            totalFiles: 2,
+            totalUncompressedSize: 9_000,
+            entries: [{ name: "readme.md", uncompressedSize: 1_200 }],
+          },
+        }),
+      );
+      expect(zipStory.model.zipSummary?.totalFiles).toBe(2);
+
+      // Zero-file QR generator mode
+      const qrStory = yield* Story.make(WorkspaceComponent, {
+        preselectedAction: "qr-generate",
+      });
+      expect(qrStory.model.status).toBe("configuring");
+      qrStory.send(
+        WorkspaceMessage.UpdatedQrContent({ content: "https://ukit.local" }),
+      );
+      qrStory
+        .send(WorkspaceMessage.ClickedProcess())
+        .expectExact(ProcessFilesCommand)
+        .resolve(
+          ProcessFilesCommand,
+          WorkspaceMessage.SucceededProcess({
+            outputs: [
+              {
+                id: "qr-1",
+                uri: "file:///cache/ukit/qr-1.png",
+                name: "qr-1.png",
+                size: 1_536,
+                mimeType: "image/png",
+                savedUri: null,
+              },
+            ],
+            totalOutputBytes: 1_536,
+          }),
+        );
+      expect(qrStory.model.status).toBe("completed");
+      expect(qrStory.model.outputs[0]?.mimeType).toBe("image/png");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
 
 describe("HomeComponent story", () => {
-  it("manages drawer, category filter, tool launch, and cache wipe", () => {
+  it("handles category filter, profile navigation, direct QR launch, and tool picking without any drawer", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(HomeComponent, {});
       s.expectExact(LoadHomeDefaultsCommand).resolve(
         LoadHomeDefaultsCommand,
         HomeMessage.LoadedHomeDefaults({
+          themeId: "nordic-slate",
+          authUser: null,
           defaultQuality: 85,
           defaultPageSize: "Letter",
         }),
       );
 
+      expect(s.model.themeId).toBe("nordic-slate");
       expect(s.model.defaultQuality).toBe(85);
       expect(s.model.defaultPageSize).toBe("Letter");
 
-      s.send(HomeMessage.OpenedDrawer());
-      expect(s.model.drawerOpen).toBe(true);
+      s.send(HomeMessage.ClickedProfileChip()).emitted(
+        HomeEvents.RequestedOpenSettings(),
+      );
+
+      s.send(HomeMessage.SelectedCategory({ category: "ARCHIVE_UTILS" }));
+      expect(s.model.activeCategory).toBe("ARCHIVE_UTILS");
+
+      // Direct QR generator tool opens workspace without picker command
+      s.send(HomeMessage.ClickedTool({ action: "qr-generate" }));
+      expect(s.model.workspaceSession?.preselectedAction).toBe("qr-generate");
+      expect(s.model.workspaceSession?.files).toEqual([]);
+
+      s.send(HomeMessage.ClosedWorkspace())
+        .expectExact(LoadHomeDefaultsCommand)
+        .resolve(
+          LoadHomeDefaultsCommand,
+          HomeMessage.LoadedHomeDefaults({
+            themeId: "nordic-slate",
+            authUser: null,
+            defaultQuality: 85,
+            defaultPageSize: "Letter",
+          }),
+        );
 
       s.send(HomeMessage.SelectedCategory({ category: "PDF" }));
-      expect(s.model.activeCategory).toBe("PDF");
-
       s.send(HomeMessage.ClickedTool({ action: "pdf-merge" }))
         .expectExact(PickForToolCommand)
         .resolve(
@@ -278,27 +433,7 @@ describe("HomeComponent story", () => {
           }),
         );
 
-      expect(s.model.drawerOpen).toBe(false);
       expect(s.model.workspaceSession?.preselectedAction).toBe("pdf-merge");
-
-      s.send(HomeMessage.ClosedWorkspace())
-        .expectExact(LoadHomeDefaultsCommand)
-        .resolve(
-          LoadHomeDefaultsCommand,
-          HomeMessage.LoadedHomeDefaults({
-            defaultQuality: 85,
-            defaultPageSize: "Letter",
-          }),
-        );
-      expect(s.model.workspaceSession).toBeNull();
-
-      s.send(HomeMessage.ClickedClearTempCache())
-        .expectExact(ClearTempCacheFromDrawerCommand)
-        .resolve(
-          ClearTempCacheFromDrawerCommand,
-          HomeMessage.SucceededClearTempCache({ freedBytes: 4096 }),
-        );
-      expect(s.model.noticeMessage).toContain("Temp cache cleared");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
@@ -344,12 +479,14 @@ describe("HistoryComponent story", () => {
 });
 
 describe("SettingsComponent story", () => {
-  it("loads and persists local conversion defaults", () => {
+  it("switches themes, handles Google OAuth sign-in/out, and persists defaults", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(SettingsComponent, {});
       s.expectExact(LoadSettingsCommand).resolve(
         LoadSettingsCommand,
         SettingsMessage.LoadedSettings({
+          themeId: "charcoal",
+          authUser: null,
           displayName: "Local Operator",
           workspaceLabel: "On-Device Workspace",
           defaultCompressQuality: 70,
@@ -358,6 +495,34 @@ describe("SettingsComponent story", () => {
           exportDirectoryUri: "file:///docs/ukit-exports",
         }),
       );
+
+      s.send(SettingsMessage.SelectedTheme({ themeId: "sage-forest" }))
+        .expectExact(SetThemeCommand)
+        .resolve(SetThemeCommand, SettingsMessage.SucceededSaveSettings());
+      expect(s.model.themeId).toBe("sage-forest");
+
+      s.send(SettingsMessage.ClickedSignInGoogle())
+        .expectExact(SignInGoogleCommand)
+        .resolve(
+          SignInGoogleCommand,
+          SettingsMessage.SucceededSignIn({
+            user: {
+              provider: "google",
+              id: "g-123",
+              displayName: "Alex Mercer",
+              email: "alex@example.com",
+              avatarUrl: null,
+              signedInAt: 1700000000000,
+            },
+          }),
+        );
+      expect(s.model.authUser?.provider).toBe("google");
+      expect(s.model.authUser?.displayName).toBe("Alex Mercer");
+
+      s.send(SettingsMessage.ClickedSignOut())
+        .expectExact(SignOutCommand)
+        .resolve(SignOutCommand, SettingsMessage.SucceededSignOut());
+      expect(s.model.authUser).toBeNull();
 
       s.send(SettingsMessage.ToggledAutoDeleteTemp({ checked: true }))
         .expectExact(SaveSettingsCommand)

@@ -14,7 +14,7 @@ describe("mimeDetector", () => {
     expect(extractExtension(".hidden")).toBe("");
   });
 
-  it("detects pdf, image, markup, and unsupported files", () => {
+  it("detects pdf, image, markup, archive, and unsupported files", () => {
     expect(
       detectFileType({ name: "doc.pdf", mimeType: "application/pdf" }),
     ).toEqual({
@@ -37,41 +37,65 @@ describe("mimeDetector", () => {
       extension: "md",
     });
 
-    expect(detectFileType({ name: "archive.zip" }).category).toBe(
+    expect(detectFileType({ name: "archive.zip" })).toEqual({
+      category: "archive",
+      mimeType: "application/zip",
+      extension: "zip",
+    });
+
+    expect(detectFileType({ name: "binary.exe" }).category).toBe(
       "unsupported",
     );
   });
 
-  it("returns contextual actions for single and multiple files", () => {
-    expect(getAvailableActions([])).toEqual([]);
+  it("returns contextual actions for single, multiple, mixed, and archive files", () => {
+    expect(getAvailableActions([])).toEqual(["qr-generate"]);
 
     expect(getAvailableActions([{ name: "a.pdf" }])).toEqual([
       "pdf-split",
       "pdf-rotate",
+      "pdf-watermark",
       "pdf-to-images",
+      "zip-compress",
     ]);
 
     expect(
       getAvailableActions([{ name: "a.pdf" }, { name: "b.pdf" }]),
-    ).toEqual(["pdf-merge"]);
+    ).toEqual(["pdf-merge", "zip-compress"]);
 
     expect(getAvailableActions([{ name: "photo.png" }])).toEqual([
       "image-compress",
       "image-convert",
       "image-resize-crop",
+      "image-strip-exif",
       "images-to-pdf",
+      "zip-compress",
     ]);
 
     expect(
       getAvailableActions([{ name: "a.jpg" }, { name: "b.png" }]),
-    ).toEqual(["images-to-pdf", "image-compress", "image-convert"]);
+    ).toEqual([
+      "images-to-pdf",
+      "image-compress",
+      "image-convert",
+      "zip-compress",
+    ]);
 
     expect(getAvailableActions([{ name: "page.html" }])).toEqual([
       "markup-to-pdf",
+      "zip-compress",
+    ]);
+
+    expect(getAvailableActions([{ name: "bundle.zip" }])).toEqual([
+      "zip-extract",
     ]);
 
     expect(
       getAvailableActions([{ name: "a.pdf" }, { name: "b.jpg" }]),
+    ).toEqual(["zip-compress"]);
+
+    expect(
+      getAvailableActions([{ name: "a.pdf" }, { name: "virus.exe" }]),
     ).toEqual([]);
 
     expect(
@@ -83,5 +107,6 @@ describe("mimeDetector", () => {
     expect(isActionSupportedForFiles("pdf-merge", [{ name: "a.pdf" }])).toBe(
       false,
     );
+    expect(isActionSupportedForFiles("qr-generate", [])).toBe(true);
   });
 });

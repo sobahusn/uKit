@@ -1,4 +1,5 @@
 import { Effect, Exit } from "effect";
+import QRCode from "qrcode";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-image-manipulator", () => ({
@@ -26,7 +27,14 @@ vi.mock("expo-sharing", () => ({
   shareAsync: vi.fn(),
 }));
 
-import { markdownToHtml, parsePageRange } from "../src/core/EnginesLayer";
+import {
+  deduplicateArchiveName,
+  encodeQrMatrixToPng,
+  inspectImageBytesMetadata,
+  markdownToHtml,
+  parsePageRange,
+  sanitizeExtractedEntryName,
+} from "../src/core/EnginesLayer";
 
 describe("EnginesLayer helpers", () => {
   it("parses valid 1-based page ranges into deduplicated 0-based indices", () => {
@@ -55,5 +63,63 @@ describe("EnginesLayer helpers", () => {
     expect(html).toContain("<li>Item <code>one</code></li>");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>");
+  });
+
+  it("detects JPEG EXIF APP1 headers and GPS pointers", () => {
+    // Construct a minimal JPEG header with APP1 Exif + little-endian IFD0 containing GPS tag (0x8825)
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, // SOI
+      0xff, 0xe1, 0x00, 0x20, // APP1 length 32
+      0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // Exif\0\0
+      0x49, 0x49, 0x2a, 0x00, // Little-endian TIFF
+      0x08, 0x00, 0x00, 0x00, // IFD0 offset = 8
+      0x01, 0x00, // 1 entry
+      0x25, 0x88, // tag GPSInfoIFDPointer (0x8825)
+      0x04, 0x00, // LONG
+      0x01, 0x00, 0x00, 0x00, // count 1
+      0x1a, 0x00, 0x00, 0x00, // value
+      0xff, 0xda, // SOS
+    ]);
+    const summary = inspectImageBytesMetadata(jpeg, "photo.jpg");
+    expect(summary.formatLabel).toBe("JPEG");
+    expect(summary.hasMetadata).toBe(true);
+    expect(summary.hasGps).toBe(true);
+    expect(summary.tags.some((t) => t.key === "EXIF Segment")).toBe(true);
+    expect(summary.tags.some((t) => t.key === "GPS Location")).toBe(true);
+  });
+
+  it("rejects zip-slip traversal paths and deduplicates names safely", () => {
+    const used = new Set<string>();
+    expect(sanitizeExtractedEntryName("../../etc/passwd", used)).toBeNull();
+    expect(sanitizeExtractedEntryName("/abs/path.txt", used)).toBeNull();
+    expect(sanitizeExtractedEntryName("docs/report.pdf", used)).toBe(
+      "report.pdf",
+    );
+    expect(sanitizeExtractedEntryName("nested/report.pdf", used)).toBe(
+      "report-2.pdf",
+    );
+    expect(deduplicateArchiveName("photo.png", used)).toBe("photo.png");
+    expect(deduplicateArchiveName("photo.png", used)).toBe("photo-2.png");
+  });
+
+  it("encodes a QR matrix to a valid offline PNG image buffer", () => {
+    const qr = QRCode.create("https://ukit.local", { errorCorrectionLevel: "M" });
+    const { bytes, dimension } = encodeQrMatrixToPng(qr.modules, 256, 2);
+
+    // Valid PNG magic bytes 89 50 4E 47 0D 0A 1A 0A
+    expect(Array.from(bytes.slice(0, 8))).toEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    // IHDR chunk follows right after signature
+    const ihdrType = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+    expect(ihdrType).toBe("IHDR");
+    const widthFromIhdr =
+      ((bytes[16]! << 24) |
+        (bytes[17]! << 16) |
+        (bytes[18]! << 8) |
+        bytes[19]!) >>>
+      0;
+    expect(widthFromIhdr).toBe(dimension);
+    expect(dimension).toBeGreaterThan(0);
   });
 });
