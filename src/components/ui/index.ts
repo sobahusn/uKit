@@ -1,22 +1,23 @@
-export { brutalistPill, type BrutalistPillOptions } from "./ActionPill";
+export { m3Chip, type M3ChipOptions } from "./ActionPill";
 export {
-  brutalistButton,
-  type BrutalistButtonOptions,
   type ButtonVariant,
+  m3Button,
+  type M3ButtonOptions,
 } from "./Button";
+export { type CardTone, m3Card, type M3CardOptions } from "./Card";
 export { type UkitIconName, ukitIcon } from "./Icon";
 export {
-  brutalistProgressBar,
-  type BrutalistProgressOptions,
+  m3ProgressBar,
+  type M3ProgressOptions,
 } from "./Progress";
 export {
-  brutalistQualityControl,
   DEFAULT_QUALITY_PRESETS,
-  type BrutalistQualityControlOptions,
+  m3QualityControl,
+  type M3QualityControlOptions,
   type QualityPreset,
 } from "./Slider";
 export {
-  brutalistFileQueue,
-  type BrutalistFileQueueOptions,
+  m3FileQueue,
+  type M3FileQueueOptions,
   type SortableFileItem,
 } from "./SortableList";

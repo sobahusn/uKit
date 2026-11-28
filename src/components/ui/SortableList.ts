@@ -1,5 +1,11 @@
 import { Native } from "@effect/ui-native";
-import { colors, formatBytes, layout, typography } from "../../theme/tokens";
+import {
+  type AppTheme,
+  formatBytes,
+  layout,
+  makeTypography,
+  THEMES,
+} from "../../theme/themes";
 import { extractExtension, type FileCategory } from "../../utils/mimeDetector";
 import { ukitIcon } from "./Icon";
 
@@ -10,18 +16,21 @@ export interface SortableFileItem {
   readonly category: FileCategory;
 }
 
-export interface BrutalistFileQueueOptions<Msg> {
+export interface M3FileQueueOptions<Msg> {
   readonly items: readonly SortableFileItem[];
   readonly onRemove: (id: string) => Msg;
   readonly onReorder: (fromIndex: number, toIndex: number) => Msg;
   readonly onAddMore?: Msg | undefined;
   readonly canAddMore?: boolean | undefined;
+  readonly theme?: AppTheme | undefined;
 }
 
-export function brutalistFileQueue<Msg>(
+export function m3FileQueue<Msg>(
   h: Native.H<Msg>,
-  options: BrutalistFileQueueOptions<Msg>,
+  options: M3FileQueueOptions<Msg>,
 ) {
+  const theme = options.theme ?? THEMES.charcoal;
+  const typo = makeTypography(theme);
   const showReorder = options.items.length > 1;
   const canAddMore = options.canAddMore ?? false;
 
@@ -36,17 +45,15 @@ export function brutalistFileQueue<Msg>(
         })
         .children(
           h.text
-            .style({ ...typography.screenTitle, fontSize: 13 })
-            .children(`FILE QUEUE (${options.items.length})`),
+            .style({ ...typo.sectionTitle })
+            .children(`Selected Files (${options.items.length})`),
           canAddMore && options.onAddMore !== undefined
             ? h.view
                 .style({
-                  minHeight: layout.minTouchTarget,
+                  minHeight: 36,
                   paddingHorizontal: 12,
-                  borderRadius: layout.radiusSm,
-                  borderWidth: layout.borderWidth,
-                  borderColor: colors.border.hard,
-                  backgroundColor: colors.bg.surface,
+                  borderRadius: layout.radiusPill,
+                  backgroundColor: theme.colors.accent.soft,
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 6,
@@ -58,15 +65,15 @@ export function brutalistFileQueue<Msg>(
                   ukitIcon(h, {
                     name: "Plus",
                     size: 14,
-                    color: colors.accent.primary,
+                    color: theme.colors.accent.primary,
                   }),
                   h.text
                     .style({
-                      ...typography.monoMeta,
-                      color: colors.accent.primary,
-                      fontWeight: "700",
+                      ...typo.bodyMuted,
+                      color: theme.colors.accent.primary,
+                      fontWeight: "600",
                     })
-                    .children("+ Add Files"),
+                    .children("Add Files"),
                 )
             : null,
         ),
@@ -78,111 +85,111 @@ export function brutalistFileQueue<Msg>(
             return h.view
               .key(item.id)
               .style({
-                backgroundColor: colors.bg.surface,
+                backgroundColor: theme.colors.bg.surface,
                 borderWidth: layout.borderWidth,
-                borderColor: colors.border.muted,
+                borderColor: theme.colors.border.subtle,
                 borderRadius: layout.radiusMd,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 8,
+                gap: 10,
               })
               .children(
                 showReorder
                   ? ukitIcon(h, {
                       name: "GripVertical",
                       size: 16,
-                      color: colors.ink.secondary,
+                      color: theme.colors.ink.secondary,
                     })
                   : null,
                 h.view
                   .style({
-                    paddingHorizontal: 6,
+                    paddingHorizontal: 8,
                     paddingVertical: 4,
-                    borderRadius: layout.radiusSm,
-                    borderWidth: 1,
-                    borderColor: colors.border.hard,
-                    backgroundColor: colors.bg.elevated,
+                    borderRadius: 8,
+                    backgroundColor: theme.colors.bg.tonal,
                   })
                   .children(
                     h.text
                       .style({
-                        ...typography.monoMeta,
+                        ...typo.monoMeta,
                         fontSize: 10,
                         fontWeight: "700",
-                        color: colors.accent.primary,
+                        color: theme.colors.accent.primary,
                       })
-                      .children(`[${ext}]`),
+                      .children(ext),
                   ),
                 h.view
                   .style({ flex: 1, gap: 2 })
                   .children(
                     h.text
-                      .style({ ...typography.bodyFileName })
+                      .style({ ...typo.bodyFileName })
                       .prop("numberOfLines", 1)
                       .prop("ellipsizeMode", "middle")
                       .children(item.name),
                     h.text
-                      .style({ ...typography.monoMeta })
+                      .style({ ...typo.monoMeta })
                       .children(formatBytes(item.size)),
                   ),
                 showReorder
                   ? h.view
-                      .style({ flexDirection: "row", alignItems: "center" })
+                      .style({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                      })
                       .children(
-                        h.view
-                          .style({
-                            width: 36,
-                            height: layout.minTouchTarget,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            ...(index === 0 ? { opacity: 0.3 } : {}),
-                          })
-                          .prop("role", "button")
-                          .prop("accessibilityLabel", `Move ${item.name} up`)
-                          .on("press", () =>
-                            index > 0
-                              ? options.onReorder(index, index - 1)
-                              : undefined,
-                          )
-                          .children(
-                            ukitIcon(h, {
-                              name: "ArrowUp",
-                              size: 15,
-                              color: colors.ink.secondary,
-                            }),
-                          ),
-                        h.view
-                          .style({
-                            width: 36,
-                            height: layout.minTouchTarget,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            ...(index === options.items.length - 1
-                              ? { opacity: 0.3 }
-                              : {}),
-                          })
-                          .prop("role", "button")
-                          .prop("accessibilityLabel", `Move ${item.name} down`)
-                          .on("press", () =>
-                            index < options.items.length - 1
-                              ? options.onReorder(index, index + 1)
-                              : undefined,
-                          )
-                          .children(
-                            ukitIcon(h, {
-                              name: "ArrowDown",
-                              size: 15,
-                              color: colors.ink.secondary,
-                            }),
-                          ),
+                        index > 0
+                          ? h.view
+                              .style({
+                                minWidth: 34,
+                                minHeight: 34,
+                                borderRadius: 10,
+                                backgroundColor: theme.colors.bg.elevated,
+                                alignItems: "center",
+                                justifyContent: "center",
+                              })
+                              .prop("role", "button")
+                              .prop("accessibilityLabel", `Move ${item.name} up`)
+                              .on("press", options.onReorder(index, index - 1))
+                              .children(
+                                ukitIcon(h, {
+                                  name: "ArrowUp",
+                                  size: 15,
+                                  color: theme.colors.ink.primary,
+                                }),
+                              )
+                          : null,
+                        index < options.items.length - 1
+                          ? h.view
+                              .style({
+                                minWidth: 34,
+                                minHeight: 34,
+                                borderRadius: 10,
+                                backgroundColor: theme.colors.bg.elevated,
+                                alignItems: "center",
+                                justifyContent: "center",
+                              })
+                              .prop("role", "button")
+                              .prop("accessibilityLabel", `Move ${item.name} down`)
+                              .on("press", options.onReorder(index, index + 1))
+                              .children(
+                                ukitIcon(h, {
+                                  name: "ArrowDown",
+                                  size: 15,
+                                  color: theme.colors.ink.primary,
+                                }),
+                              )
+                          : null,
                       )
                   : null,
                 h.view
                   .style({
-                    width: layout.minTouchTarget,
-                    height: layout.minTouchTarget,
+                    minWidth: 34,
+                    minHeight: 34,
+                    borderRadius: 10,
+                    backgroundColor: theme.colors.status.dangerSoft,
                     alignItems: "center",
                     justifyContent: "center",
                   })
@@ -191,9 +198,9 @@ export function brutalistFileQueue<Msg>(
                   .on("press", options.onRemove(item.id))
                   .children(
                     ukitIcon(h, {
-                      name: "X",
-                      size: 16,
-                      color: colors.ink.secondary,
+                      name: "Trash2",
+                      size: 15,
+                      color: theme.colors.status.danger,
                     }),
                   ),
               );

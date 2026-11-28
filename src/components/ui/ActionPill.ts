@@ -1,35 +1,48 @@
 import { Native } from "@effect/ui-native";
 import type * as View from "@effect/ui/View";
-import { colors, layout, typography } from "../../theme/tokens";
+import {
+  type AppTheme,
+  layout,
+  makeTypography,
+  THEMES,
+} from "../../theme/themes";
 import { type UkitIconName, ukitIcon } from "./Icon";
 
-export interface BrutalistPillOptions<Msg> {
+export interface M3ChipOptions<Msg> {
   readonly label: string;
   readonly active?: boolean | undefined;
   readonly onPress: View.Handler<Msg, Native.PressPayload>;
   readonly icon?: UkitIconName | undefined;
   readonly compact?: boolean | undefined;
+  readonly theme?: AppTheme | undefined;
 }
 
-export function brutalistPill<Msg>(
-  h: Native.H<Msg>,
-  options: BrutalistPillOptions<Msg>,
-) {
+export function m3Chip<Msg>(h: Native.H<Msg>, options: M3ChipOptions<Msg>) {
+  const theme = options.theme ?? THEMES.charcoal;
   const active = options.active ?? false;
   const compact = options.compact ?? false;
 
-  const textColor = active ? colors.accent.ink : colors.ink.primary;
+  const backgroundColor = active
+    ? theme.colors.accent.soft
+    : theme.colors.bg.surface;
+  const borderColor = active
+    ? theme.colors.accent.primary
+    : theme.colors.border.subtle;
+  const textColor = active
+    ? theme.colors.accent.primary
+    : theme.colors.ink.primary;
+  const typo = makeTypography(theme);
 
   return h.view
     .style({
-      minHeight: layout.minTouchTarget,
+      minHeight: compact ? 36 : layout.minTouchTarget,
       minWidth: layout.minTouchTarget,
-      borderRadius: layout.radiusSm,
+      borderRadius: layout.radiusPill,
       borderWidth: layout.borderWidth,
-      borderColor: active ? colors.border.hard : colors.border.muted,
-      backgroundColor: active ? colors.accent.primary : colors.bg.surface,
-      paddingHorizontal: compact ? 10 : 14,
-      paddingVertical: compact ? 8 : 10,
+      borderColor,
+      backgroundColor,
+      paddingHorizontal: compact ? 12 : 16,
+      paddingVertical: compact ? 7 : 10,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -49,9 +62,9 @@ export function brutalistPill<Msg>(
         : null,
       h.text
         .style({
-          ...typography.monoMeta,
-          fontSize: compact ? 11 : 12,
-          fontWeight: "700",
+          ...typo.bodyFileName,
+          fontSize: compact ? 12.5 : 13.5,
+          fontWeight: active ? "600" : "500",
           color: textColor,
         })
         .children(options.label),

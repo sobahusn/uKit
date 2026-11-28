@@ -1,5 +1,7 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
+import { AuthUserSchema } from "../../core/AuthLayer";
+import { ThemeIdSchema } from "../../theme/themes";
 import {
   ActionIdSchema,
   PdfPageSizeSchema,
@@ -10,7 +12,7 @@ export const HomeCategorySchema = Schema.Literals([
   "ALL",
   "PDF",
   "IMAGE",
-  "MARKUP",
+  "ARCHIVE_UTILS",
 ]);
 export type HomeCategory = typeof HomeCategorySchema.Type;
 
@@ -22,8 +24,8 @@ export const WorkspaceSessionSchema = Schema.Struct({
 export type WorkspaceSession = typeof WorkspaceSessionSchema.Type;
 
 export const HomeModel = Schema.Struct({
-  drawerOpen: Schema.Boolean,
-  aboutOpen: Schema.Boolean,
+  themeId: ThemeIdSchema,
+  authUser: Schema.NullOr(AuthUserSchema),
   activeCategory: HomeCategorySchema,
   defaultQuality: Schema.Number,
   defaultPageSize: PdfPageSizeSchema,
@@ -34,15 +36,16 @@ export const HomeModel = Schema.Struct({
 export type HomeModelType = typeof HomeModel.Type;
 
 export const HomeMessage = UiSchema.TaggedEnum({
-  OpenedDrawer: {},
-  ClosedDrawer: {},
-  OpenedAbout: {},
-  ClosedAbout: {},
+  ThemeChanged: { themeId: ThemeIdSchema },
+  AuthChanged: { authUser: Schema.NullOr(AuthUserSchema) },
   SelectedCategory: { category: HomeCategorySchema },
   LoadedHomeDefaults: {
+    themeId: ThemeIdSchema,
+    authUser: Schema.NullOr(AuthUserSchema),
     defaultQuality: Schema.Number,
     defaultPageSize: PdfPageSizeSchema,
   },
+  ClickedProfileChip: {},
   ClickedDropzoneDocuments: {},
   ClickedDropzoneGallery: {},
   ClickedTool: { action: ActionIdSchema },
@@ -53,9 +56,11 @@ export const HomeMessage = UiSchema.TaggedEnum({
   CanceledPickForHome: {},
   FailedPickForHome: { reason: Schema.String },
   ClosedWorkspace: {},
-  ClickedClearTempCache: {},
-  SucceededClearTempCache: { freedBytes: Schema.Number },
-  FailedClearTempCache: { reason: Schema.String },
   DismissedNotice: {},
 });
 export type HomeMessageType = typeof HomeMessage.Type;
+
+export const HomeEvents = UiSchema.TaggedEnum({
+  RequestedOpenSettings: {},
+});
+export type HomeEventsType = typeof HomeEvents.Type;

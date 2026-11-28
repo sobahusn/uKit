@@ -1,21 +1,24 @@
 import { Native } from "@effect/ui-native";
-import { colors } from "../../theme/tokens";
+import { THEMES } from "../../theme/themes";
 
 export type UkitIconName =
   | "LayoutGrid"
   | "History"
-  | "SlidersHorizontal"
-  | "Menu"
+  | "Settings"
   | "WifiOff"
   | "FilePlus2"
   | "Scissors"
   | "RotateCw"
+  | "Stamp"
   | "FileImage"
   | "Images"
   | "Minimize2"
   | "RefreshCw"
   | "Crop"
+  | "ShieldAlert"
   | "FileCode2"
+  | "FileArchive"
+  | "QrCode"
   | "FolderUp"
   | "FolderOpen"
   | "ImagePlus"
@@ -23,14 +26,16 @@ export type UkitIconName =
   | "Share2"
   | "Download"
   | "Trash2"
-  | "UserSquare2"
+  | "User"
+  | "LogOut"
+  | "Palette"
   | "X"
   | "Check"
+  | "CheckCircle2"
   | "ArrowUp"
   | "ArrowDown"
   | "Plus"
-  | "HardDrive"
-  | "Info";
+  | "HardDrive";
 
 const iconElement = Native.defineView(
   () => new Native.Element<any, never, object, "ukit-icon">("ukit-icon"),
@@ -49,6 +54,6 @@ export function ukitIcon<Msg>(
   return (iconElement as Native.Element<Msg, never, object, "ukit-icon">)
     .prop("name", options.name)
     .prop("size", options.size ?? 20)
-    .prop("color", options.color ?? colors.ink.primary)
-    .prop("strokeWidth", options.strokeWidth ?? 2);
+    .prop("color", options.color ?? THEMES.charcoal.colors.ink.primary)
+    .prop("strokeWidth", options.strokeWidth ?? 1.9);
 }

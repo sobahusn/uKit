@@ -1,6 +1,7 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
-import { formatBytes } from "../../theme/tokens";
+import { getCurrentThemeId } from "../../core/SettingsLayer";
+import { formatBytes } from "../../theme/themes";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
@@ -13,12 +14,15 @@ import {
   type HistoryModelType,
 } from "./History.schema";
 
-const initialHistoryModel: HistoryModelType = {
-  entries: [],
-  cacheSizeBytes: 0,
-  errorMessage: null,
-  noticeMessage: null,
-};
+function makeInitialHistoryModel(): HistoryModelType {
+  return {
+    themeId: getCurrentThemeId(),
+    entries: [],
+    cacheSizeBytes: 0,
+    errorMessage: null,
+    noticeMessage: null,
+  };
+}
 
 export const HistoryDef = Native.component({
   name: "History",
@@ -28,11 +32,13 @@ export const HistoryDef = Native.component({
 });
 
 export const initHistory = HistoryDef.init(($) =>
-  $.set(initialHistoryModel).run(LoadHistoryCommand.make()),
+  $.set(makeInitialHistoryModel()).run(LoadHistoryCommand.make()),
 );
 
 export const updateHistory = HistoryDef.update(($, message) =>
   HistoryMessage.match(message, {
+    ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
+
     RequestedRefresh: () =>
       $.evolve({ errorMessage: null }).run(LoadHistoryCommand.make()),
 

@@ -1,11 +1,14 @@
 import { Command, UiStruct } from "@effect/ui";
 import { Native } from "@effect/ui-native";
+import { getCurrentThemeId } from "../../core/SettingsLayer";
 import {
   getAvailableActions,
   type UkitActionId,
 } from "../../utils/mimeDetector";
 import {
+  InspectExifCommand,
   InspectPdfPagesCommand,
+  InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
   ProcessFilesCommand,
@@ -65,21 +68,26 @@ function moveItem<T>(
   return copy;
 }
 
-const emptyWorkspaceModel: WorkspaceModelType = {
-  status: "idle",
-  files: [],
-  availableActions: [],
-  selectedAction: null,
-  lockedToolMode: false,
-  pdfPageCount: null,
-  params: DEFAULT_ACTION_PARAMS,
-  activeFileName: "",
-  totalInputBytes: 0,
-  outputs: [],
-  totalOutputBytes: 0,
-  errorMessage: null,
-  statusNotice: null,
-};
+function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelType {
+  return {
+    themeId,
+    status: "idle",
+    files: [],
+    availableActions: [],
+    selectedAction: null,
+    lockedToolMode: false,
+    pdfPageCount: null,
+    exifSummary: null,
+    zipSummary: null,
+    params: DEFAULT_ACTION_PARAMS,
+    activeFileName: "",
+    totalInputBytes: 0,
+    outputs: [],
+    totalOutputBytes: 0,
+    errorMessage: null,
+    statusNotice: null,
+  };
+}
 
 export const WorkspaceDef = Native.component({
   name: "Workspace",
@@ -92,6 +100,9 @@ export const WorkspaceDef = Native.component({
 export const initWorkspace = WorkspaceDef.init(($) => {
   const props: WorkspacePropsType = $.props;
   const initialFiles = props.initialFiles ?? [];
+  const themeId = props.themeId ?? getCurrentThemeId();
+  const baseEmpty = makeEmptyWorkspaceModel(themeId);
+
   const params = {
     ...DEFAULT_ACTION_PARAMS,
     ...(props.defaultQuality !== undefined
@@ -103,8 +114,18 @@ export const initWorkspace = WorkspaceDef.init(($) => {
   };
 
   if (initialFiles.length === 0) {
+    if (props.preselectedAction === "qr-generate") {
+      return $.set({
+        ...baseEmpty,
+        status: "configuring",
+        availableActions: ["qr-generate"],
+        selectedAction: "qr-generate",
+        lockedToolMode: true,
+        params,
+      });
+    }
     return $.set({
-      ...emptyWorkspaceModel,
+      ...baseEmpty,
       params,
     });
   }
@@ -117,7 +138,7 @@ export const initWorkspace = WorkspaceDef.init(($) => {
       : (availableActions[0] ?? null);
 
   const model: WorkspaceModelType = {
-    ...emptyWorkspaceModel,
+    ...baseEmpty,
     status: availableActions.length > 0 ? "configuring" : "idle",
     files: [...initialFiles],
     availableActions: [...availableActions],
@@ -127,25 +148,35 @@ export const initWorkspace = WorkspaceDef.init(($) => {
     totalInputBytes: computeTotalBytes(initialFiles),
     errorMessage:
       availableActions.length === 0
-        ? "Incompatible file types selected. Pick PDFs only, images only, or one Markdown/HTML file."
+        ? "Unsupported file type selected. Choose PDF, Image, ZIP, or Markdown/HTML files."
         : null,
   };
 
-  const firstPdf =
-    initialFiles.length === 1 && initialFiles[0]?.category === "pdf"
-      ? initialFiles[0]
-      : undefined;
-
-  if (firstPdf !== undefined) {
+  const singleFile = initialFiles.length === 1 ? initialFiles[0] : undefined;
+  if (singleFile?.category === "pdf") {
     return $.set(model).run(
-      InspectPdfPagesCommand.make({ uri: firstPdf.uri }),
+      InspectPdfPagesCommand.make({ uri: singleFile.uri }),
     );
   }
+  if (singleFile?.category === "image" && selectedAction === "image-strip-exif") {
+    return $.set(model).run(
+      InspectExifCommand.make({
+        uri: singleFile.uri,
+        fileName: singleFile.name,
+      }),
+    );
+  }
+  if (singleFile?.category === "archive" && selectedAction === "zip-extract") {
+    return $.set(model).run(InspectZipCommand.make({ uri: singleFile.uri }));
+  }
+
   return $.set(model);
 });
 
 export const updateWorkspace = WorkspaceDef.update(($, message) =>
   WorkspaceMessage.match(message, {
+    ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
+
     ClickedPickDocuments: ({ append }) =>
       $.evolve({ errorMessage: null, statusNotice: null }).run(
         PickDocumentsCommand.make({ append }),
@@ -168,7 +199,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       if (availableActions.length === 0) {
         return $.evolve({
           errorMessage:
-            "Incompatible file types selected. Pick PDFs only, images only, or one Markdown/HTML file.",
+            "Unsupported file type selected. Choose PDF, Image, ZIP, or Markdown/HTML files.",
           statusNotice: null,
         });
       }
@@ -182,6 +213,8 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           merged.length === 1 && merged[0]?.category === "pdf"
             ? $.model.pdfPageCount
             : null,
+        exifSummary: null,
+        zipSummary: null,
         totalInputBytes: computeTotalBytes(merged),
         outputs: [],
         totalOutputBytes: 0,
@@ -189,10 +222,25 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         statusNotice: null,
       });
 
-      if (merged.length === 1 && merged[0]?.category === "pdf") {
+      const singleFile = merged.length === 1 ? merged[0] : undefined;
+      if (singleFile?.category === "pdf") {
         return nextStep.run(
-          InspectPdfPagesCommand.make({ uri: merged[0].uri }),
+          InspectPdfPagesCommand.make({ uri: singleFile.uri }),
         );
+      }
+      if (
+        singleFile?.category === "image" &&
+        selectedAction === "image-strip-exif"
+      ) {
+        return nextStep.run(
+          InspectExifCommand.make({
+            uri: singleFile.uri,
+            fileName: singleFile.name,
+          }),
+        );
+      }
+      if (singleFile?.category === "archive" && selectedAction === "zip-extract") {
+        return nextStep.run(InspectZipCommand.make({ uri: singleFile.uri }));
       }
       return nextStep;
     },
@@ -205,11 +253,17 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     LoadedPdfPageCount: ({ pageCount }) =>
       $.evolve({ pdfPageCount: pageCount }),
 
+    LoadedExifSummary: ({ summary }) =>
+      $.evolve({ exifSummary: summary }),
+
+    LoadedZipSummary: ({ summary }) =>
+      $.evolve({ zipSummary: summary }),
+
     RemovedFile: ({ id }) => {
       const remaining = $.model.files.filter((file) => file.id !== id);
       if (remaining.length === 0) {
         return $.set({
-          ...emptyWorkspaceModel,
+          ...makeEmptyWorkspaceModel($.model.themeId),
           params: $.model.params,
         });
       }
@@ -226,14 +280,31 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           remaining.length === 1 && remaining[0]?.category === "pdf"
             ? $.model.pdfPageCount
             : null,
+        exifSummary: null,
+        zipSummary: null,
         totalInputBytes: computeTotalBytes(remaining),
         errorMessage: null,
       });
 
-      if (remaining.length === 1 && remaining[0]?.category === "pdf") {
+      const singleFile = remaining.length === 1 ? remaining[0] : undefined;
+      if (singleFile?.category === "pdf") {
         return step.run(
-          InspectPdfPagesCommand.make({ uri: remaining[0].uri }),
+          InspectPdfPagesCommand.make({ uri: singleFile.uri }),
         );
+      }
+      if (
+        singleFile?.category === "image" &&
+        selectedAction === "image-strip-exif"
+      ) {
+        return step.run(
+          InspectExifCommand.make({
+            uri: singleFile.uri,
+            fileName: singleFile.name,
+          }),
+        );
+      }
+      if (singleFile?.category === "archive" && selectedAction === "zip-extract") {
+        return step.run(InspectZipCommand.make({ uri: singleFile.uri }));
       }
       return step;
     },
@@ -243,11 +314,25 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       return $.evolve({ files: [...reordered] });
     },
 
-    SelectedAction: ({ action }) =>
-      $.evolve({
+    SelectedAction: ({ action }) => {
+      const step = $.evolve({
         selectedAction: action,
         errorMessage: null,
-      }),
+      });
+      const singleFile = $.model.files.length === 1 ? $.model.files[0] : undefined;
+      if (action === "image-strip-exif" && singleFile?.category === "image") {
+        return step.run(
+          InspectExifCommand.make({
+            uri: singleFile.uri,
+            fileName: singleFile.name,
+          }),
+        );
+      }
+      if (action === "zip-extract" && singleFile?.category === "archive") {
+        return step.run(InspectZipCommand.make({ uri: singleFile.uri }));
+      }
+      return step;
+    },
 
     UpdatedCompressQuality: ({ quality }) =>
       $.evolve({
@@ -291,18 +376,65 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ resizeWidth: width }),
       }),
 
+    UpdatedWatermarkText: ({ text }) =>
+      $.evolve({
+        params: UiStruct.evolve({ watermarkText: text }),
+      }),
+
+    UpdatedWatermarkOpacity: ({ opacity }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          watermarkOpacity: Math.min(80, Math.max(10, Math.round(opacity))),
+        }),
+      }),
+
+    SelectedWatermarkPosition: ({ position }) =>
+      $.evolve({
+        params: UiStruct.evolve({ watermarkPosition: position }),
+      }),
+
+    UpdatedZipOutputName: ({ name }) =>
+      $.evolve({
+        params: UiStruct.evolve({ zipOutputName: name }),
+      }),
+
+    UpdatedQrContent: ({ content }) =>
+      $.evolve({
+        params: UiStruct.evolve({ qrContent: content }),
+      }),
+
+    SelectedQrFormat: ({ format }) =>
+      $.evolve({
+        params: UiStruct.evolve({ qrFormat: format }),
+      }),
+
     ClickedProcess: () => {
       const action = $.model.selectedAction;
-      if (action === null || $.model.files.length === 0) {
+      if (action === null) {
         return $.evolve({
-          errorMessage: "Select at least one file and an action first.",
+          errorMessage: "Select an action first.",
         });
       }
-      return $.evolve({
-        activeFileName:
-          $.model.files.length > 1
+      if (action !== "qr-generate" && $.model.files.length === 0) {
+        return $.evolve({
+          errorMessage: "Select at least one file first.",
+        });
+      }
+      if (action === "qr-generate" && $.model.params.qrContent.trim().length === 0) {
+        return $.evolve({
+          errorMessage: "Enter text or a URL to generate a QR code.",
+        });
+      }
+
+      const activeFileName =
+        action === "qr-generate"
+          ? `qr-code.${$.model.params.qrFormat}`
+          : $.model.files.length > 1
             ? `${$.model.files[0]?.name ?? "File"} (+${$.model.files.length - 1})`
-            : ($.model.files[0]?.name ?? "File"),
+            : ($.model.files[0]?.name ?? "File");
+
+      return $.evolve({
+        activeFileName,
         errorMessage: null,
         statusNotice: null,
       }).run(
@@ -361,7 +493,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     ClickedReset: () =>
       $.set({
-        ...emptyWorkspaceModel,
+        ...makeEmptyWorkspaceModel($.model.themeId),
         params: $.model.params,
       }),
 

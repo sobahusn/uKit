@@ -172,6 +172,70 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
   );
 }
 
+export class InspectExifCommand extends Command.Service<InspectExifCommand>()(
+  "workspace/InspectExif",
+  {
+    args: { uri: Schema.String, fileName: Schema.String },
+    success: WorkspaceMessage,
+    mode: "switch",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const engines = yield* EnginesService;
+      return ({ uri, fileName }) =>
+        engines.inspectImageMetadata(uri, fileName).pipe(
+          Effect.match({
+            onSuccess: (summary) =>
+              WorkspaceMessage.LoadedExifSummary({
+                summary: {
+                  hasMetadata: summary.hasMetadata,
+                  hasGps: summary.hasGps,
+                  formatLabel: summary.formatLabel,
+                  tags: [...summary.tags],
+                },
+              }),
+            onFailure: () =>
+              WorkspaceMessage.LoadedExifSummary({ summary: null }),
+          }),
+        );
+    }),
+  );
+}
+
+export class InspectZipCommand extends Command.Service<InspectZipCommand>()(
+  "workspace/InspectZip",
+  {
+    args: { uri: Schema.String },
+    success: WorkspaceMessage,
+    mode: "switch",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const engines = yield* EnginesService;
+      return ({ uri }) =>
+        engines.inspectZipArchive(uri).pipe(
+          Effect.match({
+            onSuccess: (summary) =>
+              WorkspaceMessage.LoadedZipSummary({
+                summary: {
+                  totalFiles: summary.totalFiles,
+                  totalUncompressedSize: summary.totalUncompressedSize,
+                  entries: summary.entries.slice(0, 12).map((entry) => ({
+                    name: entry.name,
+                    uncompressedSize: entry.uncompressedSize,
+                  })),
+                },
+              }),
+            onFailure: () =>
+              WorkspaceMessage.LoadedZipSummary({ summary: null }),
+          }),
+        );
+    }),
+  );
+}
+
 export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
   "workspace/ProcessFiles",
   {
@@ -194,124 +258,176 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
         Effect.gen(function* () {
           let rawOutputs: readonly EngineOutput[] = [];
           const first = files[0];
-          if (!first) {
-            return yield* Effect.fail("No files selected for conversion.");
-          }
 
-          switch (action) {
-            case "pdf-merge": {
-              const out = yield* engines.mergePdfs(
-                files.map((f) => f.uri),
-                "ukit-merged.pdf",
-              );
-              rawOutputs = [out];
-              break;
+          if (action === "qr-generate") {
+            const out = yield* engines.generateQrCode({
+              content: params.qrContent,
+              format: params.qrFormat,
+              size: 512,
+              errorCorrectionLevel: "M",
+            });
+            rawOutputs = [out];
+          } else {
+            if (!first) {
+              return yield* Effect.fail("No files selected for conversion.");
             }
-            case "pdf-split": {
-              const out = yield* engines.splitPdf(
-                first.uri,
-                params.splitPageRange,
-                buildOutputName(first.name, "split", "pdf"),
-              );
-              rawOutputs = [out];
-              break;
-            }
-            case "pdf-rotate": {
-              const out = yield* engines.rotatePdf(
-                first.uri,
-                params.rotateAngle,
-                undefined,
-                buildOutputName(first.name, `rot${params.rotateAngle}`, "pdf"),
-              );
-              rawOutputs = [out];
-              break;
-            }
-            case "pdf-to-images": {
-              rawOutputs = yield* engines.pdfToImages(first.uri, {
-                format: params.pdfToImagesFormat,
-                quality: 90,
-              });
-              break;
-            }
-            case "images-to-pdf": {
-              const out = yield* engines.imagesToPdf(
-                files.map((f) => f.uri),
-                {
-                  pageSize: params.pdfPageSize,
-                  outputName: "ukit-images.pdf",
-                },
-              );
-              rawOutputs = [out];
-              break;
-            }
-            case "image-compress": {
-              const results: EngineOutput[] = [];
-              for (const file of files) {
-                const ext = extractExtension(file.name);
+
+            switch (action) {
+              case "pdf-merge": {
+                const out = yield* engines.mergePdfs(
+                  files.map((f) => f.uri),
+                  "ukit-merged.pdf",
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "pdf-split": {
+                const out = yield* engines.splitPdf(
+                  first.uri,
+                  params.splitPageRange,
+                  buildOutputName(first.name, "split", "pdf"),
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "pdf-rotate": {
+                const out = yield* engines.rotatePdf(
+                  first.uri,
+                  params.rotateAngle,
+                  undefined,
+                  buildOutputName(first.name, `rot${params.rotateAngle}`, "pdf"),
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "pdf-watermark": {
+                const out = yield* engines.watermarkPdf(first.uri, {
+                  text: params.watermarkText,
+                  opacity: params.watermarkOpacity / 100,
+                  position: params.watermarkPosition,
+                  outputName: buildOutputName(first.name, "watermarked", "pdf"),
+                });
+                rawOutputs = [out];
+                break;
+              }
+              case "pdf-to-images": {
+                rawOutputs = yield* engines.pdfToImages(first.uri, {
+                  format: params.pdfToImagesFormat,
+                  quality: 90,
+                });
+                break;
+              }
+              case "images-to-pdf": {
+                const out = yield* engines.imagesToPdf(
+                  files.map((f) => f.uri),
+                  {
+                    pageSize: params.pdfPageSize,
+                    outputName: "ukit-images.pdf",
+                  },
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "image-compress": {
+                const results: EngineOutput[] = [];
+                for (const file of files) {
+                  const ext = extractExtension(file.name);
+                  const format =
+                    ext === "png" ? "png" : ext === "webp" ? "webp" : "jpeg";
+                  const out = yield* engines.manipulateImage(file.uri, {
+                    format,
+                    quality: params.compressQuality,
+                    outputName: buildOutputName(
+                      file.name,
+                      `q${params.compressQuality}`,
+                      format === "jpeg" ? "jpg" : format,
+                    ),
+                  });
+                  results.push(out);
+                }
+                rawOutputs = results;
+                break;
+              }
+              case "image-convert": {
+                const results: EngineOutput[] = [];
+                const ext =
+                  params.convertFormat === "jpeg" ? "jpg" : params.convertFormat;
+                for (const file of files) {
+                  const out = yield* engines.manipulateImage(file.uri, {
+                    format: params.convertFormat,
+                    quality: 90,
+                    outputName: buildOutputName(file.name, "converted", ext),
+                  });
+                  results.push(out);
+                }
+                rawOutputs = results;
+                break;
+              }
+              case "image-resize-crop": {
+                const parsedWidth = Number(params.resizeWidth.trim());
+                const resize =
+                  Number.isFinite(parsedWidth) && parsedWidth > 0
+                    ? { width: Math.round(parsedWidth) }
+                    : undefined;
+                const crop = computeAspectCrop(
+                  first.width,
+                  first.height,
+                  params.cropAspect,
+                );
+                const out = yield* engines.manipulateImage(first.uri, {
+                  format: "jpeg",
+                  quality: 90,
+                  ...(crop !== undefined ? { crop } : {}),
+                  ...(resize !== undefined ? { resize } : {}),
+                  outputName: buildOutputName(first.name, "edited", "jpg"),
+                });
+                rawOutputs = [out];
+                break;
+              }
+              case "image-strip-exif": {
+                const ext = extractExtension(first.name);
                 const format =
                   ext === "png" ? "png" : ext === "webp" ? "webp" : "jpeg";
-                const out = yield* engines.manipulateImage(file.uri, {
+                const out = yield* engines.stripExifMetadata(first.uri, {
                   format,
-                  quality: params.compressQuality,
                   outputName: buildOutputName(
-                    file.name,
-                    `q${params.compressQuality}`,
+                    first.name,
+                    "no-exif",
                     format === "jpeg" ? "jpg" : format,
                   ),
                 });
-                results.push(out);
+                rawOutputs = [out];
+                break;
               }
-              rawOutputs = results;
-              break;
-            }
-            case "image-convert": {
-              const results: EngineOutput[] = [];
-              const ext =
-                params.convertFormat === "jpeg" ? "jpg" : params.convertFormat;
-              for (const file of files) {
-                const out = yield* engines.manipulateImage(file.uri, {
-                  format: params.convertFormat,
-                  quality: 90,
-                  outputName: buildOutputName(file.name, "converted", ext),
+              case "markup-to-pdf": {
+                const text = yield* fs.readText(first.uri);
+                const ext = extractExtension(first.name);
+                const format =
+                  ext === "html" || ext === "htm" ? "html" : "markdown";
+                const out = yield* engines.markupToPdf({
+                  content: text,
+                  format,
+                  title: first.name,
+                  outputName: buildOutputName(first.name, "pdf", "pdf"),
                 });
-                results.push(out);
+                rawOutputs = [out];
+                break;
               }
-              rawOutputs = results;
-              break;
-            }
-            case "image-resize-crop": {
-              const parsedWidth = Number(params.resizeWidth.trim());
-              const resize =
-                Number.isFinite(parsedWidth) && parsedWidth > 0
-                  ? { width: Math.round(parsedWidth) }
-                  : undefined;
-              const crop = computeAspectCrop(
-                first.width,
-                first.height,
-                params.cropAspect,
-              );
-              const out = yield* engines.manipulateImage(first.uri, {
-                format: "jpeg",
-                quality: 90,
-                ...(crop !== undefined ? { crop } : {}),
-                ...(resize !== undefined ? { resize } : {}),
-                outputName: buildOutputName(first.name, "edited", "jpg"),
-              });
-              rawOutputs = [out];
-              break;
-            }
-            case "markup-to-pdf": {
-              const text = yield* fs.readText(first.uri);
-              const ext = extractExtension(first.name);
-              const format = ext === "html" || ext === "htm" ? "html" : "markdown";
-              const out = yield* engines.markupToPdf({
-                content: text,
-                format,
-                title: first.name,
-                outputName: buildOutputName(first.name, "pdf", "pdf"),
-              });
-              rawOutputs = [out];
-              break;
+              case "zip-compress": {
+                const stem =
+                  params.zipOutputName.trim().replace(/\.zip$/i, "") ||
+                  "ukit-archive";
+                const out = yield* engines.createZipArchive(
+                  files.map((f) => ({ uri: f.uri, name: f.name })),
+                  `${stem}.zip`,
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "zip-extract": {
+                rawOutputs = yield* engines.extractZipArchive(first.uri);
+                break;
+              }
             }
           }
 

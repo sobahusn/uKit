@@ -1,8 +1,12 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
+import { AuthUserSchema } from "../../core/AuthLayer";
+import { ThemeIdSchema } from "../../theme/themes";
 import { PdfPageSizeSchema } from "../workspace/Workspace.schema";
 
 export const SettingsModel = Schema.Struct({
+  themeId: ThemeIdSchema,
+  authUser: Schema.NullOr(AuthUserSchema),
   displayName: Schema.String,
   workspaceLabel: Schema.String,
   defaultCompressQuality: Schema.Number,
@@ -15,7 +19,11 @@ export const SettingsModel = Schema.Struct({
 export type SettingsModelType = typeof SettingsModel.Type;
 
 export const SettingsMessage = UiSchema.TaggedEnum({
+  ThemeChanged: { themeId: ThemeIdSchema },
+  AuthChanged: { authUser: Schema.NullOr(AuthUserSchema) },
   LoadedSettings: {
+    themeId: ThemeIdSchema,
+    authUser: Schema.NullOr(AuthUserSchema),
     displayName: Schema.String,
     workspaceLabel: Schema.String,
     defaultCompressQuality: Schema.Number,
@@ -23,6 +31,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
     autoDeleteTempAfterShare: Schema.Boolean,
     exportDirectoryUri: Schema.String,
   },
+  SelectedTheme: { themeId: ThemeIdSchema },
   UpdatedDisplayName: { value: Schema.String },
   UpdatedWorkspaceLabel: { value: Schema.String },
   SelectedDefaultQuality: { quality: Schema.Number },
@@ -30,6 +39,11 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   ToggledAutoDeleteTemp: { checked: Schema.Boolean },
   ClickedSaveProfile: {},
   SucceededSaveSettings: {},
+  ClickedSignInGoogle: {},
+  ClickedSignInGithub: {},
+  ClickedSignOut: {},
+  SucceededSignIn: { user: AuthUserSchema },
+  SucceededSignOut: {},
   FailedSettings: { reason: Schema.String },
   ClickedPurgeAll: {},
   SucceededPurgeAll: { freedBytes: Schema.Number },

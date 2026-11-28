@@ -1,7 +1,6 @@
 import { Command } from "@effect/ui";
 import { Effect } from "effect";
-import { FileSystemService } from "../../core/FileSystemLayer";
-import { HistoryService } from "../../core/HistoryLayer";
+import { AuthService } from "../../core/AuthLayer";
 import { PickerService } from "../../core/PickerLayer";
 import { DEFAULT_LOCAL_SETTINGS, SettingsService } from "../../core/SettingsLayer";
 import type { UkitActionId } from "../../utils/mimeDetector";
@@ -14,15 +13,22 @@ function mimeFilterForAction(action: UkitActionId): readonly string[] {
     case "pdf-merge":
     case "pdf-split":
     case "pdf-rotate":
+    case "pdf-watermark":
     case "pdf-to-images":
       return ["application/pdf"];
     case "images-to-pdf":
     case "image-compress":
     case "image-convert":
     case "image-resize-crop":
+    case "image-strip-exif":
       return ["image/*"];
     case "markup-to-pdf":
       return ["text/markdown", "text/html", "text/plain"];
+    case "zip-extract":
+      return ["application/zip", "application/x-zip-compressed"];
+    case "zip-compress":
+    case "qr-generate":
+      return ["*/*"];
   }
 }
 
@@ -31,7 +37,8 @@ function allowsMultipleForAction(action: UkitActionId): boolean {
     action === "pdf-merge" ||
     action === "images-to-pdf" ||
     action === "image-compress" ||
-    action === "image-convert"
+    action === "image-convert" ||
+    action === "zip-compress"
   );
 }
 
@@ -44,21 +51,22 @@ export class LoadHomeDefaultsCommand extends Command.Service<LoadHomeDefaultsCom
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const settings = yield* SettingsService;
+      const auth = yield* AuthService;
       return () =>
-        settings.loadSettings.pipe(
-          Effect.match({
-            onSuccess: (prefs) =>
-              HomeMessage.LoadedHomeDefaults({
-                defaultQuality: prefs.defaultCompressQuality,
-                defaultPageSize: prefs.defaultPdfPageSize,
-              }),
-            onFailure: () =>
-              HomeMessage.LoadedHomeDefaults({
-                defaultQuality: DEFAULT_LOCAL_SETTINGS.defaultCompressQuality,
-                defaultPageSize: DEFAULT_LOCAL_SETTINGS.defaultPdfPageSize,
-              }),
-          }),
-        );
+        Effect.gen(function* () {
+          const prefs = yield* settings.loadSettings.pipe(
+            Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
+          );
+          const session = yield* auth.getSession.pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          return HomeMessage.LoadedHomeDefaults({
+            themeId: prefs.themeId,
+            authUser: session,
+            defaultQuality: prefs.defaultCompressQuality,
+            defaultPageSize: prefs.defaultPdfPageSize,
+          });
+        });
     }),
   );
 }
@@ -133,7 +141,8 @@ export class PickForToolCommand extends Command.Service<PickForToolCommand>()(
           action === "images-to-pdf" ||
           action === "image-compress" ||
           action === "image-convert" ||
-          action === "image-resize-crop";
+          action === "image-resize-crop" ||
+          action === "image-strip-exif";
 
         const pickEffect = isImageAction
           ? picker.pickImages({ multiple, quality: 1 })
@@ -156,33 +165,6 @@ export class PickForToolCommand extends Command.Service<PickForToolCommand>()(
           }),
         );
       };
-    }),
-  );
-}
-
-export class ClearTempCacheFromDrawerCommand extends Command.Service<ClearTempCacheFromDrawerCommand>()(
-  "home/ClearTempCache",
-  {
-    success: HomeMessage,
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const fs = yield* FileSystemService;
-      const history = yield* HistoryService;
-      return () =>
-        Effect.gen(function* () {
-          const cleanup = yield* fs.clearCache;
-          yield* history.clearAllEntries;
-          return cleanup.freedBytes;
-        }).pipe(
-          Effect.match({
-            onSuccess: (freedBytes) =>
-              HomeMessage.SucceededClearTempCache({ freedBytes }),
-            onFailure: (error) =>
-              HomeMessage.FailedClearTempCache({ reason: error.message }),
-          }),
-        );
     }),
   );
 }

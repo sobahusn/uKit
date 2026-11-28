@@ -1,5 +1,6 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
+import { ThemeIdSchema } from "../../theme/themes";
 
 export const HistoryEntrySchema = Schema.Struct({
   id: Schema.String,
@@ -14,6 +15,7 @@ export const HistoryEntrySchema = Schema.Struct({
 export type HistoryEntry = typeof HistoryEntrySchema.Type;
 
 export const HistoryModel = Schema.Struct({
+  themeId: ThemeIdSchema,
   entries: Schema.Array(HistoryEntrySchema),
   cacheSizeBytes: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
@@ -22,6 +24,7 @@ export const HistoryModel = Schema.Struct({
 export type HistoryModelType = typeof HistoryModel.Type;
 
 export const HistoryMessage = UiSchema.TaggedEnum({
+  ThemeChanged: { themeId: ThemeIdSchema },
   RequestedRefresh: {},
   LoadedHistory: {
     entries: Schema.Array(HistoryEntrySchema),

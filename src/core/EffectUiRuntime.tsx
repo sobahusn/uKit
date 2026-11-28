@@ -5,8 +5,10 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  CheckCircle2,
   Crop,
   Download,
+  FileArchive,
   FileCode2,
   FileImage,
   FilePlus2,
@@ -17,18 +19,21 @@ import {
   History,
   ImagePlus,
   Images,
-  Info,
   LayoutGrid,
-  Menu,
+  LogOut,
   Minimize2,
+  Palette,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCw,
   Scissors,
+  Settings,
   Share2,
-  SlidersHorizontal,
+  ShieldAlert,
+  Stamp,
   Trash2,
-  UserSquare2,
+  User,
   WifiOff,
   X,
 } from "lucide-react-native";
@@ -38,6 +43,7 @@ import React, {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   Modal as RNModal,
@@ -57,7 +63,6 @@ import {
   ShareHistoryEntryCommand,
 } from "../features/history/History.commands";
 import {
-  ClearTempCacheFromDrawerCommand,
   LoadHomeDefaultsCommand,
   PickDropzoneDocumentsCommand,
   PickDropzoneGalleryCommand,
@@ -67,20 +72,32 @@ import {
   LoadSettingsCommand,
   PurgeAllDataCommand,
   SaveSettingsCommand,
+  SetThemeCommand,
+  SignInGithubCommand,
+  SignInGoogleCommand,
+  SignOutCommand,
 } from "../features/settings/Settings.commands";
 import {
+  InspectExifCommand,
   InspectPdfPagesCommand,
+  InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
   ProcessFilesCommand,
   SaveOutputCommand,
   ShareOutputCommand,
 } from "../features/workspace/Workspace.commands";
+import { type AppTheme, getTheme } from "../theme/themes";
+import { AuthLive } from "./AuthLayer";
 import { EnginesLive } from "./EnginesLayer";
 import { FileSystemLive } from "./FileSystemLayer";
 import { HistoryLive } from "./HistoryLayer";
 import { PickerLive } from "./PickerLayer";
-import { SettingsLive } from "./SettingsLayer";
+import {
+  getCurrentThemeId,
+  SettingsLive,
+  subscribeTheme,
+} from "./SettingsLayer";
 
 interface BridgeNode {
   readonly id: number;
@@ -291,18 +308,21 @@ function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
 const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   LayoutGrid,
   History,
-  SlidersHorizontal,
-  Menu,
+  Settings,
   WifiOff,
   FilePlus2,
   Scissors,
   RotateCw,
+  Stamp,
   FileImage,
   Images,
   Minimize2,
   RefreshCw,
   Crop,
+  ShieldAlert,
   FileCode2,
+  FileArchive,
+  QrCode,
   FolderUp,
   FolderOpen,
   ImagePlus,
@@ -310,14 +330,16 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   Share2,
   Download,
   Trash2,
-  UserSquare2,
+  User: User,
+  LogOut,
+  Palette,
   X,
   Check,
+  CheckCircle2,
   ArrowUp,
   ArrowDown,
   Plus,
   HardDrive,
-  Info,
 };
 
 function renderBridgeNode(node: BridgeNode): React.ReactNode {
@@ -519,6 +541,7 @@ const noopNativeHostOps: Native.Host["Service"] = {
 const BaseServicesLayer = Layer.mergeAll(
   FileSystemLive,
   PickerLive,
+  AuthLive,
   EnginesLive.pipe(Layer.provide(FileSystemLive)),
   HistoryLive.pipe(Layer.provide(FileSystemLive)),
   SettingsLive.pipe(Layer.provide(FileSystemLive)),
@@ -529,6 +552,8 @@ const CommandsLayer = Layer.mergeAll(
   PickDocumentsCommand.layer,
   PickImagesCommand.layer,
   InspectPdfPagesCommand.layer,
+  InspectExifCommand.layer,
+  InspectZipCommand.layer,
   ProcessFilesCommand.layer,
   ShareOutputCommand.layer,
   SaveOutputCommand.layer,
@@ -540,11 +565,23 @@ const CommandsLayer = Layer.mergeAll(
   PickDropzoneDocumentsCommand.layer,
   PickDropzoneGalleryCommand.layer,
   PickForToolCommand.layer,
-  ClearTempCacheFromDrawerCommand.layer,
   LoadSettingsCommand.layer,
   SaveSettingsCommand.layer,
+  SetThemeCommand.layer,
+  SignInGoogleCommand.layer,
+  SignInGithubCommand.layer,
+  SignOutCommand.layer,
   PurgeAllDataCommand.layer,
 ).pipe(Layer.provide(BaseServicesLayer));
+
+export function useActiveTheme(): AppTheme {
+  const themeId = useSyncExternalStore(
+    subscribeTheme,
+    getCurrentThemeId,
+    getCurrentThemeId,
+  );
+  return getTheme(themeId);
+}
 
 export const AppLayer = Layer.mergeAll(BaseServicesLayer, CommandsLayer);
 

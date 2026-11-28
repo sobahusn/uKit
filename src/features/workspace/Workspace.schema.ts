@@ -1,10 +1,12 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
+import { ThemeIdSchema } from "../../theme/themes";
 
 export const FileCategorySchema = Schema.Literals([
   "pdf",
   "image",
   "markup",
+  "archive",
   "unsupported",
 ]);
 
@@ -12,12 +14,17 @@ export const ActionIdSchema = Schema.Literals([
   "pdf-merge",
   "pdf-split",
   "pdf-rotate",
+  "pdf-watermark",
   "pdf-to-images",
   "images-to-pdf",
   "image-compress",
   "image-convert",
   "image-resize-crop",
+  "image-strip-exif",
   "markup-to-pdf",
+  "zip-compress",
+  "zip-extract",
+  "qr-generate",
 ]);
 
 export const ImageFormatSchema = Schema.Literals(["jpeg", "png", "webp"]);
@@ -25,6 +32,11 @@ export const PdfImageFormatSchema = Schema.Literals(["jpeg", "png"]);
 export const RotateAngleSchema = Schema.Literals([90, 180, 270]);
 export const PdfPageSizeSchema = Schema.Literals(["Fit", "A4", "Letter"]);
 export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
+export const WatermarkPositionSchema = Schema.Literals([
+  "center-diagonal",
+  "bottom-right",
+]);
+export const QrFormatSchema = Schema.Literals(["png", "svg"]);
 export const WorkspaceStatusSchema = Schema.Literals([
   "idle",
   "configuring",
@@ -53,6 +65,31 @@ export const OutputFileSchema = Schema.Struct({
 });
 export type OutputFile = typeof OutputFileSchema.Type;
 
+export const ExifTagSchema = Schema.Struct({
+  key: Schema.String,
+  value: Schema.String,
+});
+
+export const ExifSummarySchema = Schema.Struct({
+  hasMetadata: Schema.Boolean,
+  hasGps: Schema.Boolean,
+  formatLabel: Schema.String,
+  tags: Schema.Array(ExifTagSchema),
+});
+export type ExifSummary = typeof ExifSummarySchema.Type;
+
+export const ZipEntrySchema = Schema.Struct({
+  name: Schema.String,
+  uncompressedSize: Schema.Number,
+});
+
+export const ZipSummarySchema = Schema.Struct({
+  totalFiles: Schema.Number,
+  totalUncompressedSize: Schema.Number,
+  entries: Schema.Array(ZipEntrySchema),
+});
+export type ZipSummary = typeof ZipSummarySchema.Type;
+
 export const ActionParamsSchema = Schema.Struct({
   compressQuality: Schema.Number,
   convertFormat: ImageFormatSchema,
@@ -63,6 +100,12 @@ export const ActionParamsSchema = Schema.Struct({
   cropAspect: CropAspectSchema,
   resizeWidth: Schema.String,
   markupTitle: Schema.String,
+  watermarkText: Schema.String,
+  watermarkOpacity: Schema.Number,
+  watermarkPosition: WatermarkPositionSchema,
+  zipOutputName: Schema.String,
+  qrContent: Schema.String,
+  qrFormat: QrFormatSchema,
 });
 export type ActionParams = typeof ActionParamsSchema.Type;
 
@@ -71,16 +114,20 @@ export const WorkspacePropsSchema = Schema.Struct({
   preselectedAction: Schema.optional(Schema.NullOr(ActionIdSchema)),
   defaultQuality: Schema.optional(Schema.Number),
   defaultPageSize: Schema.optional(PdfPageSizeSchema),
+  themeId: Schema.optional(ThemeIdSchema),
 });
 export type WorkspacePropsType = typeof WorkspacePropsSchema.Type;
 
 export const WorkspaceModel = Schema.Struct({
+  themeId: ThemeIdSchema,
   status: WorkspaceStatusSchema,
   files: Schema.Array(WorkspaceFileSchema),
   availableActions: Schema.Array(ActionIdSchema),
   selectedAction: Schema.NullOr(ActionIdSchema),
   lockedToolMode: Schema.Boolean,
   pdfPageCount: Schema.NullOr(Schema.Number),
+  exifSummary: Schema.NullOr(ExifSummarySchema),
+  zipSummary: Schema.NullOr(ZipSummarySchema),
   params: ActionParamsSchema,
   activeFileName: Schema.String,
   totalInputBytes: Schema.Number,
@@ -92,6 +139,7 @@ export const WorkspaceModel = Schema.Struct({
 export type WorkspaceModelType = typeof WorkspaceModel.Type;
 
 export const WorkspaceMessage = UiSchema.TaggedEnum({
+  ThemeChanged: { themeId: ThemeIdSchema },
   ClickedPickDocuments: { append: Schema.Boolean },
   ClickedPickImages: { append: Schema.Boolean },
   SucceededPickFiles: {
@@ -101,6 +149,8 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   CanceledPickFiles: {},
   FailedPickFiles: { reason: Schema.String },
   LoadedPdfPageCount: { pageCount: Schema.NullOr(Schema.Number) },
+  LoadedExifSummary: { summary: Schema.NullOr(ExifSummarySchema) },
+  LoadedZipSummary: { summary: Schema.NullOr(ZipSummarySchema) },
   RemovedFile: { id: Schema.String },
   ReorderedFiles: { fromIndex: Schema.Number, toIndex: Schema.Number },
   SelectedAction: { action: ActionIdSchema },
@@ -112,6 +162,12 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   SelectedPdfToImagesFormat: { format: PdfImageFormatSchema },
   SelectedCropAspect: { aspect: CropAspectSchema },
   UpdatedResizeWidth: { width: Schema.String },
+  UpdatedWatermarkText: { text: Schema.String },
+  UpdatedWatermarkOpacity: { opacity: Schema.Number },
+  SelectedWatermarkPosition: { position: WatermarkPositionSchema },
+  UpdatedZipOutputName: { name: Schema.String },
+  UpdatedQrContent: { content: Schema.String },
+  SelectedQrFormat: { format: QrFormatSchema },
   ClickedProcess: {},
   ClickedCancelProcessing: {},
   SucceededProcess: {
@@ -150,4 +206,10 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   cropAspect: "free",
   resizeWidth: "",
   markupTitle: "uKit Document",
+  watermarkText: "CONFIDENTIAL",
+  watermarkOpacity: 25,
+  watermarkPosition: "center-diagonal",
+  zipOutputName: "ukit-archive",
+  qrContent: "",
+  qrFormat: "png",
 };

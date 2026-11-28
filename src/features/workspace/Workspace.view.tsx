@@ -1,23 +1,29 @@
+import { Subscription } from "@effect/ui";
 import type { Native } from "@effect/ui-native";
 import { SafeArea } from "@effect/ui-native/kit";
+import { Stream } from "effect";
 import {
-  brutalistButton,
-  brutalistFileQueue,
-  brutalistPill,
-  brutalistProgressBar,
-  brutalistQualityControl,
+  m3Button,
+  m3Card,
+  m3Chip,
+  m3FileQueue,
+  m3ProgressBar,
+  m3QualityControl,
   ukitIcon,
 } from "../../components/ui";
+import { themeChangesStream } from "../../core/SettingsLayer";
 import {
-  colors,
+  type AppTheme,
   formatBytes,
   formatSizeDeltaPercent,
-  hardShadow,
+  getTheme,
   layout,
-  typography,
-} from "../../theme/tokens";
+  makeTypography,
+} from "../../theme/themes";
 import type { UkitActionId } from "../../utils/mimeDetector";
 import {
+  InspectExifCommand,
+  InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
   ProcessFilesCommand,
@@ -35,21 +41,93 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "pdf-merge": "Merge PDF",
   "pdf-split": "Split PDF",
   "pdf-rotate": "Rotate PDF",
+  "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
   "images-to-pdf": "Image to PDF",
   "image-compress": "Compress Image",
   "image-convert": "Convert Format",
   "image-resize-crop": "Resize & Crop",
+  "image-strip-exif": "Strip EXIF Metadata",
   "markup-to-pdf": "Markdown to PDF",
+  "zip-compress": "Compress to ZIP",
+  "zip-extract": "Extract ZIP",
+  "qr-generate": "QR Code Generator",
 };
 
 type WorkspaceH = Native.H<WorkspaceMessageType>;
 
-function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
+const WorkspaceThemeSub = Subscription.make(
+  "workspace/theme",
+  themeChangesStream.pipe(
+    Stream.map((themeId) => WorkspaceMessage.ThemeChanged({ themeId })),
+  ),
+);
+
+function primaryCtaLabel(action: UkitActionId | null): string {
+  switch (action) {
+    case "image-strip-exif":
+      return "Remove All Metadata";
+    case "qr-generate":
+      return "Generate QR Code";
+    case "zip-compress":
+      return "Create ZIP Archive";
+    case "zip-extract":
+      return "Extract Archive Files";
+    case "pdf-watermark":
+      return "Apply Watermark";
+    default:
+      return "Run Conversion";
+  }
+}
+
+function renderInputField(
+  h: WorkspaceH,
+  theme: AppTheme,
+  options: {
+    readonly value: string;
+    readonly placeholder: string;
+    readonly onChange: (value: string) => WorkspaceMessageType;
+    readonly keyboardType?: "default" | "numeric" | "url";
+    readonly multiline?: boolean;
+  },
+) {
+  const typo = makeTypography(theme);
+  return h.input
+    .value(options.value)
+    .placeholder(options.placeholder)
+    .prop("placeholderTextColor", theme.colors.ink.muted)
+    .prop("autoCapitalize", "none")
+    .prop("autoCorrect", false)
+    .prop("keyboardType", options.keyboardType ?? "default")
+    .prop("multiline", options.multiline ?? false)
+    .style({
+      ...typo.bodyFileName,
+      fontSize: 14,
+      color: theme.colors.ink.primary,
+      backgroundColor: theme.colors.bg.elevated,
+      borderWidth: layout.borderWidth,
+      borderColor: theme.colors.border.subtle,
+      borderRadius: layout.radiusMd,
+      minHeight: options.multiline ? 88 : layout.minTouchTarget,
+      paddingHorizontal: 14,
+      paddingVertical: options.multiline ? 12 : 10,
+      textAlignVertical: options.multiline ? "top" : "center",
+    })
+    .on("input", ({ value }) => options.onChange(value));
+}
+
+function renderToolControls(
+  h: WorkspaceH,
+  model: WorkspaceModelType,
+  theme: AppTheme,
+) {
+  const typo = makeTypography(theme);
+
   switch (model.selectedAction) {
     case "image-compress":
-      return brutalistQualityControl(h, {
+      return m3QualityControl(h, {
         value: model.params.compressQuality,
+        theme,
         onChange: (quality) =>
           WorkspaceMessage.UpdatedCompressQuality({ quality }),
       });
@@ -58,9 +136,7 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
       return h.view
         .style({ gap: 10 })
         .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Target Format"),
+          h.text.style({ ...typo.tileLabel }).children("Target Format"),
           h.view
             .style({ flexDirection: "row", gap: 8 })
             .children(
@@ -71,17 +147,16 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
                   { id: "webp", label: "WEBP" },
                 ] as const
               ).map((opt) =>
-                h.view
-                  .style({ flex: 1 })
-                  .children(
-                    brutalistPill(h, {
-                      label: opt.label,
-                      active: model.params.convertFormat === opt.id,
-                      onPress: WorkspaceMessage.SelectedConvertFormat({
-                        format: opt.id,
-                      }),
+                h.view.style({ flex: 1 }).children(
+                  m3Chip(h, {
+                    label: opt.label,
+                    active: model.params.convertFormat === opt.id,
+                    theme,
+                    onPress: WorkspaceMessage.SelectedConvertFormat({
+                      format: opt.id,
                     }),
-                  ),
+                  }),
+                ),
               ),
             ),
         );
@@ -97,53 +172,34 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
               justifyContent: "space-between",
             })
             .children(
-              h.text
-                .style({ ...typography.tileLabel })
-                .children("Page Range"),
+              h.text.style({ ...typo.tileLabel }).children("Page Range"),
               h.text
                 .style({
-                  ...typography.monoMeta,
-                  color: colors.accent.primary,
+                  ...typo.monoMeta,
+                  color: theme.colors.accent.primary,
                   fontWeight: "700",
                 })
                 .children(
                   model.pdfPageCount !== null
-                    ? `TOTAL: ${model.pdfPageCount} PAGES`
-                    : "TOTAL: -- PAGES",
+                    ? `${model.pdfPageCount} pages total`
+                    : "Counting pages...",
                 ),
             ),
-          h.input
-            .value(model.params.splitPageRange)
-            .placeholder("e.g. 1-3, 5, 8")
-            .prop("placeholderTextColor", colors.ink.secondary)
-            .prop("autoCapitalize", "none")
-            .prop("autoCorrect", false)
-            .style({
-              ...typography.monoMeta,
-              fontSize: 14,
-              color: colors.ink.primary,
-              backgroundColor: colors.bg.elevated,
-              borderWidth: layout.borderWidth,
-              borderColor: colors.border.hard,
-              borderRadius: layout.radiusSm,
-              minHeight: layout.minTouchTarget,
-              paddingHorizontal: 12,
-            })
-            .on("input", ({ value }) =>
-              WorkspaceMessage.UpdatedSplitPageRange({ range: value }),
-            ),
+          renderInputField(h, theme, {
+            value: model.params.splitPageRange,
+            placeholder: "e.g. 1-3, 5",
+            onChange: (range) => WorkspaceMessage.UpdatedSplitPageRange({ range }),
+          }),
           h.text
-            .style({ ...typography.monoMeta })
-            .children("Separate single pages or ranges with commas."),
+            .style({ ...typo.bodyMuted })
+            .children("Separate page numbers or ranges with commas."),
         );
 
     case "pdf-rotate":
       return h.view
         .style({ gap: 10 })
         .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Rotation Angle"),
+          h.text.style({ ...typo.tileLabel }).children("Rotation Angle"),
           h.view
             .style({ flexDirection: "row", flexWrap: "wrap", gap: 8 })
             .children(
@@ -154,9 +210,10 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
                   { angle: 270, label: "270° CCW" },
                 ] as const
               ).map((opt) =>
-                brutalistPill(h, {
+                m3Chip(h, {
                   label: opt.label,
                   active: model.params.rotateAngle === opt.angle,
+                  theme,
                   onPress: WorkspaceMessage.SelectedRotateAngle({
                     angle: opt.angle,
                   }),
@@ -165,13 +222,70 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
             ),
         );
 
+    case "pdf-watermark":
+      return h.view
+        .style({ gap: 14 })
+        .children(
+          h.view
+            .style({ gap: 8 })
+            .children(
+              h.text.style({ ...typo.tileLabel }).children("Watermark Text"),
+              renderInputField(h, theme, {
+                value: model.params.watermarkText,
+                placeholder: "e.g. CONFIDENTIAL",
+                onChange: (text) =>
+                  WorkspaceMessage.UpdatedWatermarkText({ text }),
+              }),
+            ),
+          m3QualityControl(h, {
+            label: "Watermark Opacity",
+            value: model.params.watermarkOpacity,
+            min: 10,
+            max: 80,
+            step: 5,
+            theme,
+            presets: [
+              { label: "Subtle 15%", value: 15 },
+              { label: "Balanced 25%", value: 25 },
+              { label: "Bold 45%", value: 45 },
+            ],
+            onChange: (opacity) =>
+              WorkspaceMessage.UpdatedWatermarkOpacity({ opacity }),
+          }),
+          h.view
+            .style({ gap: 8 })
+            .children(
+              h.text.style({ ...typo.tileLabel }).children("Placement"),
+              h.view
+                .style({ flexDirection: "row", gap: 8 })
+                .children(
+                  ...(
+                    [
+                      { id: "center-diagonal", label: "Center Diagonal" },
+                      { id: "bottom-right", label: "Bottom Right" },
+                    ] as const
+                  ).map((pos) =>
+                    h.view.style({ flex: 1 }).children(
+                      m3Chip(h, {
+                        label: pos.label,
+                        active: model.params.watermarkPosition === pos.id,
+                        compact: true,
+                        theme,
+                        onPress: WorkspaceMessage.SelectedWatermarkPosition({
+                          position: pos.id,
+                        }),
+                      }),
+                    ),
+                  ),
+                ),
+            ),
+        );
+
     case "pdf-to-images":
       return h.view
         .style({ gap: 10 })
         .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Output Image Format"),
+          h.text.style({ ...typo.tileLabel }).children("Output Image Format"),
           h.view
             .style({ flexDirection: "row", gap: 8 })
             .children(
@@ -181,17 +295,16 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
                   { id: "png", label: "PNG" },
                 ] as const
               ).map((opt) =>
-                h.view
-                  .style({ flex: 1 })
-                  .children(
-                    brutalistPill(h, {
-                      label: opt.label,
-                      active: model.params.pdfToImagesFormat === opt.id,
-                      onPress: WorkspaceMessage.SelectedPdfToImagesFormat({
-                        format: opt.id,
-                      }),
+                h.view.style({ flex: 1 }).children(
+                  m3Chip(h, {
+                    label: opt.label,
+                    active: model.params.pdfToImagesFormat === opt.id,
+                    theme,
+                    onPress: WorkspaceMessage.SelectedPdfToImagesFormat({
+                      format: opt.id,
                     }),
-                  ),
+                  }),
+                ),
               ),
             ),
         );
@@ -200,141 +313,72 @@ function renderToolControls(h: WorkspaceH, model: WorkspaceModelType) {
       return h.view
         .style({ gap: 10 })
         .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Paper Size"),
+          h.text.style({ ...typo.tileLabel }).children("Paper Size"),
           h.view
             .style({ flexDirection: "row", gap: 8 })
             .children(
               ...(
                 [
-                  { id: "Fit", label: "FIT IMAGE" },
+                  { id: "Fit", label: "Fit Image" },
                   { id: "A4", label: "A4" },
-                  { id: "Letter", label: "LETTER" },
+                  { id: "Letter", label: "Letter" },
                 ] as const
               ).map((opt) =>
-                h.view
-                  .style({ flex: 1 })
-                  .children(
-                    brutalistPill(h, {
-                      label: opt.label,
-                      active: model.params.pdfPageSize === opt.id,
-                      onPress: WorkspaceMessage.SelectedPdfPageSize({
-                        pageSize: opt.id,
-                      }),
+                h.view.style({ flex: 1 }).children(
+                  m3Chip(h, {
+                    label: opt.label,
+                    active: model.params.pdfPageSize === opt.id,
+                    theme,
+                    onPress: WorkspaceMessage.SelectedPdfPageSize({
+                      pageSize: opt.id,
                     }),
-                  ),
+                  }),
+                ),
               ),
             ),
         );
 
     case "image-resize-crop":
       return h.view
-        .style({ gap: 10 })
+        .style({ gap: 12 })
         .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Aspect Ratio Crop"),
+          h.text.style({ ...typo.tileLabel }).children("Aspect Ratio Crop"),
           h.view
             .style({ flexDirection: "row", flexWrap: "wrap", gap: 8 })
             .children(
               ...(
                 [
-                  { id: "free", label: "FREE" },
+                  { id: "free", label: "Original" },
                   { id: "1:1", label: "1:1" },
                   { id: "4:3", label: "4:3" },
                   { id: "16:9", label: "16:9" },
                 ] as const
               ).map((opt) =>
-                brutalistPill(h, {
+                m3Chip(h, {
                   label: opt.label,
                   active: model.params.cropAspect === opt.id,
+                  compact: true,
+                  theme,
                   onPress: WorkspaceMessage.SelectedCropAspect({
                     aspect: opt.id,
                   }),
                 }),
               ),
             ),
-          h.text
-            .style({ ...typography.tileLabel, marginTop: 4 })
-            .children("Max Width (px, optional)"),
-          h.input
-            .value(model.params.resizeWidth)
-            .placeholder("e.g. 1280")
-            .prop("placeholderTextColor", colors.ink.secondary)
-            .prop("keyboardType", "number-pad")
-            .style({
-              ...typography.monoMeta,
-              fontSize: 14,
-              color: colors.ink.primary,
-              backgroundColor: colors.bg.elevated,
-              borderWidth: layout.borderWidth,
-              borderColor: colors.border.hard,
-              borderRadius: layout.radiusSm,
-              minHeight: layout.minTouchTarget,
-              paddingHorizontal: 12,
-            })
-            .on("input", ({ value }) =>
-              WorkspaceMessage.UpdatedResizeWidth({ width: value }),
-            ),
+          h.text.style({ ...typo.tileLabel }).children("Target Width (px, optional)"),
+          renderInputField(h, theme, {
+            value: model.params.resizeWidth,
+            placeholder: "e.g. 1280",
+            keyboardType: "numeric",
+            onChange: (width) => WorkspaceMessage.UpdatedResizeWidth({ width }),
+          }),
         );
 
-    case "pdf-merge":
+    case "image-strip-exif": {
+      const inspecting = h.isRunning(InspectExifCommand);
+      const summary = model.exifSummary;
       return h.view
-        .style({ gap: 6 })
-        .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Merge Order"),
-          h.text
-            .style({ ...typography.monoMeta })
-            .children(
-              "Use the up/down arrows in the file queue above to set document order before merging.",
-            ),
-        );
-
-    case "markup-to-pdf":
-      return h.view
-        .style({ gap: 6 })
-        .children(
-          h.text
-            .style({ ...typography.tileLabel })
-            .children("Offline Print Renderer"),
-          h.text
-            .style({ ...typography.monoMeta })
-            .children(
-              "Markdown or HTML will be compiled into a clean printable PDF locally on device.",
-            ),
-        );
-
-    case null:
-      return null;
-  }
-}
-
-function renderCompletedView(h: WorkspaceH, model: WorkspaceModelType) {
-  const delta = formatSizeDeltaPercent(
-    model.totalInputBytes,
-    model.totalOutputBytes,
-  );
-  const primaryOutput = model.outputs[0];
-  const isSharing = h.isRunning(ShareOutputCommand);
-  const isSaving = h.isRunning(SaveOutputCommand);
-
-  return h.view
-    .style({ gap: 16 })
-    .children(
-      // Result box
-      h.view
-        .style({
-          backgroundColor: colors.bg.surface,
-          borderWidth: layout.thickBorderWidth,
-          borderColor: colors.border.hard,
-          borderRadius: layout.radiusMd,
-          padding: 16,
-          gap: 10,
-          ...hardShadow,
-        })
+        .style({ gap: 10 })
         .children(
           h.view
             .style({
@@ -343,251 +387,407 @@ function renderCompletedView(h: WorkspaceH, model: WorkspaceModelType) {
               justifyContent: "space-between",
             })
             .children(
-              h.view
-                .style({ flexDirection: "row", alignItems: "center", gap: 8 })
-                .children(
-                  ukitIcon(h, {
-                    name: "Check",
-                    size: 18,
-                    color: colors.status.success,
-                  }),
-                  h.text
+              h.text.style({ ...typo.tileLabel }).children("Metadata Inspector"),
+              summary?.hasGps
+                ? h.view
                     .style({
-                      ...typography.screenTitle,
-                      fontSize: 15,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: layout.radiusPill,
+                      backgroundColor: theme.colors.status.dangerSoft,
                     })
-                    .children("CONVERSION COMPLETE"),
-                ),
-              h.view
-                .style({
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: layout.radiusSm,
-                  borderWidth: 1.5,
-                  borderColor: delta.isReduced
-                    ? colors.status.success
-                    : colors.border.muted,
-                  backgroundColor: colors.bg.elevated,
-                })
-                .children(
-                  h.text
-                    .style({
-                      ...typography.monoMeta,
-                      fontWeight: "700",
-                      color: delta.isReduced
-                        ? colors.status.success
-                        : colors.ink.primary,
-                    })
-                    .children(`[${delta.label}]`),
-                ),
+                    .children(
+                      h.text
+                        .style({
+                          ...typo.monoMeta,
+                          color: theme.colors.status.danger,
+                          fontWeight: "700",
+                        })
+                        .children("GPS DETECTED"),
+                    )
+                : null,
             ),
-          h.text
-            .style({
-              ...typography.monoMeta,
-              fontSize: 18,
-              fontWeight: "700",
-              color: colors.ink.primary,
-            })
-            .children(
-              `${formatBytes(model.totalInputBytes)} → ${formatBytes(model.totalOutputBytes)}`,
-            ),
-          primaryOutput !== undefined
+          inspecting
             ? h.text
-                .style({
-                  ...typography.bodyFileName,
-                  color: colors.ink.secondary,
-                })
-                .prop("numberOfLines", 1)
-                .prop("ellipsizeMode", "middle")
+                .style({ ...typo.bodyMuted })
+                .children("Scanning image headers...")
+            : summary !== null && summary.tags.length > 0
+              ? h.view
+                  .style({ gap: 6 })
+                  .children(
+                    ...summary.tags.map((tag) =>
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          paddingVertical: 6,
+                          paddingHorizontal: 10,
+                          borderRadius: 8,
+                          backgroundColor: theme.colors.bg.elevated,
+                        })
+                        .children(
+                          h.text
+                            .style({ ...typo.bodyMuted, fontWeight: "600" })
+                            .children(tag.key),
+                          h.text
+                            .style({ ...typo.monoMeta })
+                            .children(tag.value),
+                        ),
+                    ),
+                  )
+              : h.text
+                  .style({ ...typo.bodyMuted })
+                  .children(
+                    "No sensitive EXIF tags detected in headers. Running removal still re-encodes a clean bitmap.",
+                  ),
+        );
+    }
+
+    case "zip-compress":
+      return h.view
+        .style({ gap: 10 })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("Archive Filename"),
+          renderInputField(h, theme, {
+            value: model.params.zipOutputName,
+            placeholder: "e.g. ukit-archive",
+            onChange: (name) =>
+              WorkspaceMessage.UpdatedZipOutputName({ name }),
+          }),
+          h.text
+            .style({ ...typo.bodyMuted })
+            .children(
+              `${model.files.length} file(s) will be compressed into ${model.params.zipOutputName.trim().replace(/\.zip$/i, "") || "ukit-archive"}.zip.`,
+            ),
+        );
+
+    case "zip-extract": {
+      const inspecting = h.isRunning(InspectZipCommand);
+      const summary = model.zipSummary;
+      return h.view
+        .style({ gap: 10 })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("Archive Contents"),
+          inspecting
+            ? h.text
+                .style({ ...typo.bodyMuted })
+                .children("Inspecting ZIP manifest...")
+            : summary !== null
+              ? h.view
+                  .style({ gap: 6 })
+                  .children(
+                    h.text
+                      .style({
+                        ...typo.monoMeta,
+                        color: theme.colors.accent.primary,
+                      })
+                      .children(
+                        `${summary.totalFiles} files · ${formatBytes(summary.totalUncompressedSize)} uncompressed`,
+                      ),
+                    ...summary.entries.map((entry) =>
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          paddingVertical: 5,
+                          paddingHorizontal: 10,
+                          borderRadius: 8,
+                          backgroundColor: theme.colors.bg.elevated,
+                        })
+                        .children(
+                          h.text
+                            .style({ ...typo.bodyMuted, flex: 1 })
+                            .prop("numberOfLines", 1)
+                            .children(entry.name),
+                          h.text
+                            .style({ ...typo.monoMeta })
+                            .children(formatBytes(entry.uncompressedSize)),
+                        ),
+                    ),
+                  )
+              : h.text
+                  .style({ ...typo.bodyMuted })
+                  .children(
+                    "All files inside this archive will be safely unpacked with path traversal guards.",
+                  ),
+        );
+    }
+
+    case "qr-generate":
+      return h.view
+        .style({ gap: 12 })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("QR Content (URL or Text)"),
+          renderInputField(h, theme, {
+            value: model.params.qrContent,
+            placeholder: "https://example.com or Wi-Fi / plain text",
+            multiline: true,
+            onChange: (content) =>
+              WorkspaceMessage.UpdatedQrContent({ content }),
+          }),
+          h.text.style({ ...typo.tileLabel }).children("Output Format"),
+          h.view
+            .style({ flexDirection: "row", gap: 8 })
+            .children(
+              ...(
+                [
+                  { id: "png", label: "PNG Image (512px)" },
+                  { id: "svg", label: "SVG Vector" },
+                ] as const
+              ).map((opt) =>
+                h.view.style({ flex: 1 }).children(
+                  m3Chip(h, {
+                    label: opt.label,
+                    active: model.params.qrFormat === opt.id,
+                    compact: true,
+                    theme,
+                    onPress: WorkspaceMessage.SelectedQrFormat({
+                      format: opt.id,
+                    }),
+                  }),
+                ),
+              ),
+            ),
+        );
+
+    case "pdf-merge":
+      return h.text
+        .style({ ...typo.bodyMuted })
+        .children(
+          "Documents will be combined in queue order. Use the arrows above to reorder files.",
+        );
+
+    case "markup-to-pdf":
+      return h.text
+        .style({ ...typo.bodyMuted })
+        .children(
+          "Clean typography and code formatting will be rendered directly to an offline printable PDF.",
+        );
+
+    case null:
+      return null;
+  }
+}
+
+function renderCompletedView(
+  h: WorkspaceH,
+  model: WorkspaceModelType,
+  theme: AppTheme,
+) {
+  const typo = makeTypography(theme);
+  const delta = formatSizeDeltaPercent(
+    model.totalInputBytes,
+    model.totalOutputBytes,
+  );
+  const showDelta = model.totalInputBytes > 0;
+
+  return h.view
+    .style({ gap: 16 })
+    .children(
+      m3Card(
+        h,
+        { theme, tone: "tonal", padding: 16 },
+        h.view
+          .style({ gap: 10 })
+          .children(
+            h.view
+              .style({
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              })
+              .children(
+                h.view
+                  .style({ flexDirection: "row", alignItems: "center", gap: 8 })
+                  .children(
+                    ukitIcon(h, {
+                      name: "CheckCircle2",
+                      size: 20,
+                      color: theme.colors.status.success,
+                    }),
+                    h.text
+                      .style({
+                        ...typo.tileLabel,
+                        color: theme.colors.status.success,
+                      })
+                      .children("Completed"),
+                  ),
+                showDelta
+                  ? h.view
+                      .style({
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: layout.radiusPill,
+                        backgroundColor: delta.isReduced
+                          ? theme.colors.status.successSoft
+                          : theme.colors.bg.elevated,
+                      })
+                      .children(
+                        h.text
+                          .style({
+                            ...typo.monoMeta,
+                            fontWeight: "700",
+                            color: delta.isReduced
+                              ? theme.colors.status.success
+                              : theme.colors.ink.primary,
+                          })
+                          .children(delta.label),
+                      )
+                  : null,
+              ),
+            showDelta
+              ? h.text
+                  .style({ ...typo.monoMeta, fontSize: 13 })
+                  .children(
+                    `${formatBytes(model.totalInputBytes)} → ${formatBytes(model.totalOutputBytes)}`,
+                  )
+              : h.text
+                  .style({ ...typo.monoMeta, fontSize: 13 })
+                  .children(
+                    `Generated ${model.outputs.length} file (${formatBytes(model.totalOutputBytes)})`,
+                  ),
+          ),
+      ),
+
+      h.view
+        .style({ gap: 10 })
+        .children(
+          ...model.outputs.map((out) => {
+            const isSharing = h.isRunning(ShareOutputCommand);
+            const isSaving = h.isRunning(SaveOutputCommand);
+            return m3Card(
+              h,
+              { theme, tone: "surface", padding: 14 },
+              h.view
+                .key(out.id)
+                .style({ gap: 12 })
                 .children(
-                  model.outputs.length > 1
-                    ? `${model.outputs.length} files generated (${primaryOutput.name})`
-                    : primaryOutput.name,
-                )
-            : null,
+                  h.view
+                    .style({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    })
+                    .children(
+                      h.text
+                        .style({ ...typo.bodyFileName, flex: 1 })
+                        .prop("numberOfLines", 1)
+                        .prop("ellipsizeMode", "middle")
+                        .children(out.name),
+                      h.text
+                        .style({ ...typo.monoMeta })
+                        .children(formatBytes(out.size)),
+                    ),
+                  h.view
+                    .style({ flexDirection: "row", gap: 10 })
+                    .children(
+                      h.view.style({ flex: 1 }).children(
+                        m3Button(h, {
+                          label: "Share",
+                          icon: "Share2",
+                          variant: "tonal",
+                          fullWidth: true,
+                          disabled: isSharing,
+                          theme,
+                          onPress: WorkspaceMessage.ClickedShareOutput({
+                            uri: out.uri,
+                            mimeType: out.mimeType,
+                          }),
+                        }),
+                      ),
+                      h.view.style({ flex: 1 }).children(
+                        m3Button(h, {
+                          label: out.savedUri !== null ? "Saved" : "Save to Device",
+                          icon: out.savedUri !== null ? "Check" : "Download",
+                          variant: out.savedUri !== null ? "outlined" : "filled",
+                          fullWidth: true,
+                          disabled: isSaving || out.savedUri !== null,
+                          theme,
+                          onPress: WorkspaceMessage.ClickedSaveOutput({
+                            id: out.id,
+                            uri: out.uri,
+                            name: out.name,
+                          }),
+                        }),
+                      ),
+                    ),
+                ),
+            );
+          }),
         ),
 
-      // Multi-output list if > 1
-      model.outputs.length > 1
-        ? h.view
-            .style({ gap: 8 })
-            .children(
-              ...model.outputs.map((out) =>
-                h.view
-                  .key(out.id)
-                  .style({
-                    backgroundColor: colors.bg.surface,
-                    borderWidth: layout.borderWidth,
-                    borderColor: colors.border.muted,
-                    borderRadius: layout.radiusMd,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                  })
-                  .children(
-                    h.view
-                      .style({ flex: 1, gap: 2 })
-                      .children(
-                        h.text
-                          .style({ ...typography.bodyFileName })
-                          .prop("numberOfLines", 1)
-                          .prop("ellipsizeMode", "middle")
-                          .children(out.name),
-                        h.text
-                          .style({ ...typography.monoMeta })
-                          .children(formatBytes(out.size)),
-                      ),
-                    h.view
-                      .style({
-                        width: layout.minTouchTarget,
-                        height: layout.minTouchTarget,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", `Share ${out.name}`)
-                      .on(
-                        "press",
-                        WorkspaceMessage.ClickedShareOutput({
-                          uri: out.uri,
-                          mimeType: out.mimeType,
-                        }),
-                      )
-                      .children(
-                        ukitIcon(h, {
-                          name: "Share2",
-                          size: 17,
-                          color: colors.accent.primary,
-                        }),
-                      ),
-                    h.view
-                      .style({
-                        width: layout.minTouchTarget,
-                        height: layout.minTouchTarget,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", `Save ${out.name}`)
-                      .on(
-                        "press",
-                        WorkspaceMessage.ClickedSaveOutput({
-                          id: out.id,
-                          uri: out.uri,
-                          name: out.name,
-                        }),
-                      )
-                      .children(
-                        ukitIcon(h, {
-                          name: "Download",
-                          size: 17,
-                          color:
-                            out.savedUri !== null
-                              ? colors.status.success
-                              : colors.ink.primary,
-                        }),
-                      ),
-                  ),
-              ),
-            )
-        : null,
-
-      // Primary Share + Secondary Save + Reset
-      primaryOutput !== undefined
-        ? h.view
-            .style({ gap: 10 })
-            .children(
-              brutalistButton(h, {
-                label: isSharing ? "OPENING SHARE SHEET..." : "SHARE",
-                variant: "primary",
-                icon: "Share2",
-                fullWidth: true,
-                disabled: isSharing,
-                onPress: WorkspaceMessage.ClickedShareOutput({
-                  uri: primaryOutput.uri,
-                  mimeType: primaryOutput.mimeType,
-                }),
-              }),
-              brutalistButton(h, {
-                label:
-                  primaryOutput.savedUri !== null
-                    ? "SAVED TO DEVICE"
-                    : isSaving
-                      ? "SAVING..."
-                      : "SAVE TO DEVICE",
-                variant: "secondary",
-                icon: "Download",
-                fullWidth: true,
-                disabled: isSaving,
-                onPress: WorkspaceMessage.ClickedSaveOutput({
-                  id: primaryOutput.id,
-                  uri: primaryOutput.uri,
-                  name: primaryOutput.name,
-                }),
-              }),
-              brutalistButton(h, {
-                label: "PROCESS ANOTHER FILE",
+      h.view
+        .style({ gap: 10, marginTop: 4 })
+        .children(
+          m3Button(h, {
+            label: "Done",
+            variant: "outlined",
+            fullWidth: true,
+            theme,
+            onPress: WorkspaceMessage.ClickedClose(),
+          }),
+          model.selectedAction === "qr-generate"
+            ? null
+            : m3Button(h, {
+                label: "Process Another File",
                 variant: "ghost",
                 fullWidth: true,
+                theme,
                 onPress: WorkspaceMessage.ClickedReset(),
               }),
-            )
-        : brutalistButton(h, {
-            label: "PROCESS ANOTHER FILE",
-            variant: "ghost",
-            fullWidth: true,
-            onPress: WorkspaceMessage.ClickedReset(),
-          }),
+        ),
     );
 }
 
 export const WorkspaceComponent = WorkspaceDef.make({
   init: initWorkspace,
   update: updateWorkspace,
+  subscriptions: () => [WorkspaceThemeSub],
   view: (h, model) => {
+    const theme = getTheme(model.themeId);
+    const typo = makeTypography(theme);
     const isProcessing = h.isRunning(ProcessFilesCommand);
     const isPicking =
       h.isRunning(PickDocumentsCommand) || h.isRunning(PickImagesCommand);
     const primaryCategory = model.files[0]?.category;
     const canAddMore =
-      primaryCategory === "pdf" || primaryCategory === "image";
+      model.selectedAction === "zip-compress" ||
+      primaryCategory === "pdf" ||
+      primaryCategory === "image";
 
     const headerTitle =
       model.lockedToolMode && model.selectedAction !== null
-        ? ACTION_LABELS[model.selectedAction].toUpperCase()
-        : "ACTIVE WORKSPACE";
+        ? ACTION_LABELS[model.selectedAction]
+        : "Active Workspace";
 
     return SafeArea(h)
-      .style({ flex: 1, backgroundColor: colors.bg.canvas })
+      .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
       .children(
         h.view
-          .style({ flex: 1, backgroundColor: colors.bg.canvas })
+          .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
           .children(
-            // Header
+            // Material Top App Bar
             h.view
               .style({
                 paddingHorizontal: layout.screenPaddingH,
-                paddingVertical: 12,
-                borderBottomWidth: layout.thickBorderWidth,
-                borderBottomColor: colors.border.hard,
+                paddingVertical: 14,
+                borderBottomWidth: layout.borderWidth,
+                borderBottomColor: theme.colors.border.subtle,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
               })
               .children(
-                h.text
-                  .style({ ...typography.screenTitle })
-                  .children(headerTitle),
+                h.text.style({ ...typo.screenTitle }).children(headerTitle),
                 h.view
                   .style({
-                    width: layout.minTouchTarget,
-                    height: layout.minTouchTarget,
-                    borderRadius: layout.radiusSm,
-                    borderWidth: layout.borderWidth,
-                    borderColor: colors.border.hard,
-                    backgroundColor: colors.bg.surface,
+                    width: 40,
+                    height: 40,
+                    borderRadius: layout.radiusPill,
+                    backgroundColor: theme.colors.bg.surface,
                     alignItems: "center",
                     justifyContent: "center",
                   })
@@ -598,23 +798,21 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     ukitIcon(h, {
                       name: "X",
                       size: 18,
-                      color: colors.ink.primary,
+                      color: theme.colors.ink.primary,
                     }),
                   ),
               ),
 
-            // Error / Notice Banner
+            // Error banner
             model.errorMessage !== null
               ? h.view
                   .style({
                     marginHorizontal: layout.screenPaddingH,
                     marginTop: 12,
-                    paddingHorizontal: 12,
+                    paddingHorizontal: 14,
                     paddingVertical: 10,
-                    borderRadius: layout.radiusSm,
-                    borderWidth: layout.borderWidth,
-                    borderColor: colors.status.danger,
-                    backgroundColor: colors.bg.surface,
+                    borderRadius: layout.radiusMd,
+                    backgroundColor: theme.colors.status.dangerSoft,
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "space-between",
@@ -625,13 +823,13 @@ export const WorkspaceComponent = WorkspaceDef.make({
                       .style({
                         flex: 1,
                         fontSize: 13,
-                        color: colors.status.danger,
+                        color: theme.colors.status.danger,
                       })
                       .children(model.errorMessage),
                     h.view
                       .style({
-                        width: 32,
-                        height: 32,
+                        width: 30,
+                        height: 30,
                         alignItems: "center",
                         justifyContent: "center",
                       })
@@ -641,246 +839,213 @@ export const WorkspaceComponent = WorkspaceDef.make({
                       .children(
                         ukitIcon(h, {
                           name: "X",
-                          size: 15,
-                          color: colors.status.danger,
+                          size: 16,
+                          color: theme.colors.status.danger,
                         }),
                       ),
                   )
               : null,
 
+            // Notice banner
             model.statusNotice !== null
               ? h.view
                   .style({
                     marginHorizontal: layout.screenPaddingH,
-                    marginTop: 12,
-                    paddingHorizontal: 12,
+                    marginTop: 10,
+                    paddingHorizontal: 14,
                     paddingVertical: 10,
-                    borderRadius: layout.radiusSm,
-                    borderWidth: layout.borderWidth,
-                    borderColor: colors.status.success,
-                    backgroundColor: colors.bg.surface,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
+                    borderRadius: layout.radiusMd,
+                    backgroundColor: theme.colors.status.successSoft,
                   })
                   .children(
-                    ukitIcon(h, {
-                      name: "Check",
-                      size: 16,
-                      color: colors.status.success,
-                    }),
                     h.text
                       .style({
-                        flex: 1,
                         fontSize: 13,
-                        color: colors.status.success,
+                        color: theme.colors.status.success,
+                        fontWeight: "600",
                       })
                       .children(model.statusNotice),
                   )
               : null,
 
-            // Scrollable Body
+            // Body Scroll
             h.scroll
               .style({ flex: 1 })
-              .contentContainerStyle({
-                paddingHorizontal: layout.screenPaddingH,
-                paddingTop: 16,
-                paddingBottom:
-                  model.status === "configuring" && !isProcessing ? 104 : 28,
-                gap: 18,
+              .prop("contentContainerStyle", {
+                padding: layout.screenPaddingH,
+                paddingBottom: 32,
+                gap: 16,
               })
               .children(
-                // Processing View (driven by h.isRunning(ProcessFilesCommand))
                 isProcessing
-                  ? h.view
-                      .style({
-                        backgroundColor: colors.bg.surface,
-                        borderWidth: layout.thickBorderWidth,
-                        borderColor: colors.border.hard,
-                        borderRadius: layout.radiusMd,
-                        padding: 20,
-                        gap: 16,
-                        ...hardShadow,
-                      })
-                      .children(
-                        h.text
-                          .style({ ...typography.screenTitle, fontSize: 16 })
-                          .children("PROCESSING ON DEVICE"),
-                        brutalistProgressBar(h, {
-                          progress: 65,
-                          label: model.activeFileName,
-                        }),
-                        h.text
-                          .style({ ...typography.monoMeta })
-                          .children(
-                            "All conversions execute locally with zero network requests.",
-                          ),
-                        brutalistButton(h, {
-                          label: "[ CANCEL ]",
-                          variant: "ghost",
-                          fullWidth: true,
-                          onPress: WorkspaceMessage.ClickedCancelProcessing(),
-                        }),
-                      )
+                  ? m3Card(
+                      h,
+                      { theme, tone: "surface", padding: 18 },
+                      h.view
+                        .style({ gap: 14 })
+                        .children(
+                          h.text
+                            .style({ ...typo.tileLabel })
+                            .children("Processing on device..."),
+                          m3ProgressBar(h, {
+                            progress: 65,
+                            label: model.activeFileName,
+                            theme,
+                          }),
+                          m3Button(h, {
+                            label: "Cancel",
+                            variant: "ghost",
+                            fullWidth: true,
+                            theme,
+                            onPress: WorkspaceMessage.ClickedCancelProcessing(),
+                          }),
+                        ),
+                    )
                   : model.status === "idle"
                     ? h.view
                         .style({ gap: 14 })
                         .children(
-                          h.view
-                            .style({
-                              backgroundColor: colors.bg.surface,
-                              borderWidth: layout.thickBorderWidth,
-                              borderStyle: "dashed",
-                              borderColor: colors.accent.primary,
-                              borderRadius: layout.radiusMd,
+                          m3Card(
+                            h,
+                            {
+                              theme,
+                              tone: "elevated",
+                              radius: layout.radiusXl,
                               padding: 24,
-                              alignItems: "center",
-                              gap: 10,
-                              ...hardShadow,
-                            })
-                            .children(
-                              ukitIcon(h, {
-                                name: "FolderUp",
-                                size: 32,
-                                color: colors.accent.primary,
-                              }),
-                              h.text
-                                .style({ ...typography.screenTitle, fontSize: 16 })
-                                .children("DROP OR SELECT FILES"),
-                              h.text
-                                .style({
-                                  ...typography.monoMeta,
-                                  textAlign: "center",
-                                })
-                                .children(
-                                  "Auto-detects format — PDF, Images, Markdown",
-                                ),
-                            ),
+                              style: { alignItems: "center", gap: 10 },
+                            },
+                            ukitIcon(h, {
+                              name: "FolderUp",
+                              size: 32,
+                              color: theme.colors.accent.primary,
+                            }),
+                            h.text
+                              .style({ ...typo.screenTitle, fontSize: 17 })
+                              .children("Drop or Select Files"),
+                            h.text
+                              .style({ ...typo.bodyMuted, textAlign: "center" })
+                              .children(
+                                "Auto-detects PDF, Images, ZIP, or Markdown",
+                              ),
+                          ),
                           h.view
                             .style({ flexDirection: "row", gap: 10 })
                             .children(
-                              h.view
-                                .style({ flex: 1 })
-                                .children(
-                                  brutalistButton(h, {
-                                    label: isPicking
-                                      ? "LOADING..."
-                                      : "[ + DOCUMENTS ]",
-                                    variant: "secondary",
-                                    icon: "FolderOpen",
-                                    fullWidth: true,
-                                    disabled: isPicking,
-                                    onPress:
-                                      WorkspaceMessage.ClickedPickDocuments({
-                                        append: false,
-                                      }),
+                              h.view.style({ flex: 1 }).children(
+                                m3Button(h, {
+                                  label: isPicking ? "Loading..." : "Browse Files",
+                                  variant: "tonal",
+                                  icon: "FolderOpen",
+                                  fullWidth: true,
+                                  disabled: isPicking,
+                                  theme,
+                                  onPress: WorkspaceMessage.ClickedPickDocuments({
+                                    append: false,
                                   }),
-                                ),
-                              h.view
-                                .style({ flex: 1 })
-                                .children(
-                                  brutalistButton(h, {
-                                    label: isPicking
-                                      ? "LOADING..."
-                                      : "[ + GALLERY ]",
-                                    variant: "secondary",
-                                    icon: "ImagePlus",
-                                    fullWidth: true,
-                                    disabled: isPicking,
-                                    onPress:
-                                      WorkspaceMessage.ClickedPickImages({
-                                        append: false,
-                                      }),
+                                }),
+                              ),
+                              h.view.style({ flex: 1 }).children(
+                                m3Button(h, {
+                                  label: isPicking ? "Loading..." : "Photo Gallery",
+                                  variant: "outlined",
+                                  icon: "ImagePlus",
+                                  fullWidth: true,
+                                  disabled: isPicking,
+                                  theme,
+                                  onPress: WorkspaceMessage.ClickedPickImages({
+                                    append: false,
                                   }),
-                                ),
+                                }),
+                              ),
                             ),
                         )
                     : model.status === "configuring"
                       ? h.view
-                          .style({ gap: 18 })
+                          .style({ gap: 16 })
                           .children(
-                            brutalistFileQueue(h, {
-                              items: model.files,
-                              onRemove: (id) =>
-                                WorkspaceMessage.RemovedFile({ id }),
-                              onReorder: (fromIndex, toIndex) =>
-                                WorkspaceMessage.ReorderedFiles({
-                                  fromIndex,
-                                  toIndex,
-                                }),
-                              canAddMore,
-                              onAddMore:
-                                primaryCategory === "image"
-                                  ? WorkspaceMessage.ClickedPickImages({
-                                      append: true,
-                                    })
-                                  : WorkspaceMessage.ClickedPickDocuments({
-                                      append: true,
+                            model.files.length > 0
+                              ? m3FileQueue(h, {
+                                  items: model.files,
+                                  theme,
+                                  onRemove: (id) =>
+                                    WorkspaceMessage.RemovedFile({ id }),
+                                  onReorder: (fromIndex, toIndex) =>
+                                    WorkspaceMessage.ReorderedFiles({
+                                      fromIndex,
+                                      toIndex,
                                     }),
-                            }),
+                                  canAddMore,
+                                  onAddMore:
+                                    primaryCategory === "image" &&
+                                    model.selectedAction !== "zip-compress"
+                                      ? WorkspaceMessage.ClickedPickImages({
+                                          append: true,
+                                        })
+                                      : WorkspaceMessage.ClickedPickDocuments({
+                                          append: true,
+                                        }),
+                                })
+                              : null,
 
-                            // Contextual Action Switcher
-                            h.view
-                              .style({ gap: 10 })
-                              .children(
-                                h.text
-                                  .style({
-                                    ...typography.screenTitle,
-                                    fontSize: 13,
-                                  })
-                                  .children("ACTION"),
-                                h.view
-                                  .style({
-                                    flexDirection: "row",
-                                    flexWrap: "wrap",
-                                    gap: 8,
-                                  })
-                                  .children(
-                                    ...model.availableActions.map((actionId) =>
-                                      brutalistPill(h, {
-                                        label: ACTION_LABELS[actionId],
-                                        active: model.selectedAction === actionId,
-                                        onPress:
-                                          WorkspaceMessage.SelectedAction({
-                                            action: actionId,
-                                          }),
-                                      }),
-                                    ),
-                                  ),
-                              ),
-
-                            // Tool-Specific Controls Panel
-                            model.selectedAction !== null
+                            model.availableActions.length > 1
                               ? h.view
-                                  .style({
-                                    backgroundColor: colors.bg.surface,
-                                    borderWidth: layout.borderWidth,
-                                    borderColor: colors.border.muted,
-                                    borderRadius: layout.radiusMd,
-                                    padding: 14,
-                                  })
-                                  .children(renderToolControls(h, model))
+                                  .style({ gap: 10 })
+                                  .children(
+                                    h.text
+                                      .style({ ...typo.sectionTitle })
+                                      .children("Available Tools"),
+                                    h.scroll
+                                      .prop("horizontal", true)
+                                      .prop("showsHorizontalScrollIndicator", false)
+                                      .prop("contentContainerStyle", { gap: 8 })
+                                      .children(
+                                        ...model.availableActions.map(
+                                          (actionId) =>
+                                            m3Chip(h, {
+                                              label: ACTION_LABELS[actionId],
+                                              active:
+                                                model.selectedAction === actionId,
+                                              compact: true,
+                                              theme,
+                                              onPress:
+                                                WorkspaceMessage.SelectedAction({
+                                                  action: actionId,
+                                                }),
+                                            }),
+                                        ),
+                                      ),
+                                  )
+                              : null,
+
+                            model.selectedAction !== null
+                              ? m3Card(
+                                  h,
+                                  { theme, tone: "surface", padding: 16 },
+                                  renderToolControls(h, model, theme),
+                                )
                               : null,
                           )
-                      : renderCompletedView(h, model),
+                      : renderCompletedView(h, model, theme),
               ),
 
-            // Sticky Bottom Execution Bar
+            // Bottom Execution Bar
             model.status === "configuring" && !isProcessing
               ? h.view
                   .style({
                     paddingHorizontal: layout.screenPaddingH,
-                    paddingVertical: 12,
-                    borderTopWidth: layout.thickBorderWidth,
-                    borderTopColor: colors.border.hard,
-                    backgroundColor: colors.bg.canvas,
+                    paddingVertical: 14,
+                    borderTopWidth: layout.borderWidth,
+                    borderTopColor: theme.colors.border.subtle,
+                    backgroundColor: theme.colors.bg.canvas,
                   })
                   .children(
-                    brutalistButton(h, {
-                      label: "RUN CONVERSION →",
-                      variant: "primary",
+                    m3Button(h, {
+                      label: primaryCtaLabel(model.selectedAction),
+                      variant: "filled",
                       fullWidth: true,
                       disabled: model.selectedAction === null,
+                      theme,
+                      style: { height: 52, borderRadius: 14 },
                       onPress: WorkspaceMessage.ClickedProcess(),
                     }),
                   )

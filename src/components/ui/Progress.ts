@@ -1,22 +1,30 @@
 import { Native } from "@effect/ui-native";
-import { colors, layout, typography } from "../../theme/tokens";
+import {
+  type AppTheme,
+  layout,
+  makeTypography,
+  THEMES,
+} from "../../theme/themes";
 
-export interface BrutalistProgressOptions {
+export interface M3ProgressOptions {
   readonly progress: number;
   readonly label?: string | undefined;
   readonly showPercentage?: boolean | undefined;
   readonly color?: string | undefined;
   readonly height?: number | undefined;
+  readonly theme?: AppTheme | undefined;
 }
 
-export function brutalistProgressBar<Msg>(
+export function m3ProgressBar<Msg>(
   h: Native.H<Msg>,
-  options: BrutalistProgressOptions,
+  options: M3ProgressOptions,
 ) {
+  const theme = options.theme ?? THEMES.charcoal;
+  const typo = makeTypography(theme);
   const clamped = Math.min(100, Math.max(0, Math.round(options.progress)));
   const showPercentage = options.showPercentage ?? true;
-  const fillColor = options.color ?? colors.accent.primary;
-  const height = options.height ?? 10;
+  const fillColor = options.color ?? theme.colors.accent.primary;
+  const height = options.height ?? 8;
 
   return h.view
     .style({ width: "100%", gap: 8 })
@@ -33,8 +41,8 @@ export function brutalistProgressBar<Msg>(
               options.label !== undefined
                 ? h.text
                     .style({
-                      ...typography.bodyFileName,
-                      color: colors.ink.secondary,
+                      ...typo.bodyFileName,
+                      color: theme.colors.ink.secondary,
                       flex: 1,
                     })
                     .prop("numberOfLines", 1)
@@ -44,11 +52,11 @@ export function brutalistProgressBar<Msg>(
               showPercentage
                 ? h.text
                     .style({
-                      ...typography.monoMeta,
-                      color: colors.accent.primary,
+                      ...typo.monoMeta,
+                      color: theme.colors.accent.primary,
                       fontWeight: "700",
                     })
-                    .children(`[ ${clamped}% ]`)
+                    .children(`${clamped}%`)
                 : null,
             )
         : null,
@@ -56,16 +64,15 @@ export function brutalistProgressBar<Msg>(
         .style({
           width: "100%",
           height,
-          borderRadius: layout.radiusSm,
-          borderWidth: 1.5,
-          borderColor: colors.border.hard,
-          backgroundColor: colors.bg.elevated,
+          borderRadius: layout.radiusPill,
+          backgroundColor: theme.colors.bg.elevated,
           overflow: "hidden",
         })
         .children(
           h.view.style({
             height: "100%",
             width: `${clamped}%`,
+            borderRadius: layout.radiusPill,
             backgroundColor: fillColor,
           }),
         ),

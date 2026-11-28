@@ -1,54 +1,64 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
-import { formatBytes } from "../../theme/tokens";
+import { getCurrentAuthSession } from "../../core/AuthLayer";
+import { getCurrentThemeId } from "../../core/SettingsLayer";
 import { getAvailableActions } from "../../utils/mimeDetector";
 import {
-  ClearTempCacheFromDrawerCommand,
   LoadHomeDefaultsCommand,
   PickDropzoneDocumentsCommand,
   PickDropzoneGalleryCommand,
   PickForToolCommand,
 } from "./Home.commands";
-import { HomeMessage, HomeModel, type HomeModelType } from "./Home.schema";
+import {
+  HomeEvents,
+  HomeMessage,
+  HomeModel,
+  type HomeModelType,
+} from "./Home.schema";
 
-const initialHomeModel: HomeModelType = {
-  drawerOpen: false,
-  aboutOpen: false,
-  activeCategory: "ALL",
-  defaultQuality: 70,
-  defaultPageSize: "A4",
-  workspaceSession: null,
-  errorMessage: null,
-  noticeMessage: null,
-};
+function makeInitialHomeModel(): HomeModelType {
+  return {
+    themeId: getCurrentThemeId(),
+    authUser: getCurrentAuthSession(),
+    activeCategory: "ALL",
+    defaultQuality: 70,
+    defaultPageSize: "A4",
+    workspaceSession: null,
+    errorMessage: null,
+    noticeMessage: null,
+  };
+}
 
 export const HomeDef = Native.component({
   name: "Home",
   props: Schema.Struct({}),
   model: HomeModel,
   message: HomeMessage,
+  events: HomeEvents,
 });
 
 export const initHome = HomeDef.init(($) =>
-  $.set(initialHomeModel).run(LoadHomeDefaultsCommand.make()),
+  $.set(makeInitialHomeModel()).run(LoadHomeDefaultsCommand.make()),
 );
 
 export const updateHome = HomeDef.update(($, message) =>
   HomeMessage.match(message, {
-    OpenedDrawer: () =>
-      $.evolve({ drawerOpen: true, errorMessage: null, noticeMessage: null }),
+    ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
 
-    ClosedDrawer: () => $.evolve({ drawerOpen: false }),
-
-    OpenedAbout: () => $.evolve({ drawerOpen: false, aboutOpen: true }),
-
-    ClosedAbout: () => $.evolve({ aboutOpen: false }),
+    AuthChanged: ({ authUser }) => $.evolve({ authUser }),
 
     SelectedCategory: ({ category }) =>
       $.evolve({ activeCategory: category }),
 
-    LoadedHomeDefaults: ({ defaultQuality, defaultPageSize }) =>
-      $.evolve({ defaultQuality, defaultPageSize }),
+    LoadedHomeDefaults: ({
+      themeId,
+      authUser,
+      defaultQuality,
+      defaultPageSize,
+    }) =>
+      $.evolve({ themeId, authUser, defaultQuality, defaultPageSize }),
+
+    ClickedProfileChip: () => $.emit(HomeEvents.RequestedOpenSettings()),
 
     ClickedDropzoneDocuments: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }).run(
@@ -60,12 +70,23 @@ export const updateHome = HomeDef.update(($, message) =>
         PickDropzoneGalleryCommand.make(),
       ),
 
-    ClickedTool: ({ action }) =>
-      $.evolve({
-        drawerOpen: false,
+    ClickedTool: ({ action }) => {
+      if (action === "qr-generate") {
+        return $.evolve({
+          errorMessage: null,
+          noticeMessage: null,
+          workspaceSession: {
+            id: `ws-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            files: [],
+            preselectedAction: "qr-generate",
+          },
+        });
+      }
+      return $.evolve({
         errorMessage: null,
         noticeMessage: null,
-      }).run(PickForToolCommand.make({ action })),
+      }).run(PickForToolCommand.make({ action }));
+    },
 
     SucceededPickForHome: ({ files, preselectedAction }) => {
       if (files.length === 0) {
@@ -75,7 +96,7 @@ export const updateHome = HomeDef.update(($, message) =>
       if (actions.length === 0) {
         return $.evolve({
           errorMessage:
-            "Unsupported or mixed file types selected. Pick PDFs, images, or a Markdown/HTML file.",
+            "Unsupported file type selected. Choose PDF, Image, ZIP, or Markdown/HTML files.",
         });
       }
       return $.evolve({
@@ -94,21 +115,6 @@ export const updateHome = HomeDef.update(($, message) =>
 
     ClosedWorkspace: () =>
       $.evolve({ workspaceSession: null }).run(LoadHomeDefaultsCommand.make()),
-
-    ClickedClearTempCache: () =>
-      $.evolve({ drawerOpen: false, errorMessage: null, noticeMessage: null }).run(
-        ClearTempCacheFromDrawerCommand.make(),
-      ),
-
-    SucceededClearTempCache: ({ freedBytes }) =>
-      $.evolve({
-        noticeMessage:
-          freedBytes > 0
-            ? `Temp cache cleared (${formatBytes(freedBytes)} freed).`
-            : "Temp cache is already empty.",
-      }),
-
-    FailedClearTempCache: ({ reason }) => $.evolve({ errorMessage: reason }),
 
     DismissedNotice: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }),
