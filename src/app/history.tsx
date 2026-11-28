@@ -1,33 +1,20 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import React from "react";
+import { useEffectComponent } from "../core/EffectUiRuntime";
+import { HistoryComponent } from "../features/history/History.update";
+import { HistoryView } from "../features/history/History.view";
+
+const EMPTY_PROPS = {} as const;
 
 export default function HistoryScreen() {
+  const router = useRouter();
+  const { model, send } = useEffectComponent(HistoryComponent, EMPTY_PROPS);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>History &amp; Cache</Text>
-      <Text style={styles.subtitle}>
-        Local conversion history and cache management
-      </Text>
-    </View>
+    <HistoryView
+      model={model}
+      send={send}
+      onBack={() => router.back()}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#252627",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-    gap: 12,
-  },
-  title: {
-    color: "#f2efe9",
-    fontSize: 22,
-    fontWeight: "700",
-  },
-  subtitle: {
-    color: "#b7b3ab",
-    fontSize: 14,
-    textAlign: "center",
-  },
-});
