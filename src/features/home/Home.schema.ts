@@ -73,11 +73,13 @@ export const HomeMessage = UiSchema.TaggedEnum({
   CanceledPickForHome: {},
   FailedPickForHome: { reason: Schema.String },
   ClosedWorkspace: {},
+  RequestedOpenUShare: {},
   DismissedNotice: {},
 });
 export type HomeMessageType = typeof HomeMessage.Type;
 
 export const HomeEvents = UiSchema.TaggedEnum({
   RequestedOpenSettings: {},
+  RequestedOpenUShare: {},
 });
 export type HomeEventsType = typeof HomeEvents.Type;

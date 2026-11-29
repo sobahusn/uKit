@@ -105,6 +105,8 @@ export const TransferFileMetadataSchema = Schema.Struct({
   fileName: Schema.String,
   size: Schema.Number,
   fileType: Schema.String,
+  relativePath: Schema.optional(Schema.String),
+  textPayload: Schema.optional(Schema.String),
   sha256: Schema.optional(Schema.String),
   preview: Schema.optional(Schema.String),
 });
@@ -403,6 +405,59 @@ export function sanitizeCrossOsFileName(
   }
 
   return `${clampedStem}${ext}`;
+}
+
+export interface SanitizedRelativePath {
+  readonly folders: readonly string[];
+  readonly fileName: string;
+  readonly normalizedPath: string;
+}
+
+/**
+ * Sanitizes an untrusted nested relative path (e.g. "Photos/2026/img.jpg")
+ * into safe folder segments and leaf filename while eliminating traversal segments.
+ */
+export function sanitizeRelativeDirectoryPath(
+  rawRelativePath: string | undefined,
+  fallbackFileName: string,
+): SanitizedRelativePath {
+  if (rawRelativePath === undefined || rawRelativePath.trim().length === 0) {
+    const safeLeaf = sanitizeCrossOsFileName(fallbackFileName);
+    return {
+      folders: [],
+      fileName: safeLeaf,
+      normalizedPath: safeLeaf,
+    };
+  }
+
+  const rawSegments = rawRelativePath
+    .trim()
+    .split(/[\\/]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && s !== "." && s !== "..");
+
+  if (rawSegments.length === 0) {
+    const safeLeaf = sanitizeCrossOsFileName(fallbackFileName);
+    return {
+      folders: [],
+      fileName: safeLeaf,
+      normalizedPath: safeLeaf,
+    };
+  }
+
+  const leafRaw = rawSegments[rawSegments.length - 1] ?? fallbackFileName;
+  const safeLeaf = sanitizeCrossOsFileName(leafRaw);
+  const safeFolders = rawSegments
+    .slice(0, -1)
+    .map((folder) => sanitizeCrossOsFileName(folder, { maxBytes: 120 }))
+    .filter((folder) => folder.length > 0);
+
+  return {
+    folders: safeFolders,
+    fileName: safeLeaf,
+    normalizedPath:
+      safeFolders.length > 0 ? `${safeFolders.join("/")}/${safeLeaf}` : safeLeaf,
+  };
 }
 
 const ALIAS_ADJECTIVES = [

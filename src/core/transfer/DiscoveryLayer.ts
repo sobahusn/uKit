@@ -224,6 +224,23 @@ export class DiscoveryService extends Context.Service<
   DiscoveryServiceShape
 >()("@ukit/core/transfer/DiscoveryService") {}
 
+const globalPeerListeners = new Set<(snapshot: readonly PeerDevice[]) => void>();
+let latestGlobalPeers: readonly PeerDevice[] = [];
+
+export const uSharePeerChangesStream: Stream.Stream<readonly PeerDevice[]> =
+  Stream.callback<readonly PeerDevice[]>((queue) =>
+    Effect.sync(() => {
+      const listener = (snapshot: readonly PeerDevice[]) => {
+        Queue.offerUnsafe(queue, snapshot);
+      };
+      globalPeerListeners.add(listener);
+      Queue.offerUnsafe(queue, latestGlobalPeers);
+      return Effect.sync(() => {
+        globalPeerListeners.delete(listener);
+      });
+    }),
+  );
+
 export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
   DiscoveryService,
   Effect.sync(() => {
@@ -240,8 +257,12 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
 
     const notifyListeners = () => {
       const snapshot = getSnapshot();
+      latestGlobalPeers = snapshot;
       for (const listener of listeners) {
         listener(snapshot);
+      }
+      for (const globalListener of globalPeerListeners) {
+        globalListener(snapshot);
       }
     };
 

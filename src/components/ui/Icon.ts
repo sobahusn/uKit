@@ -49,7 +49,15 @@ export type UkitIconName =
   | "ArrowDown"
   | "Plus"
   | "HardDrive"
-  | "ZoomIn";
+  | "ZoomIn"
+  | "Radio"
+  | "Send"
+  | "Lock"
+  | "Star"
+  | "Wifi"
+  | "Copy"
+  | "Laptop"
+  | "FolderPlus";
 
 const iconElement = Native.defineView(
   () => new Native.Element<any, never, object, "ukit-icon">("ukit-icon"),

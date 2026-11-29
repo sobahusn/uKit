@@ -19,11 +19,13 @@ import {
   resolveMaxDimensionPixels,
   SettingsService,
 } from "../../core/SettingsLayer";
+import { publishUShareHandoff } from "../../core/UShareHandoff";
 import { detectFileType, extractExtension } from "../../utils/mimeDetector";
 import {
   ActionIdSchema,
   ActionParamsSchema,
   type OutputFile,
+  OutputFileSchema,
   type PdfThumbnailItem,
   resolveLockedOutputExtension,
   type WorkspaceFile,
@@ -714,5 +716,34 @@ export class ResetWorkspaceSaveDirectoryCommand extends Command.Service<ResetWor
           }),
         );
     }),
+  );
+}
+
+export class SendOutputsViaUShareCommand extends Command.Service<SendOutputsViaUShareCommand>()(
+  "workspace/SendViaUShare",
+  {
+    args: { outputs: Schema.Array(OutputFileSchema) },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.sync(() => ({ outputs }) =>
+      Effect.sync(() => {
+        if (outputs.length > 0) {
+          publishUShareHandoff({
+            id: `ws-ushare-${Date.now().toString(36)}`,
+            mode: "files",
+            items: outputs.map((out) => ({
+              id: out.id,
+              uri: out.savedUri ?? out.uri,
+              name: out.name,
+              size: out.size,
+              mimeType: out.mimeType,
+            })),
+          });
+        }
+        return WorkspaceMessage.SucceededSendViaUShare();
+      }),
+    ),
   );
 }

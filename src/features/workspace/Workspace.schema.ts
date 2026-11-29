@@ -301,6 +301,8 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   },
   SucceededSaveOutput: { id: Schema.String, savedUri: Schema.String },
   FailedSaveOutput: { reason: Schema.String },
+  ClickedSendViaUShare: {},
+  SucceededSendViaUShare: {},
   ClickedReset: {},
   ClickedClose: {},
   ClosedDrawer: {},
@@ -311,6 +313,7 @@ export type WorkspaceMessageType = typeof WorkspaceMessage.Type;
 
 export const WorkspaceEvents = UiSchema.TaggedEnum({
   Closed: {},
+  RequestedOpenUShare: {},
 });
 export type WorkspaceEventsType = typeof WorkspaceEvents.Type;
 

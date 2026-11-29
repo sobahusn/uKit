@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Crop,
   Download,
   FileArchive,
@@ -19,6 +20,7 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
+  FolderPlus,
   FolderUp,
   GripVertical,
   HardDrive,
@@ -26,27 +28,33 @@ import {
   ImagePlus,
   Images,
   Info,
+  Laptop,
   LayoutGrid,
+  Lock,
   LogOut,
   Maximize2,
   Minimize2,
   Palette,
   Plus,
   QrCode,
+  Radio,
   RefreshCw,
   RotateCw,
   ScanLine,
   Scissors,
+  Send,
   Settings,
   Share2,
   ShieldAlert,
   SlidersHorizontal,
   Smartphone,
   Stamp,
+  Star,
   Tag,
   Trash2,
   User,
   Wand2,
+  Wifi,
   WifiOff,
   X,
   ZoomIn,
@@ -125,6 +133,19 @@ import {
   ShareExportedPdfCommand,
 } from "../features/ucam/UCam.commands";
 import {
+  ApplyServerPolicyCommand,
+  CancelTransferCommand,
+  CopyTextToClipboardCommand,
+  InitializeUShareCommand,
+  PickSendFilesCommand,
+  PickSendFolderCommand,
+  ProbeManualIpCommand,
+  RespondIncomingCommand,
+  SendFilesCommand,
+  SendTextCommand,
+  ToggleFavoritePeerCommand,
+} from "../features/ushare/UShare.commands";
+import {
   InspectExifCommand,
   InspectPdfPagesCommand,
   InspectZipCommand,
@@ -134,8 +155,14 @@ import {
   ProcessFilesCommand,
   ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
+  SendOutputsViaUShareCommand,
   ShareOutputCommand,
 } from "../features/workspace/Workspace.commands";
+import { BackgroundTransferLive } from "./transfer/BackgroundTransferLayer";
+import { DiscoveryLive } from "./transfer/DiscoveryLayer";
+import { TlsSecurityLive } from "./transfer/TlsSecurityLayer";
+import { TransferClientLive } from "./transfer/TransferClientLayer";
+import { TransferServerLive } from "./transfer/TransferServerLayer";
 import { useAnimatedTheme } from "../theme/AnimatedThemeContext";
 import {
   type AppTheme,
@@ -412,6 +439,14 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   Plus,
   HardDrive,
   ZoomIn,
+  Radio,
+  Send,
+  Lock,
+  Star,
+  Wifi,
+  Copy,
+  Laptop,
+  FolderPlus,
 };
 
 const AnimatedSafeArea = Animated.createAnimatedComponent(SafeAreaView);
@@ -1386,6 +1421,11 @@ const BaseServicesLayer = Layer.mergeAll(
   EnginesLive.pipe(Layer.provide(FileSystemLive)),
   HistoryLive.pipe(Layer.provide(FileSystemLive)),
   SettingsLive.pipe(Layer.provide(FileSystemLive)),
+  DiscoveryLive,
+  TlsSecurityLive,
+  BackgroundTransferLive,
+  TransferServerLive,
+  TransferClientLive,
   Layer.succeed(Native.Host, noopNativeHostOps),
 );
 
@@ -1429,6 +1469,18 @@ const CommandsLayer = Layer.mergeAll(
   PickUCamSaveDirectoryCommand.layer,
   ResetUCamSaveDirectoryCommand.layer,
   OpenScansInWorkspaceCommand.layer,
+  SendOutputsViaUShareCommand.layer,
+  InitializeUShareCommand.layer,
+  ApplyServerPolicyCommand.layer,
+  ProbeManualIpCommand.layer,
+  PickSendFilesCommand.layer,
+  PickSendFolderCommand.layer,
+  SendFilesCommand.layer,
+  SendTextCommand.layer,
+  RespondIncomingCommand.layer,
+  CancelTransferCommand.layer,
+  ToggleFavoritePeerCommand.layer,
+  CopyTextToClipboardCommand.layer,
 ).pipe(Layer.provide(BaseServicesLayer));
 
 export function useActiveTheme(): AppTheme {

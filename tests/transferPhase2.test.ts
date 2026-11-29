@@ -226,6 +226,11 @@ vi.mock("expo-crypto", () => ({
   getRandomBytes: (count: number) => new Uint8Array(randomBytes(count)),
 }));
 
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: vi.fn(async () => true),
+  getStringAsync: vi.fn(async () => ""),
+}));
+
 vi.mock("expo-device", () => ({
   osName: "Android",
   modelName: "Pixel 9",

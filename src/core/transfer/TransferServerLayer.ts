@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Queue, Result, Schema, Stream } from "effect";
+import * as Clipboard from "expo-clipboard";
 import { Directory, File, type FileHandle, FileMode, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import TcpSocket from "react-native-tcp-socket";
@@ -36,6 +37,7 @@ import {
   USHARE_PIN_WINDOW_MS,
   USHARE_PORT,
   sanitizeCrossOsFileName,
+  sanitizeRelativeDirectoryPath,
 } from "./TransferProtocol.schema";
 
 const MAX_HTTP_HEADER_BYTES = 64 * 1024;
@@ -549,13 +551,26 @@ export function createHttpStreamParser(
   };
 }
 
+export interface ReceivedTextEntry {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly fileId: string;
+  readonly senderAlias: string;
+  readonly senderFingerprint: string;
+  readonly text: string;
+  readonly copiedToClipboard: boolean;
+  readonly receivedAt: number;
+}
+
 export interface IncomingFileState {
   readonly metadata: TransferFileMetadata;
   readonly sanitizedFileName: string;
+  readonly relativeFolders: readonly string[];
   readonly token: string;
   readonly bytesReceived: number;
   readonly completed: boolean;
   readonly savedUri?: string | undefined;
+  readonly textContent?: string | undefined;
 }
 
 export interface TransferSession {
@@ -577,6 +592,7 @@ export interface TransferServerStartOptions {
   readonly pin?: string;
   readonly autoAccept?: boolean;
   readonly quickSaveFavorites?: boolean;
+  readonly autoCopyClipboard?: boolean;
   readonly enableTls?: boolean;
   readonly tlsKeyBits?: number;
   readonly pinLockoutNowFn?: () => number;
@@ -607,6 +623,8 @@ export interface TransferServerServiceShape {
   ) => Effect.Effect<CancelTransferResponse, TransferAbortedError>;
   readonly getSessions: Effect.Effect<readonly TransferSession[], never>;
   readonly sessionChangesStream: Stream.Stream<readonly TransferSession[]>;
+  readonly getReceivedTexts: Effect.Effect<readonly ReceivedTextEntry[], never>;
+  readonly receivedTextStream: Stream.Stream<ReceivedTextEntry>;
   readonly loadFavoritePeers: Effect.Effect<readonly FavoritePeer[], never>;
   readonly addFavoritePeer: (
     peer: Omit<FavoritePeer, "addedAt"> & { readonly addedAt?: number },
@@ -623,6 +641,61 @@ export class TransferServerService extends Context.Service<
   TransferServerService,
   TransferServerServiceShape
 >()("@ukit/core/transfer/TransferServerService") {}
+
+const globalSessionListeners = new Set<
+  (snapshot: readonly TransferSession[]) => void
+>();
+const globalFavoriteListeners = new Set<
+  (snapshot: readonly FavoritePeer[]) => void
+>();
+const globalReceivedTextListeners = new Set<
+  (entry: ReceivedTextEntry) => void
+>();
+let latestGlobalSessions: readonly TransferSession[] = [];
+let latestGlobalFavorites: readonly FavoritePeer[] = [];
+
+export const uShareSessionChangesStream: Stream.Stream<
+  readonly TransferSession[]
+> = Stream.callback<readonly TransferSession[]>((queue) =>
+  Effect.sync(() => {
+    const listener = (snapshot: readonly TransferSession[]) => {
+      Queue.offerUnsafe(queue, snapshot);
+    };
+    globalSessionListeners.add(listener);
+    Queue.offerUnsafe(queue, latestGlobalSessions);
+    return Effect.sync(() => {
+      globalSessionListeners.delete(listener);
+    });
+  }),
+);
+
+export const uShareFavoritesChangesStream: Stream.Stream<
+  readonly FavoritePeer[]
+> = Stream.callback<readonly FavoritePeer[]>((queue) =>
+  Effect.sync(() => {
+    const listener = (snapshot: readonly FavoritePeer[]) => {
+      Queue.offerUnsafe(queue, snapshot);
+    };
+    globalFavoriteListeners.add(listener);
+    Queue.offerUnsafe(queue, latestGlobalFavorites);
+    return Effect.sync(() => {
+      globalFavoriteListeners.delete(listener);
+    });
+  }),
+);
+
+export const uShareReceivedTextStream: Stream.Stream<ReceivedTextEntry> =
+  Stream.callback<ReceivedTextEntry>((queue) =>
+    Effect.sync(() => {
+      const listener = (entry: ReceivedTextEntry) => {
+        Queue.offerUnsafe(queue, entry);
+      };
+      globalReceivedTextListeners.add(listener);
+      return Effect.sync(() => {
+        globalReceivedTextListeners.delete(listener);
+      });
+    }),
+  );
 
 interface ActivePartUpload {
   readonly sessionId: string;
@@ -706,14 +779,22 @@ function ensureDefaultExportDirectory(): Directory {
 function buildUniqueExportFile(
   exportDirUri: string | undefined,
   sanitizedName: string,
+  folderSegments: readonly string[] = [],
 ): File {
-  const targetDir =
+  let targetDir =
     exportDirUri !== undefined && exportDirUri.length > 0
       ? new Directory(exportDirUri)
       : ensureDefaultExportDirectory();
 
   if (!targetDir.exists) {
     targetDir.create({ intermediates: true, idempotent: true });
+  }
+
+  for (const segment of folderSegments) {
+    targetDir = new Directory(targetDir, segment);
+    if (!targetDir.exists) {
+      targetDir.create({ intermediates: true, idempotent: true });
+    }
   }
 
   const candidate = new File(targetDir, sanitizedName);
@@ -787,6 +868,8 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
     const listeners = new Set<(snapshot: readonly TransferSession[]) => void>();
     const favoritePeers = new Map<string, FavoritePeer>();
     const favoriteListeners = new Set<(snapshot: readonly FavoritePeer[]) => void>();
+    const receivedTexts: ReceivedTextEntry[] = [];
+    const textListeners = new Set<(entry: ReceivedTextEntry) => void>();
     let pinRateLimiter = createPinRateLimiter();
     let activeServer: Server | null = null;
     let activeTlsIdentity: EphemeralTlsIdentity | null = null;
@@ -800,8 +883,12 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
 
     const notifyFavoritesListeners = () => {
       const snapshot = getFavoritesSnapshot();
+      latestGlobalFavorites = snapshot;
       for (const listener of favoriteListeners) {
         listener(snapshot);
+      }
+      for (const globalListener of globalFavoriteListeners) {
+        globalListener(snapshot);
       }
     };
 
@@ -876,8 +963,12 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
 
     const notifyListeners = () => {
       const snapshot = getSnapshot();
+      latestGlobalSessions = snapshot;
       for (const listener of listeners) {
         listener(snapshot);
+      }
+      for (const globalListener of globalSessionListeners) {
+        globalListener(snapshot);
       }
     };
 
@@ -1136,15 +1227,22 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       const tokenMap: Record<string, string> = {};
 
       for (const [fileId, fileMeta] of entries) {
-        const sanitizedFileName = sanitizeCrossOsFileName(fileMeta.fileName);
+        const sanitizedRel = sanitizeRelativeDirectoryPath(
+          fileMeta.relativePath,
+          fileMeta.fileName,
+        );
         const token = `tok-${createIdSuffix()}`;
         tokenMap[fileId] = token;
         fileStates[fileId] = {
           metadata: fileMeta,
-          sanitizedFileName,
+          sanitizedFileName: sanitizedRel.fileName,
+          relativeFolders: sanitizedRel.folders,
           token,
           bytesReceived: 0,
           completed: false,
+          ...(fileMeta.textPayload !== undefined
+            ? { textContent: fileMeta.textPayload }
+            : {}),
         };
       }
 
@@ -1551,14 +1649,87 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
               return;
             }
 
-            const destFile = buildUniqueExportFile(
-              activeOptions.exportDirectoryUri,
-              currentFileState.sanitizedFileName,
-            );
-            const savedUri = await commitPartFileToDestination(
-              upload.partFile,
-              destFile,
-            );
+            const isTextTransfer =
+              currentFileState.metadata.fileType.startsWith("text/plain") ||
+              currentFileState.metadata.textPayload !== undefined;
+
+            let savedUri: string | undefined;
+            let resolvedTextContent = currentFileState.textContent;
+
+            if (isTextTransfer) {
+              // Read streamed UTF-8 text from temp .part file if uploaded, otherwise inline textPayload.
+              if (upload.bytesWritten > 0) {
+                const textReader = upload.partFile.open(FileMode.ReadOnly);
+                const textChunks: Uint8Array[] = [];
+                let totalTextBytes = 0;
+                try {
+                  while (totalTextBytes < MAX_JSON_CONTROL_BODY_BYTES) {
+                    const part = await textReader.readBytes(USHARE_CHUNK_SIZE_BYTES);
+                    if (part.byteLength === 0) break;
+                    textChunks.push(part);
+                    totalTextBytes += part.byteLength;
+                  }
+                } finally {
+                  try {
+                    textReader.close();
+                  } catch {
+                    // Ignore reader close cleanup errors.
+                  }
+                }
+                resolvedTextContent = utf8Decoder.decode(
+                  concatChunks(textChunks, totalTextBytes),
+                );
+              }
+              try {
+                if (upload.partFile.exists) {
+                  upload.partFile.delete();
+                }
+              } catch {
+                // Ignore temp cleanup failures.
+              }
+
+              if (resolvedTextContent !== undefined) {
+                let copiedToClipboard = false;
+                if (activeOptions.autoCopyClipboard ?? true) {
+                  try {
+                    await Clipboard.setStringAsync(resolvedTextContent);
+                    copiedToClipboard = true;
+                  } catch {
+                    copiedToClipboard = false;
+                  }
+                }
+                const textEntry: ReceivedTextEntry = {
+                  id: `txt-${createIdSuffix()}`,
+                  sessionId: upload.sessionId,
+                  fileId: upload.fileId,
+                  senderAlias: record.session.sender.alias,
+                  senderFingerprint: record.session.sender.fingerprint,
+                  text: resolvedTextContent,
+                  copiedToClipboard,
+                  receivedAt: Date.now(),
+                };
+                receivedTexts.unshift(textEntry);
+                if (receivedTexts.length > 50) {
+                  receivedTexts.length = 50;
+                }
+                for (const textListener of textListeners) {
+                  textListener(textEntry);
+                }
+                for (const globalListener of globalReceivedTextListeners) {
+                  globalListener(textEntry);
+                }
+              }
+            } else {
+              const destFile = buildUniqueExportFile(
+                activeOptions.exportDirectoryUri,
+                currentFileState.sanitizedFileName,
+                currentFileState.relativeFolders,
+              );
+              savedUri = await commitPartFileToDestination(
+                upload.partFile,
+                destFile,
+              );
+            }
             record.partFiles.delete(upload.fileId);
 
             const nextFiles: Record<string, IncomingFileState> = {
@@ -1567,7 +1738,10 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
                 ...currentFileState,
                 bytesReceived: upload.bytesWritten,
                 completed: true,
-                savedUri,
+                ...(savedUri !== undefined ? { savedUri } : {}),
+                ...(resolvedTextContent !== undefined
+                  ? { textContent: resolvedTextContent }
+                  : {}),
               },
             };
 
@@ -1606,7 +1780,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
               fileId: upload.fileId,
               bytesWritten: upload.bytesWritten,
               sessionStatus: record.session.status,
-              savedUri,
+              ...(savedUri !== undefined ? { savedUri } : {}),
             };
             sendOnce(200, "OK", uploadResponse);
           }
@@ -1971,6 +2145,22 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
         }),
       );
 
+    const getReceivedTexts: Effect.Effect<readonly ReceivedTextEntry[], never> =
+      Effect.sync(() => [...receivedTexts]);
+
+    const receivedTextStream: Stream.Stream<ReceivedTextEntry> =
+      Stream.callback<ReceivedTextEntry>((queue) =>
+        Effect.sync(() => {
+          const listener = (entry: ReceivedTextEntry) => {
+            Queue.offerUnsafe(queue, entry);
+          };
+          textListeners.add(listener);
+          return Effect.sync(() => {
+            textListeners.delete(listener);
+          });
+        }),
+      );
+
     return {
       startServer,
       stopServer,
@@ -1980,6 +2170,8 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       cancelSession,
       getSessions,
       sessionChangesStream,
+      getReceivedTexts,
+      receivedTextStream,
       loadFavoritePeers,
       addFavoritePeer,
       removeFavoritePeer,

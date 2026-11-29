@@ -10,9 +10,27 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Allow uKit Mobile to discover nearby devices on your Wi-Fi network for offline LAN transfers.",
+        "NSBonjourServices": [
+          "_ushare._tcp",
+          "_ushare._udp"
+        ],
         "UIBackgroundModes": [
           "fetch",
           "processing"
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Shared File",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.data",
+              "public.content",
+              "com.adobe.pdf",
+              "public.image",
+              "public.plain-text"
+            ]
+          }
         ]
       }
     },
@@ -28,7 +46,50 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         "android.permission.WAKE_LOCK",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+      ],
+      "intentFilters": [
+        {
+          "action": "android.intent.action.SEND",
+          "category": [
+            "android.intent.category.DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "*/*"
+            }
+          ]
+        },
+        {
+          "action": "android.intent.action.SEND_MULTIPLE",
+          "category": [
+            "android.intent.category.DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "*/*"
+            }
+          ]
+        },
+        {
+          "action": "android.intent.action.VIEW",
+          "category": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "data": [
+            {
+              "scheme": "ukit",
+              "host": "share"
+            },
+            {
+              "scheme": "ukit",
+              "host": "ushare"
+            }
+          ]
+        }
       ]
     },
     "web": {

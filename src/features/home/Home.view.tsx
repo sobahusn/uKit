@@ -553,6 +553,7 @@ export const HomeComponent = HomeDef.make({
             },
             onEmit: {
               Closed: () => HomeMessage.ClosedWorkspace(),
+              RequestedOpenUShare: () => HomeMessage.RequestedOpenUShare(),
             },
           }),
       );
