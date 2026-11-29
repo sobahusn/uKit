@@ -46,6 +46,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import {
+  Image as RNImage,
   Modal as RNModal,
   Pressable,
   ScrollView,
@@ -364,6 +365,21 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
           strokeWidth={
             typeof rest.strokeWidth === "number" ? rest.strokeWidth : 2
           }
+        />
+      );
+    }
+
+    case "ukit-image": {
+      const uri = typeof rest.uri === "string" ? rest.uri : "";
+      if (!uri) return null;
+      return (
+        <RNImage
+          key={node.id}
+          source={{ uri }}
+          resizeMode={
+            (rest.resizeMode as "cover" | "contain" | undefined) ?? "cover"
+          }
+          style={style as any}
         />
       );
     }

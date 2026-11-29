@@ -152,22 +152,57 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
+      const engines = yield* EnginesService;
       return ({ uri }) =>
         Effect.gen(function* () {
-          const bytes = yield* fs.readBytes(uri);
-          const doc = yield* Effect.tryPromise({
-            try: () => PDFDocument.load(bytes, { ignoreEncryption: true }),
-            catch: () => null,
+          const docPageCount = yield* Effect.gen(function* () {
+            const bytes = yield* fs.readBytes(uri);
+            const doc = yield* Effect.tryPromise({
+              try: () => PDFDocument.load(bytes, { ignoreEncryption: true }),
+              catch: () => null,
+            });
+            return doc.getPageCount();
+          }).pipe(Effect.option);
+
+          const thumbResult = yield* engines
+            .getPdfPageThumbnails(uri, {
+              quality: 72,
+              maxWidth: 320,
+              maxHeight: 420,
+            })
+            .pipe(Effect.option);
+
+          const rawThumbs =
+            thumbResult._tag === "Some" ? thumbResult.value : [];
+          const resolvedCount =
+            docPageCount._tag === "Some" && docPageCount.value > 0
+              ? docPageCount.value
+              : rawThumbs.length > 0
+                ? rawThumbs.length
+                : null;
+
+          const thumbnails =
+            rawThumbs.length > 0
+              ? rawThumbs.map((thumb) => ({
+                  pageNumber: thumb.pageNumber,
+                  uri: thumb.uri,
+                  width: thumb.width,
+                  height: thumb.height,
+                }))
+              : resolvedCount !== null
+                ? Array.from({ length: resolvedCount }, (_, index) => ({
+                    pageNumber: index + 1,
+                    uri: null,
+                    width: 120,
+                    height: 160,
+                  }))
+                : [];
+
+          return WorkspaceMessage.LoadedPdfPreview({
+            pageCount: resolvedCount,
+            thumbnails,
           });
-          return doc.getPageCount();
-        }).pipe(
-          Effect.match({
-            onSuccess: (pageCount) =>
-              WorkspaceMessage.LoadedPdfPageCount({ pageCount }),
-            onFailure: () =>
-              WorkspaceMessage.LoadedPdfPageCount({ pageCount: null }),
-          }),
-        );
+        });
     }),
   );
 }

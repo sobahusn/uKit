@@ -230,6 +230,56 @@ describe("WorkspaceComponent story", () => {
       expect(s.model.selectedAction).toBe("pdf-split");
       expect(s.model.lockedToolMode).toBe(true);
       expect(s.model.pdfPageCount).toBe(12);
+      expect(s.model.pdfThumbnails).toHaveLength(12);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("syncs tappable PDF preview thumbnails with Split PDF page range", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(WorkspaceComponent, {
+        initialFiles: [
+          {
+            id: "pdf-preview-1",
+            uri: "file:///cache/manual.pdf",
+            name: "manual.pdf",
+            size: 240_000,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+        ],
+        preselectedAction: "pdf-split",
+      });
+
+      s.expectExact(InspectPdfPagesCommand).resolve(
+        InspectPdfPagesCommand,
+        WorkspaceMessage.LoadedPdfPreview({
+          pageCount: 5,
+          thumbnails: [
+            { pageNumber: 1, uri: "file:///cache/t1.jpg", width: 200, height: 280 },
+            { pageNumber: 2, uri: "file:///cache/t2.jpg", width: 200, height: 280 },
+            { pageNumber: 3, uri: "file:///cache/t3.jpg", width: 200, height: 280 },
+            { pageNumber: 4, uri: "file:///cache/t4.jpg", width: 200, height: 280 },
+            { pageNumber: 5, uri: "file:///cache/t5.jpg", width: 200, height: 280 },
+          ],
+        }),
+      );
+
+      expect(s.model.pdfThumbnails).toHaveLength(5);
+      expect(s.model.params.splitPageRange).toBe("1");
+
+      s.send(WorkspaceMessage.ToggledPreviewPage({ pageNumber: 2 }));
+      s.send(WorkspaceMessage.ToggledPreviewPage({ pageNumber: 3 }));
+      s.send(WorkspaceMessage.ToggledPreviewPage({ pageNumber: 5 }));
+      expect(s.model.params.splitPageRange).toBe("1-3, 5");
+
+      s.send(WorkspaceMessage.ToggledPreviewPage({ pageNumber: 2 }));
+      expect(s.model.params.splitPageRange).toBe("1, 3, 5");
+
+      s.send(WorkspaceMessage.ClickedSelectAllPages());
+      expect(s.model.params.splitPageRange).toBe("1-5");
+
+      s.send(WorkspaceMessage.ClickedClearPageSelection());
+      expect(s.model.params.splitPageRange).toBe("");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 

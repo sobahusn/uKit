@@ -90,6 +90,14 @@ export const ZipSummarySchema = Schema.Struct({
 });
 export type ZipSummary = typeof ZipSummarySchema.Type;
 
+export const PdfThumbnailItemSchema = Schema.Struct({
+  pageNumber: Schema.Number,
+  uri: Schema.NullOr(Schema.String),
+  width: Schema.Number,
+  height: Schema.Number,
+});
+export type PdfThumbnailItem = typeof PdfThumbnailItemSchema.Type;
+
 export const ActionParamsSchema = Schema.Struct({
   compressQuality: Schema.Number,
   convertFormat: ImageFormatSchema,
@@ -126,6 +134,7 @@ export const WorkspaceModel = Schema.Struct({
   selectedAction: Schema.NullOr(ActionIdSchema),
   lockedToolMode: Schema.Boolean,
   pdfPageCount: Schema.NullOr(Schema.Number),
+  pdfThumbnails: Schema.Array(PdfThumbnailItemSchema),
   exifSummary: Schema.NullOr(ExifSummarySchema),
   zipSummary: Schema.NullOr(ZipSummarySchema),
   params: ActionParamsSchema,
@@ -149,6 +158,13 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   CanceledPickFiles: {},
   FailedPickFiles: { reason: Schema.String },
   LoadedPdfPageCount: { pageCount: Schema.NullOr(Schema.Number) },
+  LoadedPdfPreview: {
+    pageCount: Schema.NullOr(Schema.Number),
+    thumbnails: Schema.Array(PdfThumbnailItemSchema),
+  },
+  ToggledPreviewPage: { pageNumber: Schema.Number },
+  ClickedSelectAllPages: {},
+  ClickedClearPageSelection: {},
   LoadedExifSummary: { summary: Schema.NullOr(ExifSummarySchema) },
   LoadedZipSummary: { summary: Schema.NullOr(ZipSummarySchema) },
   RemovedFile: { id: Schema.String },

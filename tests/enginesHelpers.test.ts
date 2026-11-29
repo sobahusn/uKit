@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const mockLegacyRead = vi.hoisted(() => vi.fn());
 const mockFileBytes = vi.hoisted(() => vi.fn());
+const mockGenerateAllPages = vi.hoisted(() => vi.fn());
 
 vi.mock("expo-image-manipulator", () => ({
   FlipType: { Horizontal: "horizontal", Vertical: "vertical" },
@@ -16,7 +17,7 @@ vi.mock("expo-print", () => ({
 }));
 
 vi.mock("react-native-pdf-thumbnail", () => ({
-  default: { generateAllPages: vi.fn() },
+  default: { generateAllPages: mockGenerateAllPages },
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -51,9 +52,13 @@ vi.mock("expo-sharing", () => ({
 import {
   deduplicateArchiveName,
   encodeQrMatrixToPng,
+  EnginesLive,
+  EnginesService,
+  formatPageRange,
   inspectImageBytesMetadata,
   markdownToHtml,
   parsePageRange,
+  parseSelectedPages,
   sanitizeExtractedEntryName,
 } from "../src/core/EnginesLayer";
 import {
@@ -177,5 +182,34 @@ describe("EnginesLayer helpers", () => {
     expect(mockLegacyRead).toHaveBeenCalledWith("file:///cache/test.pdf", {
       encoding: "base64",
     });
+  });
+
+  it("formats and parses 1-based page selections bidirectionally", () => {
+    expect(formatPageRange([5, 1, 3, 2, 3])).toBe("1-3, 5");
+    expect(formatPageRange([])).toBe("");
+    expect(parseSelectedPages("1-3, 5, 99", 6)).toEqual([1, 2, 3, 5]);
+    expect(parseSelectedPages("   ", 6)).toEqual([]);
+  });
+
+  it("generates indexed PDF page preview thumbnails via react-native-pdf-thumbnail", async () => {
+    mockGenerateAllPages.mockResolvedValueOnce([
+      { uri: "file:///cache/p1.jpg", width: 240, height: 320 },
+      { uri: "file:///cache/p2.jpg", width: 240, height: 320 },
+    ]);
+
+    const thumbs = await Effect.runPromise(
+      Effect.gen(function* () {
+        const engines = yield* EnginesService;
+        return yield* engines.getPdfPageThumbnails("file:///cache/doc.pdf", {
+          maxWidth: 320,
+          maxHeight: 420,
+        });
+      }).pipe(Effect.provide(EnginesLive), Effect.provide(FileSystemLive)),
+    );
+
+    expect(thumbs).toEqual([
+      { pageNumber: 1, uri: "file:///cache/p1.jpg", width: 240, height: 320 },
+      { pageNumber: 2, uri: "file:///cache/p2.jpg", width: 240, height: 320 },
+    ]);
   });
 });

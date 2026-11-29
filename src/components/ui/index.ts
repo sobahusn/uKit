@@ -6,6 +6,7 @@ export {
 } from "./Button";
 export { type CardTone, m3Card, type M3CardOptions } from "./Card";
 export { type UkitIconName, ukitIcon } from "./Icon";
+export { ukitImage } from "./ImagePreview";
 export {
   m3ProgressBar,
   type M3ProgressOptions,

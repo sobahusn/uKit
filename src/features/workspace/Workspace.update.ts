@@ -1,5 +1,9 @@
 import { Command, UiStruct } from "@effect/ui";
 import { Native } from "@effect/ui-native";
+import {
+  formatPageRange,
+  parseSelectedPages,
+} from "../../core/EnginesLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
 import {
   getAvailableActions,
@@ -77,6 +81,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     selectedAction: null,
     lockedToolMode: false,
     pdfPageCount: null,
+    pdfThumbnails: [],
     exifSummary: null,
     zipSummary: null,
     params: DEFAULT_ACTION_PARAMS,
@@ -213,6 +218,10 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           merged.length === 1 && merged[0]?.category === "pdf"
             ? $.model.pdfPageCount
             : null,
+        pdfThumbnails:
+          merged.length === 1 && merged[0]?.category === "pdf"
+            ? [...$.model.pdfThumbnails]
+            : [],
         exifSummary: null,
         zipSummary: null,
         totalInputBytes: computeTotalBytes(merged),
@@ -251,7 +260,63 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({ errorMessage: reason }),
 
     LoadedPdfPageCount: ({ pageCount }) =>
-      $.evolve({ pdfPageCount: pageCount }),
+      $.evolve({
+        pdfPageCount: pageCount,
+        pdfThumbnails:
+          $.model.pdfThumbnails.length > 0
+            ? [...$.model.pdfThumbnails]
+            : pageCount !== null && pageCount > 0
+              ? Array.from({ length: pageCount }, (_, index) => ({
+                  pageNumber: index + 1,
+                  uri: null,
+                  width: 120,
+                  height: 160,
+                }))
+              : [],
+      }),
+
+    LoadedPdfPreview: ({ pageCount, thumbnails }) =>
+      $.evolve({
+        pdfPageCount: pageCount,
+        pdfThumbnails: [...thumbnails],
+      }),
+
+    ToggledPreviewPage: ({ pageNumber }) => {
+      const current = parseSelectedPages(
+        $.model.params.splitPageRange,
+        $.model.pdfPageCount,
+      );
+      const exists = current.includes(pageNumber);
+      const nextPages = exists
+        ? current.filter((p) => p !== pageNumber)
+        : [...current, pageNumber];
+      return $.evolve({
+        params: UiStruct.evolve({
+          splitPageRange: formatPageRange(nextPages),
+        }),
+        errorMessage: null,
+      });
+    },
+
+    ClickedSelectAllPages: () => {
+      const total = $.model.pdfPageCount ?? $.model.pdfThumbnails.length;
+      if (total <= 0) {
+        return $.model;
+      }
+      return $.evolve({
+        params: UiStruct.evolve({
+          splitPageRange: total === 1 ? "1" : `1-${total}`,
+        }),
+        errorMessage: null,
+      });
+    },
+
+    ClickedClearPageSelection: () =>
+      $.evolve({
+        params: UiStruct.evolve({
+          splitPageRange: "",
+        }),
+      }),
 
     LoadedExifSummary: ({ summary }) =>
       $.evolve({ exifSummary: summary }),
@@ -280,6 +345,10 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           remaining.length === 1 && remaining[0]?.category === "pdf"
             ? $.model.pdfPageCount
             : null,
+        pdfThumbnails:
+          remaining.length === 1 && remaining[0]?.category === "pdf"
+            ? [...$.model.pdfThumbnails]
+            : [],
         exifSummary: null,
         zipSummary: null,
         totalInputBytes: computeTotalBytes(remaining),

@@ -10,7 +10,9 @@ import {
   m3ProgressBar,
   m3QualityControl,
   ukitIcon,
+  ukitImage,
 } from "../../components/ui";
+import { parseSelectedPages } from "../../core/EnginesLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import {
   type AppTheme,
@@ -23,6 +25,7 @@ import {
 import type { UkitActionId } from "../../utils/mimeDetector";
 import {
   InspectExifCommand,
+  InspectPdfPagesCommand,
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
@@ -570,6 +573,275 @@ function renderToolControls(
   }
 }
 
+function renderPreConversionPreview(
+  h: WorkspaceH,
+  model: WorkspaceModelType,
+  theme: AppTheme,
+) {
+  const typo = makeTypography(theme);
+  const firstFile = model.files[0];
+  if (!firstFile) {
+    return null;
+  }
+
+  // Single-PDF Preview (supports interactive page selection synced with Split PDF)
+  if (model.files.length === 1 && firstFile.category === "pdf") {
+    const isInspecting = h.isRunning(InspectPdfPagesCommand);
+    const isSplitMode = model.selectedAction === "pdf-split";
+    const selectedPages = parseSelectedPages(
+      model.params.splitPageRange,
+      model.pdfPageCount,
+    );
+    const selectedSet = new Set(selectedPages);
+    const thumbnails =
+      model.pdfThumbnails.length > 0
+        ? model.pdfThumbnails
+        : model.pdfPageCount !== null && model.pdfPageCount > 0
+          ? Array.from({ length: model.pdfPageCount }, (_, idx) => ({
+              pageNumber: idx + 1,
+              uri: null,
+              width: 120,
+              height: 160,
+            }))
+          : [];
+
+    return m3Card(
+      h,
+      { theme, tone: "surface", padding: 14, style: { gap: 12 } },
+      h.view
+        .style({
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("Preview"),
+          h.text
+            .style({
+              ...typo.monoMeta,
+              color: theme.colors.accent.primary,
+              fontWeight: "700",
+            })
+            .children(
+              isInspecting
+                ? "Rendering pages..."
+                : isSplitMode && model.pdfPageCount !== null
+                  ? `${selectedPages.length} of ${model.pdfPageCount} selected`
+                  : model.pdfPageCount !== null
+                    ? `${model.pdfPageCount} pages`
+                    : "PDF Document",
+            ),
+        ),
+
+      isSplitMode && thumbnails.length > 0
+        ? h.view
+            .style({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            })
+            .children(
+              h.text
+                .style({ ...typo.bodyMuted, flex: 1 })
+                .children("Tap pages to toggle Split PDF range"),
+              h.view
+                .style({ flexDirection: "row", gap: 6 })
+                .children(
+                  m3Chip(h, {
+                    label: "All",
+                    compact: true,
+                    active:
+                      model.pdfPageCount !== null &&
+                      selectedPages.length === model.pdfPageCount,
+                    theme,
+                    onPress: WorkspaceMessage.ClickedSelectAllPages(),
+                  }),
+                  m3Chip(h, {
+                    label: "Clear",
+                    compact: true,
+                    theme,
+                    onPress: WorkspaceMessage.ClickedClearPageSelection(),
+                  }),
+                ),
+            )
+        : null,
+
+      thumbnails.length === 0
+        ? h.text
+            .style({ ...typo.bodyMuted })
+            .children(
+              isInspecting
+                ? "Preparing page thumbnails..."
+                : "Page thumbnails unavailable for this file.",
+            )
+        : h.scroll
+            .prop("horizontal", true)
+            .prop("showsHorizontalScrollIndicator", false)
+            .prop("contentContainerStyle", { gap: 10 })
+            .children(
+              ...thumbnails.map((thumb) => {
+                const isSelected = isSplitMode && selectedSet.has(thumb.pageNumber);
+                const cardView = h.view
+                  .key(`pdf-page-${thumb.pageNumber}`)
+                  .style({
+                    width: 96,
+                    borderRadius: layout.radiusMd,
+                    borderWidth: isSelected ? 2 : layout.borderWidth,
+                    borderColor: isSelected
+                      ? theme.colors.accent.primary
+                      : theme.colors.border.subtle,
+                    backgroundColor: isSelected
+                      ? theme.colors.accent.soft
+                      : theme.colors.bg.elevated,
+                    padding: 6,
+                    gap: 6,
+                    alignItems: "center",
+                  });
+
+                const interactiveCard = isSplitMode
+                  ? cardView
+                      .prop("role", "button")
+                      .prop(
+                        "accessibilityLabel",
+                        `Toggle page ${thumb.pageNumber}`,
+                      )
+                      .prop("accessibilityState", { selected: isSelected })
+                      .on(
+                        "press",
+                        WorkspaceMessage.ToggledPreviewPage({
+                          pageNumber: thumb.pageNumber,
+                        }),
+                      )
+                  : cardView;
+
+                return interactiveCard.children(
+                  thumb.uri !== null
+                    ? ukitImage(h, {
+                        uri: thumb.uri,
+                        width: 82,
+                        height: 110,
+                        borderRadius: 8,
+                        resizeMode: "cover",
+                      })
+                    : h.view
+                        .style({
+                          width: 82,
+                          height: 110,
+                          borderRadius: 8,
+                          backgroundColor: theme.colors.bg.surface,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 4,
+                        })
+                        .children(
+                          ukitIcon(h, {
+                            name: "FileImage",
+                            size: 20,
+                            color: isSelected
+                              ? theme.colors.accent.primary
+                              : theme.colors.ink.secondary,
+                          }),
+                          h.text
+                            .style({ ...typo.monoMeta, fontSize: 10 })
+                            .children(`PDF p.${thumb.pageNumber}`),
+                        ),
+                  h.view
+                    .style({
+                      width: "100%",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: 2,
+                    })
+                    .children(
+                      h.text
+                        .style({
+                          ...typo.monoMeta,
+                          fontSize: 11,
+                          fontWeight: isSelected ? "700" : "500",
+                          color: isSelected
+                            ? theme.colors.accent.primary
+                            : theme.colors.ink.primary,
+                        })
+                        .children(`Page ${thumb.pageNumber}`),
+                      isSelected
+                        ? ukitIcon(h, {
+                            name: "CheckCircle2",
+                            size: 14,
+                            color: theme.colors.accent.primary,
+                          })
+                        : null,
+                    ),
+                );
+              }),
+            ),
+    );
+  }
+
+  // Image Previews (all selected images with real thumbnails and dimensions)
+  const imageFiles = model.files.filter((file) => file.category === "image");
+  if (imageFiles.length > 0) {
+    return m3Card(
+      h,
+      { theme, tone: "surface", padding: 14, style: { gap: 10 } },
+      h.view
+        .style({
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("Preview"),
+          h.text
+            .style({ ...typo.monoMeta })
+            .children(`${imageFiles.length} image(s)`),
+        ),
+      h.scroll
+        .prop("horizontal", true)
+        .prop("showsHorizontalScrollIndicator", false)
+        .prop("contentContainerStyle", { gap: 10 })
+        .children(
+          ...imageFiles.map((file) =>
+            h.view
+              .key(`img-preview-${file.id}`)
+              .style({
+                width: 112,
+                borderRadius: layout.radiusMd,
+                borderWidth: layout.borderWidth,
+                borderColor: theme.colors.border.subtle,
+                backgroundColor: theme.colors.bg.elevated,
+                padding: 6,
+                gap: 6,
+              })
+              .children(
+                ukitImage(h, {
+                  uri: file.uri,
+                  width: 98,
+                  height: 98,
+                  borderRadius: 8,
+                  resizeMode: "cover",
+                }),
+                h.text
+                  .style({ ...typo.bodyMuted, fontSize: 11 })
+                  .prop("numberOfLines", 1)
+                  .prop("ellipsizeMode", "middle")
+                  .children(file.name),
+                file.width !== undefined && file.height !== undefined
+                  ? h.text
+                      .style({ ...typo.monoMeta, fontSize: 10 })
+                      .children(`${file.width}×${file.height}`)
+                  : null,
+              ),
+          ),
+        ),
+    );
+  }
+
+  return null;
+}
+
 function renderCompletedView(
   h: WorkspaceH,
   model: WorkspaceModelType,
@@ -1015,6 +1287,10 @@ export const WorkspaceComponent = WorkspaceDef.make({
                                         ),
                                       ),
                                   )
+                              : null,
+
+                            model.files.length > 0
+                              ? renderPreConversionPreview(h, model, theme)
                               : null,
 
                             model.selectedAction !== null

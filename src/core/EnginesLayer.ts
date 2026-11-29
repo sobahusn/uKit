@@ -94,6 +94,19 @@ export interface PdfToImagesOptions {
   readonly maxHeight?: number | undefined;
 }
 
+export interface PdfThumbnailOptions {
+  readonly quality?: number | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly maxHeight?: number | undefined;
+}
+
+export interface PdfPageThumbnail {
+  readonly pageNumber: number;
+  readonly uri: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface MarkupToPdfInput {
   readonly content: string;
   readonly format: "markdown" | "html";
@@ -192,6 +205,11 @@ export interface EnginesServiceShape {
     readonly EngineOutput[],
     PdfEngineError | ImageEngineError
   >;
+
+  readonly getPdfPageThumbnails: (
+    uri: string,
+    options?: PdfThumbnailOptions | undefined,
+  ) => Effect.Effect<readonly PdfPageThumbnail[], PdfEngineError>;
 
   readonly manipulateImage: (
     uri: string,
@@ -337,6 +355,88 @@ export function parsePageRange(
 
     return Effect.succeed(indices);
   });
+}
+
+/**
+ * Formats 1-based page numbers into a sorted, deduplicated compact range
+ * string such as "1-3, 5".
+ */
+export function formatPageRange(pageNumbers: readonly number[]): string {
+  const unique = Array.from(
+    new Set(pageNumbers.filter((n) => Number.isInteger(n) && n >= 1)),
+  ).sort((a, b) => a - b);
+
+  if (unique.length === 0) {
+    return "";
+  }
+
+  const segments: string[] = [];
+  let start = unique[0]!;
+  let prev = unique[0]!;
+
+  for (let i = 1; i < unique.length; i += 1) {
+    const current = unique[i]!;
+    if (current === prev + 1) {
+      prev = current;
+      continue;
+    }
+    segments.push(start === prev ? `${start}` : `${start}-${prev}`);
+    start = current;
+    prev = current;
+  }
+
+  segments.push(start === prev ? `${start}` : `${start}-${prev}`);
+  return segments.join(", ");
+}
+
+/**
+ * Tolerantly extracts valid 1-based page numbers from a range input string
+ * to keep thumbnail page highlights synchronized while editing.
+ */
+export function parseSelectedPages(
+  range: string,
+  maxPages: number | null,
+): readonly number[] {
+  const trimmed = range.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+
+  const limit =
+    maxPages !== null && maxPages > 0 ? maxPages : Number.MAX_SAFE_INTEGER;
+  const selected = new Set<number>();
+
+  for (const rawToken of trimmed.split(",")) {
+    const token = rawToken.trim();
+    if (token.length === 0) continue;
+
+    if (token.includes("-")) {
+      const parts = token.split("-");
+      if (parts.length !== 2) continue;
+      const start = Number(parts[0]?.trim());
+      const end = Number(parts[1]?.trim());
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 1 ||
+        end < start
+      ) {
+        continue;
+      }
+      const clampedEnd = Math.min(limit, end);
+      for (let page = start; page <= clampedEnd; page += 1) {
+        selected.add(page);
+      }
+      continue;
+    }
+
+    const page = Number(token);
+    if (Number.isInteger(page) && page >= 1 && page <= limit) {
+      selected.add(page);
+    }
+  }
+
+  return Array.from(selected).sort((a, b) => a - b);
 }
 
 function escapeHtml(text: string): string {
@@ -1311,6 +1411,35 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
             }
 
             return outputs;
+          }),
+
+        getPdfPageThumbnails: (uri, options) =>
+          Effect.gen(function* () {
+            const rawQuality = options?.quality ?? 75;
+            const thumbQuality =
+              rawQuality <= 1 ? Math.round(rawQuality * 100) : rawQuality;
+
+            const thumbnails = yield* Effect.tryPromise({
+              try: () =>
+                PdfThumbnail.generateAllPages(uri, {
+                  quality: Math.min(100, Math.max(10, Math.round(thumbQuality))),
+                  maxWidth: options?.maxWidth ?? 320,
+                  maxHeight: options?.maxHeight ?? 420,
+                }),
+              catch: (cause) =>
+                new PdfEngineError({
+                  operation: "getPdfPageThumbnails",
+                  message: `Failed to generate preview thumbnails for ${uri}: ${cause instanceof Error ? cause.message : String(cause)}`,
+                  cause,
+                }),
+            });
+
+            return thumbnails.map((thumb, index) => ({
+              pageNumber: index + 1,
+              uri: thumb.uri,
+              width: thumb.width,
+              height: thumb.height,
+            }));
           }),
 
         manipulateImage: manipulateImageImpl,
