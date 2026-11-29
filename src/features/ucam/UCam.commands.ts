@@ -8,6 +8,7 @@ import {
   FileSystemService,
   resolveOutputFileName,
 } from "../../core/FileSystemLayer";
+import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
@@ -318,6 +319,10 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
               },
             ])
             .pipe(Effect.ignore);
+
+          yield* Effect.sync(() => {
+            void triggerSuccessHaptic();
+          });
 
           return {
             id,

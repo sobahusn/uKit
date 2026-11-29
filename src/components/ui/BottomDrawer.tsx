@@ -23,6 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { useAnimatedTheme } from "../../theme/AnimatedThemeContext";
 
 export interface BottomDrawerHostProps {
   readonly fullscreen: boolean;
@@ -57,6 +58,7 @@ export function BottomDrawerHost({
 }: BottomDrawerHostProps) {
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const animatedTheme = useAnimatedTheme();
   const halfHeight = Math.max(360, Math.round(windowHeight * 0.72));
   const fullHeight = Math.max(halfHeight + 40, Math.round(windowHeight));
 
@@ -284,6 +286,12 @@ export function BottomDrawerHost({
       borderTopLeftRadius: topRadius,
       borderTopRightRadius: topRadius,
       paddingTop: safeTopPadding,
+      backgroundColor: animatedTheme
+        ? animatedTheme.colors.bgCanvas.get()
+        : backgroundColor,
+      borderColor: animatedTheme
+        ? animatedTheme.colors.borderSubtle.get()
+        : borderColor,
       transform: [{ translateY: translateY.get() }],
     };
   });

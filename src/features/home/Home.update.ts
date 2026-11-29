@@ -24,6 +24,8 @@ function makeInitialHomeModel(): HomeModelType {
     activeCategory: "ALL",
     defaultQuality: 70,
     defaultPageSize: "A4",
+    defaultMaxImageResolution: "original",
+    filenamePattern: "original",
     saveDirectoryUri: null,
     saveDirectoryLabel: null,
     workspaceSession: null,
@@ -62,6 +64,8 @@ export const updateHome = HomeDef.update(($, message) =>
       authUser,
       defaultQuality,
       defaultPageSize,
+      defaultMaxImageResolution,
+      filenamePattern,
       saveDirectoryUri,
       saveDirectoryLabel,
     }) =>
@@ -70,6 +74,9 @@ export const updateHome = HomeDef.update(($, message) =>
         authUser,
         defaultQuality,
         defaultPageSize,
+        defaultMaxImageResolution:
+          defaultMaxImageResolution ?? $.model.defaultMaxImageResolution,
+        filenamePattern: filenamePattern ?? $.model.filenamePattern,
         saveDirectoryUri,
         saveDirectoryLabel,
       }),

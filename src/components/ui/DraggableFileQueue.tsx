@@ -10,6 +10,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { triggerSelectionHaptic } from "../../core/Haptics";
 import {
   type AppTheme,
   formatBytes,
@@ -40,6 +41,10 @@ interface DraggableFileRowProps {
   readonly onRemove: (id: string) => void;
 }
 
+function fireSnapHaptic() {
+  void triggerSelectionHaptic();
+}
+
 function DraggableFileRow({
   item,
   index,
@@ -54,6 +59,12 @@ function DraggableFileRow({
   onRemove,
 }: DraggableFileRowProps) {
   const ext = (extractExtension(item.name) || item.category).toUpperCase();
+  const lastStep = useSharedValue(0);
+
+  const triggerReorderWithHaptic = (from: number, to: number) => {
+    fireSnapHaptic();
+    onReorder(from, to);
+  };
 
   const panGesture = useMemo(
     () =>
@@ -66,14 +77,23 @@ function DraggableFileRow({
           activeIndex.set(index);
           dragTranslationY.set(0);
           hasDispatchedDrop.set(0);
+          lastStep.set(0);
+          scheduleOnRN(fireSnapHaptic);
         })
         .onUpdate((event) => {
           const stride = Math.max(48, rowHeight.get() + ROW_GAP);
           const minOffset = -(index * stride + 10);
           const maxOffset = (itemCount - 1 - index) * stride + 10;
-          dragTranslationY.set(
-            Math.max(minOffset, Math.min(maxOffset, event.translationY)),
+          const clampedY = Math.max(
+            minOffset,
+            Math.min(maxOffset, event.translationY),
           );
+          dragTranslationY.set(clampedY);
+          const stepDelta = Math.round(clampedY / stride);
+          if (stepDelta !== lastStep.get()) {
+            lastStep.set(stepDelta);
+            scheduleOnRN(fireSnapHaptic);
+          }
         })
         .onFinalize((_event, success) => {
           if (hasDispatchedDrop.get() === 1) return;
@@ -109,6 +129,7 @@ function DraggableFileRow({
       hasDispatchedDrop,
       index,
       itemCount,
+      lastStep,
       onReorder,
       rowHeight,
       showReorder,
@@ -262,7 +283,7 @@ function DraggableFileRow({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Move ${item.name} up`}
-              onPress={() => onReorder(index, index - 1)}
+              onPress={() => triggerReorderWithHaptic(index, index - 1)}
               style={({ pressed }) => [
                 styles.iconBtn,
                 {
@@ -282,7 +303,7 @@ function DraggableFileRow({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Move ${item.name} down`}
-              onPress={() => onReorder(index, index + 1)}
+              onPress={() => triggerReorderWithHaptic(index, index + 1)}
               style={({ pressed }) => [
                 styles.iconBtn,
                 {

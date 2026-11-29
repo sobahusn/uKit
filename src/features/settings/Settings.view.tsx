@@ -14,6 +14,7 @@ import {
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import {
+  formatBytes,
   getTheme,
   layout,
   m3Elevation,
@@ -21,6 +22,8 @@ import {
   THEME_LIST,
 } from "../../theme/themes";
 import {
+  ClearSavedOutputsCommand,
+  ClearTempCacheCommand,
   LoadSettingsCommand,
   PickSaveDirectoryCommand,
   PurgeAllDataCommand,
@@ -66,6 +69,8 @@ export const SettingsComponent = SettingsDef.make({
       h.isRunning(PickSaveDirectoryCommand) ||
       h.isRunning(ResetSaveDirectoryCommand);
     const isPurging = h.isRunning(PurgeAllDataCommand);
+    const isClearingTemp = h.isRunning(ClearTempCacheCommand);
+    const isClearingOutputs = h.isRunning(ClearSavedOutputsCommand);
     const isAuthBusy =
       h.isRunning(SignInGoogleCommand) ||
       h.isRunning(SignInGithubCommand) ||
@@ -332,6 +337,7 @@ export const SettingsComponent = SettingsDef.make({
                           },
                           // Color Preview Bar
                           h.view
+                            .prop("skipThemeTransition", true)
                             .style({
                               height: 34,
                               borderRadius: 10,
@@ -351,20 +357,24 @@ export const SettingsComponent = SettingsDef.make({
                                   gap: 5,
                                 })
                                 .children(
-                                  h.view.style({
-                                    width: 14,
-                                    height: 14,
-                                    borderRadius: 99,
-                                    backgroundColor:
-                                      candidate.colors.accent.primary,
-                                  }),
-                                  h.view.style({
-                                    width: 14,
-                                    height: 14,
-                                    borderRadius: 99,
-                                    backgroundColor:
-                                      candidate.colors.ink.primary,
-                                  }),
+                                  h.view
+                                    .prop("skipThemeTransition", true)
+                                    .style({
+                                      width: 14,
+                                      height: 14,
+                                      borderRadius: 99,
+                                      backgroundColor:
+                                        candidate.colors.accent.primary,
+                                    }),
+                                  h.view
+                                    .prop("skipThemeTransition", true)
+                                    .style({
+                                      width: 14,
+                                      height: 14,
+                                      borderRadius: 99,
+                                      backgroundColor:
+                                        candidate.colors.ink.primary,
+                                    }),
                                 ),
                               selected
                                 ? ukitIcon(h, {
@@ -378,6 +388,7 @@ export const SettingsComponent = SettingsDef.make({
                             .style({ gap: 2 })
                             .children(
                               h.text
+                                .prop("skipThemeTransition", true)
                                 .style({
                                   fontSize: 13,
                                   fontWeight: "600",
@@ -386,6 +397,7 @@ export const SettingsComponent = SettingsDef.make({
                                 .prop("numberOfLines", 1)
                                 .children(candidate.name),
                               h.text
+                                .prop("skipThemeTransition", true)
                                 .style({
                                   fontSize: 11,
                                   color: candidate.colors.ink.secondary,
@@ -394,6 +406,38 @@ export const SettingsComponent = SettingsDef.make({
                                 .children(candidate.subtitle),
                             ),
                         );
+                      }),
+                    ),
+
+                  h.view
+                    .style({
+                      paddingTop: 12,
+                      borderTopWidth: layout.borderWidth,
+                      borderTopColor: theme.colors.border.subtle,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    })
+                    .children(
+                      h.view
+                        .style({ flex: 1, gap: 2 })
+                        .children(
+                          h.text
+                            .style({ ...typo.tileLabel, fontSize: 14 })
+                            .children("Haptic Feedback"),
+                          h.text
+                            .style({ ...typo.bodyMuted, fontSize: 12 })
+                            .children(
+                              "Subtle tactile feedback on buttons, drag snaps, and completion",
+                            ),
+                        ),
+                      m3AnimatedSwitch(h, {
+                        checked: model.hapticsEnabled,
+                        theme,
+                        accessibilityLabel: "Toggle haptic feedback",
+                        onToggle: ({ checked }) =>
+                          SettingsMessage.ToggledHaptics({ checked }),
                       }),
                     ),
                 ),
@@ -465,6 +509,76 @@ export const SettingsComponent = SettingsDef.make({
                                 onPress: SettingsMessage.SelectedDefaultPageSize({
                                   pageSize: opt.id,
                                 }),
+                              }),
+                            ),
+                          ),
+                        ),
+                    ),
+
+                  h.view
+                    .style({ gap: 8 })
+                    .children(
+                      h.text
+                        .style({ ...typo.bodyMuted, fontWeight: "600" })
+                        .children("Default Image Max Resolution"),
+                      h.view
+                        .style({ flexDirection: "row", gap: 8 })
+                        .children(
+                          ...(
+                            [
+                              { id: "original", label: "Original" },
+                              { id: "2048", label: "2048px" },
+                              { id: "1080", label: "1080px" },
+                            ] as const
+                          ).map((opt) =>
+                            h.view.style({ flex: 1 }).children(
+                              m3Chip(h, {
+                                label: opt.label,
+                                active:
+                                  model.defaultMaxImageResolution === opt.id,
+                                compact: true,
+                                theme,
+                                onPress:
+                                  SettingsMessage.SelectedMaxImageResolution({
+                                    resolution: opt.id,
+                                  }),
+                              }),
+                            ),
+                          ),
+                        ),
+                      h.text
+                        .style({ ...typo.bodyMuted, fontSize: 11.5 })
+                        .children(
+                          "Downscales oversized camera photos during compression & PDF export.",
+                        ),
+                    ),
+
+                  h.view
+                    .style({ gap: 8 })
+                    .children(
+                      h.text
+                        .style({ ...typo.bodyMuted, fontWeight: "600" })
+                        .children("Default Filename Pattern"),
+                      h.view
+                        .style({ flexDirection: "row", gap: 8 })
+                        .children(
+                          ...(
+                            [
+                              { id: "ukit", label: "uKit_" },
+                              { id: "date", label: "Date Prefix" },
+                              { id: "original", label: "Keep Original" },
+                            ] as const
+                          ).map((opt) =>
+                            h.view.style({ flex: 1 }).children(
+                              m3Chip(h, {
+                                label: opt.label,
+                                active: model.filenamePattern === opt.id,
+                                compact: true,
+                                theme,
+                                onPress:
+                                  SettingsMessage.SelectedFilenamePattern({
+                                    pattern: opt.id,
+                                  }),
                               }),
                             ),
                           ),
@@ -597,6 +711,91 @@ export const SettingsComponent = SettingsDef.make({
                         .prop("numberOfLines", 2)
                         .prop("ellipsizeMode", "middle")
                         .children(model.exportDirectoryUri),
+                    ),
+                  // Storage & Cache Breakdown
+                  h.view
+                    .style({
+                      backgroundColor: theme.colors.bg.elevated,
+                      borderRadius: layout.radiusMd,
+                      padding: 12,
+                      gap: 10,
+                    })
+                    .children(
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        })
+                        .children(
+                          h.text
+                            .style({ ...typo.bodyMuted, fontWeight: "600" })
+                            .children("Storage & Cache Breakdown"),
+                          m3Chip(h, {
+                            label: isLoading ? "Refreshing..." : "Refresh",
+                            compact: true,
+                            theme,
+                            onPress: SettingsMessage.ClickedRefreshStorage(),
+                          }),
+                        ),
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        })
+                        .children(
+                          h.view
+                            .style({ flex: 1, gap: 2 })
+                            .children(
+                              h.text
+                                .style({ ...typo.tileLabel, fontSize: 13.5 })
+                                .children("Temp Working Cache"),
+                              h.text
+                                .style({ ...typo.monoMeta })
+                                .children(formatBytes(model.tempCacheBytes)),
+                            ),
+                          m3Chip(h, {
+                            label: isClearingTemp ? "Clearing..." : "Clear Cache",
+                            compact: true,
+                            disabled: isClearingTemp || isPurging,
+                            theme,
+                            onPress: SettingsMessage.ClickedClearTempCache(),
+                          }),
+                        ),
+                      h.view
+                        .style({
+                          paddingTop: 10,
+                          borderTopWidth: layout.borderWidth,
+                          borderTopColor: theme.colors.border.subtle,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        })
+                        .children(
+                          h.view
+                            .style({ flex: 1, gap: 2 })
+                            .children(
+                              h.text
+                                .style({ ...typo.tileLabel, fontSize: 13.5 })
+                                .children("Saved History Outputs"),
+                              h.text
+                                .style({ ...typo.monoMeta })
+                                .children(formatBytes(model.savedOutputsBytes)),
+                            ),
+                          m3Chip(h, {
+                            label: isClearingOutputs
+                              ? "Clearing..."
+                              : "Clear Outputs",
+                            compact: true,
+                            disabled: isClearingOutputs || isPurging,
+                            theme,
+                            onPress: SettingsMessage.ClickedClearSavedOutputs(),
+                          }),
+                        ),
                     ),
                   m3Button(h, {
                     label: isPurging ? "Purging..." : "Purge All Local Data",

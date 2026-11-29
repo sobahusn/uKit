@@ -29,6 +29,8 @@ export const HomeModel = Schema.Struct({
   activeCategory: HomeCategorySchema,
   defaultQuality: Schema.Number,
   defaultPageSize: PdfPageSizeSchema,
+  defaultMaxImageResolution: Schema.Literals(["original", "2048", "1080"]),
+  filenamePattern: Schema.Literals(["original", "ukit", "date"]),
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
   workspaceSession: Schema.NullOr(WorkspaceSessionSchema),
@@ -46,6 +48,12 @@ export const HomeMessage = UiSchema.TaggedEnum({
     authUser: Schema.NullOr(AuthUserSchema),
     defaultQuality: Schema.Number,
     defaultPageSize: PdfPageSizeSchema,
+    defaultMaxImageResolution: Schema.optional(
+      Schema.Literals(["original", "2048", "1080"]),
+    ),
+    filenamePattern: Schema.optional(
+      Schema.Literals(["original", "ukit", "date"]),
+    ),
     saveDirectoryUri: Schema.NullOr(Schema.String),
     saveDirectoryLabel: Schema.NullOr(Schema.String),
   },

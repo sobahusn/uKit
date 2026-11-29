@@ -4,9 +4,12 @@ import { getCurrentAuthSession } from "../../core/AuthLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
   getCurrentThemeId,
+  publishHapticsEnabled,
 } from "../../core/SettingsLayer";
 import { formatBytes } from "../../theme/themes";
 import {
+  ClearSavedOutputsCommand,
+  ClearTempCacheCommand,
   LoadSettingsCommand,
   PickSaveDirectoryCommand,
   PurgeAllDataCommand,
@@ -32,6 +35,11 @@ function makeInitialSettingsModel(): SettingsModelType {
     defaultCompressQuality: DEFAULT_LOCAL_SETTINGS.defaultCompressQuality,
     defaultPdfPageSize: DEFAULT_LOCAL_SETTINGS.defaultPdfPageSize,
     autoDeleteTempAfterShare: DEFAULT_LOCAL_SETTINGS.autoDeleteTempAfterShare,
+    hapticsEnabled: DEFAULT_LOCAL_SETTINGS.hapticsEnabled,
+    defaultMaxImageResolution: DEFAULT_LOCAL_SETTINGS.defaultMaxImageResolution,
+    filenamePattern: DEFAULT_LOCAL_SETTINGS.filenamePattern,
+    tempCacheBytes: 0,
+    savedOutputsBytes: 0,
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
     exportDirectoryUri: "documents/ukit-exports",
@@ -40,6 +48,38 @@ function makeInitialSettingsModel(): SettingsModelType {
     noticeMessage: null,
     noticeRevision: 0,
   };
+}
+
+function makeSaveSettingsCommand(
+  model: SettingsModelType,
+  overrides?: Partial<{
+    readonly displayName: string;
+    readonly workspaceLabel: string;
+    readonly defaultCompressQuality: number;
+    readonly defaultPdfPageSize: SettingsModelType["defaultPdfPageSize"];
+    readonly autoDeleteTempAfterShare: boolean;
+    readonly hapticsEnabled: boolean;
+    readonly defaultMaxImageResolution: SettingsModelType["defaultMaxImageResolution"];
+    readonly filenamePattern: SettingsModelType["filenamePattern"];
+  }>,
+) {
+  return SaveSettingsCommand.make({
+    themeId: model.themeId,
+    displayName: overrides?.displayName ?? model.displayName,
+    workspaceLabel: overrides?.workspaceLabel ?? model.workspaceLabel,
+    defaultCompressQuality:
+      overrides?.defaultCompressQuality ?? model.defaultCompressQuality,
+    defaultPdfPageSize:
+      overrides?.defaultPdfPageSize ?? model.defaultPdfPageSize,
+    autoDeleteTempAfterShare:
+      overrides?.autoDeleteTempAfterShare ?? model.autoDeleteTempAfterShare,
+    hapticsEnabled: overrides?.hapticsEnabled ?? model.hapticsEnabled,
+    defaultMaxImageResolution:
+      overrides?.defaultMaxImageResolution ?? model.defaultMaxImageResolution,
+    filenamePattern: overrides?.filenamePattern ?? model.filenamePattern,
+    saveDirectoryUri: model.saveDirectoryUri,
+    saveDirectoryLabel: model.saveDirectoryLabel,
+  });
 }
 
 export const SettingsDef = Native.component({
@@ -67,6 +107,11 @@ export const updateSettings = SettingsDef.update(($, message) =>
       defaultCompressQuality,
       defaultPdfPageSize,
       autoDeleteTempAfterShare,
+      hapticsEnabled,
+      defaultMaxImageResolution,
+      filenamePattern,
+      tempCacheBytes,
+      savedOutputsBytes,
       saveDirectoryUri,
       saveDirectoryLabel,
       exportDirectoryUri,
@@ -79,6 +124,12 @@ export const updateSettings = SettingsDef.update(($, message) =>
         defaultCompressQuality,
         defaultPdfPageSize,
         autoDeleteTempAfterShare,
+        hapticsEnabled: hapticsEnabled ?? $.model.hapticsEnabled,
+        defaultMaxImageResolution:
+          defaultMaxImageResolution ?? $.model.defaultMaxImageResolution,
+        filenamePattern: filenamePattern ?? $.model.filenamePattern,
+        tempCacheBytes: tempCacheBytes ?? $.model.tempCacheBytes,
+        savedOutputsBytes: savedOutputsBytes ?? $.model.savedOutputsBytes,
         saveDirectoryUri,
         saveDirectoryLabel,
         exportDirectoryUri,
@@ -96,71 +147,45 @@ export const updateSettings = SettingsDef.update(($, message) =>
       $.evolve({
         displayName: value,
         errorMessage: null,
-      }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: value,
-          workspaceLabel: $.model.workspaceLabel,
-          defaultCompressQuality: $.model.defaultCompressQuality,
-          defaultPdfPageSize: $.model.defaultPdfPageSize,
-          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
-        }),
-      ),
+      }).run(makeSaveSettingsCommand($.model, { displayName: value })),
 
     UpdatedWorkspaceLabel: ({ value }) =>
       $.evolve({
         workspaceLabel: value,
         errorMessage: null,
-      }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: $.model.displayName,
-          workspaceLabel: value,
-          defaultCompressQuality: $.model.defaultCompressQuality,
-          defaultPdfPageSize: $.model.defaultPdfPageSize,
-          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
-        }),
-      ),
+      }).run(makeSaveSettingsCommand($.model, { workspaceLabel: value })),
 
     SelectedDefaultQuality: ({ quality }) =>
       $.evolve({
         defaultCompressQuality: quality,
         errorMessage: null,
         noticeMessage: null,
-      }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: $.model.displayName,
-          workspaceLabel: $.model.workspaceLabel,
-          defaultCompressQuality: quality,
-          defaultPdfPageSize: $.model.defaultPdfPageSize,
-          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
-        }),
-      ),
+      }).run(makeSaveSettingsCommand($.model, { defaultCompressQuality: quality })),
 
     SelectedDefaultPageSize: ({ pageSize }) =>
       $.evolve({
         defaultPdfPageSize: pageSize,
         errorMessage: null,
         noticeMessage: null,
+      }).run(makeSaveSettingsCommand($.model, { defaultPdfPageSize: pageSize })),
+
+    SelectedMaxImageResolution: ({ resolution }) =>
+      $.evolve({
+        defaultMaxImageResolution: resolution,
+        errorMessage: null,
+        noticeMessage: null,
       }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: $.model.displayName,
-          workspaceLabel: $.model.workspaceLabel,
-          defaultCompressQuality: $.model.defaultCompressQuality,
-          defaultPdfPageSize: pageSize,
-          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
+        makeSaveSettingsCommand($.model, {
+          defaultMaxImageResolution: resolution,
         }),
       ),
+
+    SelectedFilenamePattern: ({ pattern }) =>
+      $.evolve({
+        filenamePattern: pattern,
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(makeSaveSettingsCommand($.model, { filenamePattern: pattern })),
 
     ToggledAutoDeleteTemp: ({ checked }) =>
       $.evolve({
@@ -168,17 +193,50 @@ export const updateSettings = SettingsDef.update(($, message) =>
         errorMessage: null,
         noticeMessage: null,
       }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: $.model.displayName,
-          workspaceLabel: $.model.workspaceLabel,
-          defaultCompressQuality: $.model.defaultCompressQuality,
-          defaultPdfPageSize: $.model.defaultPdfPageSize,
-          autoDeleteTempAfterShare: checked,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
-        }),
+        makeSaveSettingsCommand($.model, { autoDeleteTempAfterShare: checked }),
       ),
+
+    ToggledHaptics: ({ checked }) => {
+      publishHapticsEnabled(checked);
+      return $.evolve({
+        hapticsEnabled: checked,
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(makeSaveSettingsCommand($.model, { hapticsEnabled: checked }));
+    },
+
+    ClickedRefreshStorage: () =>
+      $.evolve({ errorMessage: null }).run(LoadSettingsCommand.make()),
+
+    ClickedClearTempCache: () =>
+      $.evolve({ errorMessage: null, noticeMessage: null }).run(
+        ClearTempCacheCommand.make(),
+      ),
+
+    SucceededClearTempCache: ({ freedBytes }) =>
+      $.evolve({
+        tempCacheBytes: 0,
+        noticeMessage:
+          freedBytes > 0
+            ? `Cache Cleared · ${formatBytes(freedBytes)} freed`
+            : "Cache Cleared",
+        noticeRevision: $.model.noticeRevision + 1,
+      }),
+
+    ClickedClearSavedOutputs: () =>
+      $.evolve({ errorMessage: null, noticeMessage: null }).run(
+        ClearSavedOutputsCommand.make(),
+      ),
+
+    SucceededClearSavedOutputs: ({ freedBytes }) =>
+      $.evolve({
+        savedOutputsBytes: 0,
+        noticeMessage:
+          freedBytes > 0
+            ? `Outputs Cleared · ${formatBytes(freedBytes)} freed`
+            : "Outputs Cleared",
+        noticeRevision: $.model.noticeRevision + 1,
+      }),
 
     ClickedPickSaveDirectory: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }).run(
@@ -250,6 +308,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
 
     SucceededPurgeAll: ({ freedBytes }) =>
       $.evolve({
+        tempCacheBytes: 0,
+        savedOutputsBytes: 0,
         noticeMessage:
           freedBytes > 0
             ? `Cache Cleared · ${formatBytes(freedBytes)} freed`

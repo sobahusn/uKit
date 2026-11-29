@@ -11,6 +11,7 @@ import { type UkitIconName, ukitIcon } from "./Icon";
 export interface M3ChipOptions<Msg> {
   readonly label: string;
   readonly active?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
   readonly onPress: View.Handler<Msg, Native.PressPayload>;
   readonly icon?: UkitIconName | undefined;
   readonly compact?: boolean | undefined;
@@ -20,6 +21,7 @@ export interface M3ChipOptions<Msg> {
 export function m3Chip<Msg>(h: Native.H<Msg>, options: M3ChipOptions<Msg>) {
   const theme = options.theme ?? THEMES.charcoal;
   const active = options.active ?? false;
+  const disabled = options.disabled ?? false;
   const compact = options.compact ?? false;
 
   const backgroundColor = active
@@ -33,7 +35,7 @@ export function m3Chip<Msg>(h: Native.H<Msg>, options: M3ChipOptions<Msg>) {
     : theme.colors.ink.primary;
   const typo = makeTypography(theme);
 
-  return h.view
+  const chip = h.view
     .style({
       minHeight: compact ? 36 : layout.minTouchTarget,
       minWidth: layout.minTouchTarget,
@@ -47,11 +49,12 @@ export function m3Chip<Msg>(h: Native.H<Msg>, options: M3ChipOptions<Msg>) {
       alignItems: "center",
       justifyContent: "center",
       gap: 6,
+      opacity: disabled ? 0.5 : 1,
     })
     .prop("role", "button")
-    .prop("accessibilityState", { selected: active })
-    .on("press", options.onPress)
-    .children(
+    .prop("accessibilityState", { selected: active, disabled });
+
+  return (disabled ? chip : chip.on("press", options.onPress)).children(
       options.icon !== undefined
         ? ukitIcon(h, {
             name: options.icon,

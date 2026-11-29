@@ -81,6 +81,8 @@ export interface FileSystemServiceShape {
   readonly deleteFile: (uri: string) => Effect.Effect<void, FileSystemError>;
   readonly getCacheSize: Effect.Effect<number, FileSystemError>;
   readonly clearCache: Effect.Effect<CacheCleanupResult, FileSystemError>;
+  readonly getExportsSize: Effect.Effect<number, FileSystemError>;
+  readonly clearExports: Effect.Effect<CacheCleanupResult, FileSystemError>;
   readonly shareFile: (
     uri: string,
     options?: ShareOptions | undefined,
@@ -552,6 +554,18 @@ function countDirectoryFiles(directory: Directory): number {
   return count;
 }
 
+function clearManagedDirectory(directory: Directory): CacheCleanupResult {
+  if (!directory.exists) {
+    directory.create({ intermediates: true, idempotent: true });
+    return { deletedFiles: 0, freedBytes: 0 };
+  }
+  const freedBytes = computeDirectoryBytes(directory);
+  const deletedFiles = countDirectoryFiles(directory);
+  directory.delete();
+  directory.create({ intermediates: true, idempotent: true });
+  return { deletedFiles, freedBytes };
+}
+
 export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
   FileSystemService,
   {
@@ -928,22 +942,31 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
     }),
 
     clearCache: Effect.try({
-      try: () => {
-        const workDir = getWorkDirectory();
-        if (!workDir.exists) {
-          workDir.create({ intermediates: true, idempotent: true });
-          return { deletedFiles: 0, freedBytes: 0 };
-        }
-        const freedBytes = computeDirectoryBytes(workDir);
-        const deletedFiles = countDirectoryFiles(workDir);
-        workDir.delete();
-        workDir.create({ intermediates: true, idempotent: true });
-        return { deletedFiles, freedBytes };
-      },
+      try: () => clearManagedDirectory(getWorkDirectory()),
       catch: (cause) =>
         new FileSystemError({
           operation: "clearCache",
           message: "Failed to clear uKit temporary cache",
+          cause,
+        }),
+    }),
+
+    getExportsSize: Effect.try({
+      try: () => computeDirectoryBytes(getExportDirectory()),
+      catch: (cause) =>
+        new FileSystemError({
+          operation: "getExportsSize",
+          message: "Failed to calculate uKit exports directory size",
+          cause,
+        }),
+    }),
+
+    clearExports: Effect.try({
+      try: () => clearManagedDirectory(getExportDirectory()),
+      catch: (cause) =>
+        new FileSystemError({
+          operation: "clearExports",
+          message: "Failed to clear uKit exports directory",
           cause,
         }),
     }),

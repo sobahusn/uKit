@@ -228,6 +228,76 @@ export function getTheme(id: ThemeId | string | undefined): AppTheme {
   return THEMES.charcoal;
 }
 
+export function getThemeStatusBarStyle(theme: AppTheme): "dark" | "light" {
+  return theme.isLight ? "dark" : "light";
+}
+
+export type ThemeColorToken =
+  | "bgCanvas"
+  | "bgSurface"
+  | "bgElevated"
+  | "bgTonal"
+  | "inkPrimary"
+  | "inkSecondary"
+  | "inkMuted"
+  | "borderSubtle"
+  | "borderFocus"
+  | "accentPrimary"
+  | "accentInk"
+  | "accentSoft";
+
+export type ThemeColorPalette = Readonly<Record<ThemeColorToken, string>>;
+
+export function flattenThemeColors(theme: AppTheme): ThemeColorPalette {
+  return {
+    bgCanvas: theme.colors.bg.canvas,
+    bgSurface: theme.colors.bg.surface,
+    bgElevated: theme.colors.bg.elevated,
+    bgTonal: theme.colors.bg.tonal,
+    inkPrimary: theme.colors.ink.primary,
+    inkSecondary: theme.colors.ink.secondary,
+    inkMuted: theme.colors.ink.muted,
+    borderSubtle: theme.colors.border.subtle,
+    borderFocus: theme.colors.border.focus,
+    accentPrimary: theme.colors.accent.primary,
+    accentInk: theme.colors.accent.ink,
+    accentSoft: theme.colors.accent.soft,
+  };
+}
+
+function normalizeColorKey(color: string): string {
+  return color.trim().toLowerCase();
+}
+
+function buildTokenMapForTheme(id: ThemeId): ReadonlyMap<string, ThemeColorToken> {
+  const palette = flattenThemeColors(THEMES[id]);
+  const map = new Map<string, ThemeColorToken>();
+  for (const [token, value] of Object.entries(palette)) {
+    map.set(normalizeColorKey(value), token as ThemeColorToken);
+  }
+  return map;
+}
+
+const THEME_TOKEN_MAPS: Readonly<
+  Record<ThemeId, ReadonlyMap<string, ThemeColorToken>>
+> = {
+  charcoal: buildTokenMapForTheme("charcoal"),
+  "material-light": buildTokenMapForTheme("material-light"),
+  "amoled-obsidian": buildTokenMapForTheme("amoled-obsidian"),
+  "nordic-slate": buildTokenMapForTheme("nordic-slate"),
+  "sage-forest": buildTokenMapForTheme("sage-forest"),
+};
+
+export function resolveThemeTokenForColor(
+  theme: AppTheme,
+  color: unknown,
+): ThemeColorToken | null {
+  if (typeof color !== "string" || color.trim().length === 0) {
+    return null;
+  }
+  return THEME_TOKEN_MAPS[theme.id].get(normalizeColorKey(color)) ?? null;
+}
+
 export const monoFontFamily = Platform.select({
   ios: "Menlo",
   android: "monospace",

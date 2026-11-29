@@ -188,6 +188,12 @@ export const WorkspacePropsSchema = Schema.Struct({
   preselectedAction: Schema.optional(Schema.NullOr(ActionIdSchema)),
   defaultQuality: Schema.optional(Schema.Number),
   defaultPageSize: Schema.optional(PdfPageSizeSchema),
+  defaultMaxImageResolution: Schema.optional(
+    Schema.Literals(["original", "2048", "1080"]),
+  ),
+  defaultFilenamePattern: Schema.optional(
+    Schema.Literals(["original", "ukit", "date"]),
+  ),
   defaultSaveDirectoryUri: Schema.optional(Schema.NullOr(Schema.String)),
   defaultSaveDirectoryLabel: Schema.optional(Schema.NullOr(Schema.String)),
   themeId: Schema.optional(ThemeIdSchema),
@@ -201,6 +207,8 @@ export const WorkspaceModel = Schema.Struct({
   availableActions: Schema.Array(ActionIdSchema),
   selectedAction: Schema.NullOr(ActionIdSchema),
   lockedToolMode: Schema.Boolean,
+  defaultMaxImageResolution: Schema.Literals(["original", "2048", "1080"]),
+  defaultFilenamePattern: Schema.Literals(["original", "ukit", "date"]),
   pdfPageCount: Schema.NullOr(Schema.Number),
   pdfThumbnails: Schema.Array(PdfThumbnailItemSchema),
   inspectedPdfPage: Schema.NullOr(Schema.Number),

@@ -74,6 +74,14 @@ vi.mock("expo-auth-session", () => ({
   fetchUserInfoAsync: vi.fn(),
 }));
 
+vi.mock("expo-haptics", () => ({
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success" },
+  impactAsync: vi.fn(async () => undefined),
+  selectionAsync: vi.fn(async () => undefined),
+  notificationAsync: vi.fn(async () => undefined),
+}));
+
 import {
   ClearCacheCommand,
   LoadHistoryCommand,
@@ -87,6 +95,8 @@ import {
 import { HomeEvents, HomeMessage } from "../src/features/home/Home.schema";
 import { HomeComponent } from "../src/features/home/Home.view";
 import {
+  ClearSavedOutputsCommand,
+  ClearTempCacheCommand,
   LoadSettingsCommand,
   PickSaveDirectoryCommand,
   ResetSaveDirectoryCommand,
@@ -778,6 +788,11 @@ describe("SettingsComponent story", () => {
           defaultCompressQuality: 70,
           defaultPdfPageSize: "A4",
           autoDeleteTempAfterShare: false,
+          hapticsEnabled: true,
+          defaultMaxImageResolution: "original",
+          filenamePattern: "original",
+          tempCacheBytes: 4096,
+          savedOutputsBytes: 8192,
           saveDirectoryUri: null,
           saveDirectoryLabel: null,
           exportDirectoryUri: "file:///docs/ukit-exports",
@@ -785,6 +800,8 @@ describe("SettingsComponent story", () => {
       );
 
       expect(s.model.savedRevision).toBe(0);
+      expect(s.model.tempCacheBytes).toBe(4096);
+      expect(s.model.savedOutputsBytes).toBe(8192);
 
       s.send(SettingsMessage.ClickedPickSaveDirectory())
         .expectExact(PickSaveDirectoryCommand)
@@ -859,7 +876,53 @@ describe("SettingsComponent story", () => {
 
       expect(s.model.autoDeleteTempAfterShare).toBe(true);
       expect(s.model.savedRevision).toBe(5);
-      expect(s.model.noticeMessage).toBeNull();
+
+      s.send(SettingsMessage.ToggledHaptics({ checked: false }))
+        .expectExact(SaveSettingsCommand)
+        .resolve(
+          SaveSettingsCommand,
+          SettingsMessage.SucceededSaveSettings(),
+        );
+      expect(s.model.hapticsEnabled).toBe(false);
+      expect(s.model.savedRevision).toBe(6);
+
+      s.send(
+        SettingsMessage.SelectedMaxImageResolution({ resolution: "1080" }),
+      )
+        .expectExact(SaveSettingsCommand)
+        .resolve(
+          SaveSettingsCommand,
+          SettingsMessage.SucceededSaveSettings(),
+        );
+      expect(s.model.defaultMaxImageResolution).toBe("1080");
+      expect(s.model.savedRevision).toBe(7);
+
+      s.send(SettingsMessage.SelectedFilenamePattern({ pattern: "ukit" }))
+        .expectExact(SaveSettingsCommand)
+        .resolve(
+          SaveSettingsCommand,
+          SettingsMessage.SucceededSaveSettings(),
+        );
+      expect(s.model.filenamePattern).toBe("ukit");
+      expect(s.model.savedRevision).toBe(8);
+
+      s.send(SettingsMessage.ClickedClearTempCache())
+        .expectExact(ClearTempCacheCommand)
+        .resolve(
+          ClearTempCacheCommand,
+          SettingsMessage.SucceededClearTempCache({ freedBytes: 4096 }),
+        );
+      expect(s.model.tempCacheBytes).toBe(0);
+      expect(s.model.noticeMessage).toContain("Cache Cleared");
+
+      s.send(SettingsMessage.ClickedClearSavedOutputs())
+        .expectExact(ClearSavedOutputsCommand)
+        .resolve(
+          ClearSavedOutputsCommand,
+          SettingsMessage.SucceededClearSavedOutputs({ freedBytes: 8192 }),
+        );
+      expect(s.model.savedOutputsBytes).toBe(0);
+      expect(s.model.noticeMessage).toContain("Outputs Cleared");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

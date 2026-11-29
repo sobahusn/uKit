@@ -6,7 +6,11 @@ import { HistoryService } from "../../core/HistoryLayer";
 import { DEFAULT_LOCAL_SETTINGS, SettingsService } from "../../core/SettingsLayer";
 import { ThemeIdSchema } from "../../theme/themes";
 import { PdfPageSizeSchema } from "../workspace/Workspace.schema";
-import { SettingsMessage } from "./Settings.schema";
+import {
+  FilenamePatternSchema,
+  MaxImageResolutionSchema,
+  SettingsMessage,
+} from "./Settings.schema";
 
 export class LoadSettingsCommand extends Command.Service<LoadSettingsCommand>()(
   "settings/LoadSettings",
@@ -19,6 +23,8 @@ export class LoadSettingsCommand extends Command.Service<LoadSettingsCommand>()(
     Effect.gen(function* () {
       const settings = yield* SettingsService;
       const auth = yield* AuthService;
+      const fs = yield* FileSystemService;
+      const history = yield* HistoryService;
       return () =>
         Effect.gen(function* () {
           const prefs = yield* settings.loadSettings.pipe(
@@ -28,6 +34,18 @@ export class LoadSettingsCommand extends Command.Service<LoadSettingsCommand>()(
           const authUser = yield* auth.getSession.pipe(
             Effect.orElseSucceed(() => null),
           );
+          const tempCacheBytes = yield* fs.getCacheSize.pipe(
+            Effect.orElseSucceed(() => 0),
+          );
+          const exportsBytes = yield* fs.getExportsSize.pipe(
+            Effect.orElseSucceed(() => 0),
+          );
+          const historyBytes = yield* history.listEntries.pipe(
+            Effect.map((entries) =>
+              entries.reduce((sum, entry) => sum + Math.max(0, entry.size), 0),
+            ),
+            Effect.orElseSucceed(() => 0),
+          );
           return SettingsMessage.LoadedSettings({
             themeId: prefs.themeId,
             authUser,
@@ -36,6 +54,11 @@ export class LoadSettingsCommand extends Command.Service<LoadSettingsCommand>()(
             defaultCompressQuality: prefs.defaultCompressQuality,
             defaultPdfPageSize: prefs.defaultPdfPageSize,
             autoDeleteTempAfterShare: prefs.autoDeleteTempAfterShare,
+            hapticsEnabled: prefs.hapticsEnabled,
+            defaultMaxImageResolution: prefs.defaultMaxImageResolution,
+            filenamePattern: prefs.filenamePattern,
+            tempCacheBytes,
+            savedOutputsBytes: Math.max(exportsBytes, historyBytes),
             saveDirectoryUri: prefs.saveDirectoryUri,
             saveDirectoryLabel: prefs.saveDirectoryLabel,
             exportDirectoryUri,
@@ -55,6 +78,9 @@ export class SaveSettingsCommand extends Command.Service<SaveSettingsCommand>()(
       defaultCompressQuality: Schema.Number,
       defaultPdfPageSize: PdfPageSizeSchema,
       autoDeleteTempAfterShare: Schema.Boolean,
+      hapticsEnabled: Schema.optional(Schema.Boolean),
+      defaultMaxImageResolution: Schema.optional(MaxImageResolutionSchema),
+      filenamePattern: Schema.optional(FilenamePatternSchema),
       saveDirectoryUri: Schema.NullOr(Schema.String),
       saveDirectoryLabel: Schema.NullOr(Schema.String),
     },
@@ -66,13 +92,31 @@ export class SaveSettingsCommand extends Command.Service<SaveSettingsCommand>()(
     Effect.gen(function* () {
       const settings = yield* SettingsService;
       return (args) =>
-        settings.saveSettings(args).pipe(
-          Effect.match({
-            onSuccess: () => SettingsMessage.SucceededSaveSettings(),
-            onFailure: (error) =>
-              SettingsMessage.FailedSettings({ reason: error.message }),
-          }),
-        );
+        settings
+          .saveSettings({
+            themeId: args.themeId,
+            displayName: args.displayName,
+            workspaceLabel: args.workspaceLabel,
+            defaultCompressQuality: args.defaultCompressQuality,
+            defaultPdfPageSize: args.defaultPdfPageSize,
+            autoDeleteTempAfterShare: args.autoDeleteTempAfterShare,
+            hapticsEnabled:
+              args.hapticsEnabled ?? DEFAULT_LOCAL_SETTINGS.hapticsEnabled,
+            defaultMaxImageResolution:
+              args.defaultMaxImageResolution ??
+              DEFAULT_LOCAL_SETTINGS.defaultMaxImageResolution,
+            filenamePattern:
+              args.filenamePattern ?? DEFAULT_LOCAL_SETTINGS.filenamePattern,
+            saveDirectoryUri: args.saveDirectoryUri,
+            saveDirectoryLabel: args.saveDirectoryLabel,
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: () => SettingsMessage.SucceededSaveSettings(),
+              onFailure: (error) =>
+                SettingsMessage.FailedSettings({ reason: error.message }),
+            }),
+          );
     }),
   );
 }
@@ -237,6 +281,64 @@ export class ResetSaveDirectoryCommand extends Command.Service<ResetSaveDirector
   );
 }
 
+export class ClearTempCacheCommand extends Command.Service<ClearTempCacheCommand>()(
+  "settings/ClearTempCache",
+  {
+    success: SettingsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return () =>
+        fs.clearCache.pipe(
+          Effect.match({
+            onSuccess: (cleanup) =>
+              SettingsMessage.SucceededClearTempCache({
+                freedBytes: cleanup.freedBytes,
+              }),
+            onFailure: (error) =>
+              SettingsMessage.FailedSettings({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class ClearSavedOutputsCommand extends Command.Service<ClearSavedOutputsCommand>()(
+  "settings/ClearSavedOutputs",
+  {
+    success: SettingsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      const history = yield* HistoryService;
+      return () =>
+        Effect.gen(function* () {
+          const entries = yield* history.listEntries.pipe(
+            Effect.orElseSucceed(() => []),
+          );
+          const trackedBytes = entries.reduce(
+            (sum, item) => sum + Math.max(0, item.size),
+            0,
+          );
+          const cleanup = yield* fs.clearExports;
+          yield* history.clearAllEntries;
+          return Math.max(cleanup.freedBytes, trackedBytes);
+        }).pipe(
+          Effect.match({
+            onSuccess: (freedBytes) =>
+              SettingsMessage.SucceededClearSavedOutputs({ freedBytes }),
+            onFailure: (error) =>
+              SettingsMessage.FailedSettings({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
 export class PurgeAllDataCommand extends Command.Service<PurgeAllDataCommand>()(
   "settings/PurgeAllData",
   {
@@ -249,9 +351,10 @@ export class PurgeAllDataCommand extends Command.Service<PurgeAllDataCommand>()(
       const history = yield* HistoryService;
       return () =>
         Effect.gen(function* () {
-          const cleanup = yield* fs.clearCache;
+          const cacheCleanup = yield* fs.clearCache;
+          const exportsCleanup = yield* fs.clearExports;
           yield* history.clearAllEntries;
-          return cleanup.freedBytes;
+          return cacheCleanup.freedBytes + exportsCleanup.freedBytes;
         }).pipe(
           Effect.match({
             onSuccess: (freedBytes) =>

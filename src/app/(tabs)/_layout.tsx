@@ -1,132 +1,181 @@
 import { Tabs } from "expo-router";
 import { History, LayoutGrid, ScanLine, Settings } from "lucide-react-native";
-import { View } from "react-native";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useActiveTheme } from "../../core/EffectUiRuntime";
+import { triggerLightHaptic } from "../../core/Haptics";
+import { useAnimatedTheme } from "../../theme/AnimatedThemeContext";
 import { layout } from "../../theme/themes";
 
-function TabBarIconContainer({
-  focused,
-  accentSoft,
-  children,
-}: {
-  readonly focused: boolean;
-  readonly accentSoft: string;
-  readonly children: React.ReactNode;
-}) {
+type AnimatedTabBarProps = Parameters<
+  NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>
+>[0];
+
+function renderTabIcon(
+  routeName: string,
+  color: string,
+  focused: boolean,
+) {
+  const strokeWidth = focused ? 2.2 : 1.8;
+  switch (routeName) {
+    case "ucam":
+      return <ScanLine size={20} color={color} strokeWidth={strokeWidth} />;
+    case "history":
+      return <History size={20} color={color} strokeWidth={strokeWidth} />;
+    case "settings":
+      return <Settings size={20} color={color} strokeWidth={strokeWidth} />;
+    case "index":
+    default:
+      return <LayoutGrid size={20} color={color} strokeWidth={strokeWidth} />;
+  }
+}
+
+function AnimatedTabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+  insets,
+}: AnimatedTabBarProps) {
+  const theme = useActiveTheme();
+  const animatedTheme = useAnimatedTheme();
+
+  const barAnimatedStyle = useAnimatedStyle(() => ({
+    backgroundColor: animatedTheme
+      ? animatedTheme.colors.bgSurface.get()
+      : theme.colors.bg.surface,
+    borderTopColor: animatedTheme
+      ? animatedTheme.colors.borderSubtle.get()
+      : theme.colors.border.subtle,
+  }));
+
+  const pillAnimatedStyle = useAnimatedStyle(() => ({
+    backgroundColor: animatedTheme
+      ? animatedTheme.colors.accentSoft.get()
+      : theme.colors.accent.soft,
+  }));
+
   return (
-    <View
-      style={{
-        width: 56,
-        height: 30,
-        borderRadius: layout.radiusPill,
-        backgroundColor: focused ? accentSoft : "transparent",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+    <Animated.View
+      style={[
+        {
+          height: layout.tabBarHeight + Math.max(0, insets.bottom),
+          paddingBottom: Math.max(8, insets.bottom),
+          paddingTop: 6,
+          borderTopWidth: layout.borderWidth,
+          flexDirection: "row",
+          alignItems: "center",
+          elevation: 2,
+        },
+        barAnimatedStyle,
+      ]}
     >
-      {children}
-    </View>
+      {state.routes.map((route, idx) => {
+        const descriptor = descriptors[route.key];
+        const focused = state.index === idx;
+        const label =
+          typeof descriptor?.options.title === "string"
+            ? descriptor.options.title
+            : route.name;
+        const color = focused
+          ? theme.colors.accent.primary
+          : theme.colors.ink.secondary;
+
+        const handlePress = () => {
+          void triggerLightHaptic();
+          const event = emitter.emit({
+            type: "tabPress",
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!focused && !event.defaultPrevented) {
+            navigateToTab(route.key);
+          }
+        };
+
+        const handleLongPress = () => {
+          emitter.emit({
+            type: "tabLongPress",
+            target: route.key,
+          });
+        };
+
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={focused ? { selected: true } : {}}
+            accessibilityLabel={descriptor?.options.tabBarAccessibilityLabel ?? label}
+            onPress={handlePress}
+            onLongPress={handleLongPress}
+            style={({ pressed }) => ({
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.78 : 1,
+            })}
+          >
+            {focused ? (
+              <Animated.View
+                style={[
+                  {
+                    width: 56,
+                    height: 30,
+                    borderRadius: layout.radiusPill,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  },
+                  pillAnimatedStyle,
+                ]}
+              >
+                {renderTabIcon(route.name, color, true)}
+              </Animated.View>
+            ) : (
+              <View
+                style={{
+                  width: 56,
+                  height: 30,
+                  borderRadius: layout.radiusPill,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {renderTabIcon(route.name, color, false)}
+              </View>
+            )}
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 12,
+                fontWeight: focused ? "600" : "500",
+                letterSpacing: 0.2,
+                marginTop: 2,
+                color,
+              }}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </Animated.View>
   );
 }
 
 export default function TabsLayout() {
-  const theme = useActiveTheme();
-
   return (
     <Tabs
+      tabBar={(props) => <AnimatedTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.colors.accent.primary,
-        tabBarInactiveTintColor: theme.colors.ink.secondary,
-        tabBarStyle: {
-          height: layout.tabBarHeight,
-          backgroundColor: theme.colors.bg.surface,
-          borderTopWidth: layout.borderWidth,
-          borderTopColor: theme.colors.border.subtle,
-          elevation: 2,
-          paddingTop: 6,
-          paddingBottom: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: "500",
-          letterSpacing: 0.2,
-          marginTop: 2,
-        },
+        sceneStyle: { backgroundColor: "transparent" },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Home",
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIconContainer
-              focused={focused}
-              accentSoft={theme.colors.accent.soft}
-            >
-              <LayoutGrid
-                size={Math.max(20, size - 2)}
-                color={color}
-                strokeWidth={focused ? 2.2 : 1.8}
-              />
-            </TabBarIconContainer>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ucam"
-        options={{
-          title: "UCam",
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIconContainer
-              focused={focused}
-              accentSoft={theme.colors.accent.soft}
-            >
-              <ScanLine
-                size={Math.max(20, size - 2)}
-                color={color}
-                strokeWidth={focused ? 2.2 : 1.8}
-              />
-            </TabBarIconContainer>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="history"
-        options={{
-          title: "History",
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIconContainer
-              focused={focused}
-              accentSoft={theme.colors.accent.soft}
-            >
-              <History
-                size={Math.max(20, size - 2)}
-                color={color}
-                strokeWidth={focused ? 2.2 : 1.8}
-              />
-            </TabBarIconContainer>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: "Settings",
-          tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIconContainer
-              focused={focused}
-              accentSoft={theme.colors.accent.soft}
-            >
-              <Settings
-                size={Math.max(20, size - 2)}
-                color={color}
-                strokeWidth={focused ? 2.2 : 1.8}
-              />
-            </TabBarIconContainer>
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="ucam" options={{ title: "UCam" }} />
+      <Tabs.Screen name="history" options={{ title: "History" }} />
+      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
     </Tabs>
   );
 }

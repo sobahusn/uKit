@@ -6,7 +6,11 @@ import {
   parseSelectedPages,
 } from "../../core/EnginesLayer";
 import { stripOutputExtensionInput } from "../../core/FileSystemLayer";
-import { getCurrentThemeId } from "../../core/SettingsLayer";
+import {
+  type FilenamePrefixPattern,
+  formatBaseFilenameWithPattern,
+  getCurrentThemeId,
+} from "../../core/SettingsLayer";
 import {
   getAvailableActions,
   type UkitActionId,
@@ -101,42 +105,59 @@ function stripFileExtension(name: string): string {
 export function suggestDefaultOutputName(
   action: UkitActionId | null,
   files: readonly WorkspaceFile[],
+  pattern: FilenamePrefixPattern = "original",
 ): string {
   const first = files[0];
   const stem = first ? stripFileExtension(first.name) : "ukit-output";
 
+  let base = "";
   switch (action) {
     case "pdf-merge":
-      return "ukit-merged";
+      base = "ukit-merged";
+      break;
     case "pdf-split":
-      return `${stem}-split`;
+      base = `${stem}-split`;
+      break;
     case "pdf-rotate":
-      return `${stem}-rotated`;
+      base = `${stem}-rotated`;
+      break;
     case "pdf-watermark":
-      return `${stem}-watermarked`;
+      base = `${stem}-watermarked`;
+      break;
     case "pdf-to-images":
-      return `${stem}-pages`;
+      base = `${stem}-pages`;
+      break;
     case "images-to-pdf":
-      return "ukit-images";
+      base = "ukit-images";
+      break;
     case "image-compress":
-      return `${stem}-compressed`;
+      base = `${stem}-compressed`;
+      break;
     case "image-convert":
-      return `${stem}-converted`;
+      base = `${stem}-converted`;
+      break;
     case "image-resize-crop":
-      return `${stem}-edited`;
+      base = `${stem}-edited`;
+      break;
     case "image-strip-exif":
-      return `${stem}-no-exif`;
+      base = `${stem}-no-exif`;
+      break;
     case "markup-to-pdf":
-      return stem;
+      base = stem;
+      break;
     case "zip-compress":
-      return "ukit-archive";
+      base = "ukit-archive";
+      break;
     case "zip-extract":
-      return stem;
+      base = stem;
+      break;
     case "qr-generate":
-      return "ukit-qr";
+      base = "ukit-qr";
+      break;
     case null:
       return "";
   }
+  return formatBaseFilenameWithPattern(base, pattern);
 }
 
 function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelType {
@@ -147,6 +168,8 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     availableActions: [],
     selectedAction: null,
     lockedToolMode: false,
+    defaultMaxImageResolution: "original",
+    defaultFilenamePattern: "original",
     pdfPageCount: null,
     pdfThumbnails: [],
     inspectedPdfPage: null,
@@ -182,6 +205,8 @@ export const initWorkspace = WorkspaceDef.init(($) => {
   const themeId = props.themeId ?? getCurrentThemeId();
   const baseEmpty: WorkspaceModelType = {
     ...makeEmptyWorkspaceModel(themeId),
+    defaultMaxImageResolution: props.defaultMaxImageResolution ?? "original",
+    defaultFilenamePattern: props.defaultFilenamePattern ?? "original",
     saveDirectoryUri: props.defaultSaveDirectoryUri ?? null,
     saveDirectoryLabel: props.defaultSaveDirectoryLabel ?? null,
   };
@@ -206,7 +231,11 @@ export const initWorkspace = WorkspaceDef.init(($) => {
         lockedToolMode: true,
         params: {
           ...baseParams,
-          outputFileName: suggestDefaultOutputName("qr-generate", []),
+          outputFileName: suggestDefaultOutputName(
+            "qr-generate",
+            [],
+            baseEmpty.defaultFilenamePattern,
+          ),
         },
       });
     }
@@ -232,7 +261,11 @@ export const initWorkspace = WorkspaceDef.init(($) => {
     lockedToolMode: preselected !== null,
     params: {
       ...baseParams,
-      outputFileName: suggestDefaultOutputName(selectedAction, initialFiles),
+      outputFileName: suggestDefaultOutputName(
+        selectedAction,
+        initialFiles,
+        baseEmpty.defaultFilenamePattern,
+      ),
     },
     totalInputBytes: computeTotalBytes(initialFiles),
     errorMessage:
@@ -316,7 +349,11 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
               customCropRect: null,
               cropSourceWidth: null,
               cropSourceHeight: null,
-              outputFileName: suggestDefaultOutputName(selectedAction, merged),
+              outputFileName: suggestDefaultOutputName(
+                selectedAction,
+                merged,
+                $.model.defaultFilenamePattern,
+              ),
             },
         totalInputBytes: computeTotalBytes(merged),
         outputs: [],
@@ -512,7 +549,11 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           ? $.model.params
           : {
               ...$.model.params,
-              outputFileName: suggestDefaultOutputName(action, $.model.files),
+              outputFileName: suggestDefaultOutputName(
+                action,
+                $.model.files,
+                $.model.defaultFilenamePattern,
+              ),
             },
         errorMessage: null,
       });
@@ -696,6 +737,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           action,
           files: $.model.files,
           params: $.model.params,
+          maxResolution: $.model.defaultMaxImageResolution,
         }),
       );
     },

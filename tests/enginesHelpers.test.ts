@@ -74,10 +74,19 @@ vi.mock("expo-image-picker", () => ({
   launchCameraAsync: vi.fn(),
 }));
 
+vi.mock("expo-haptics", () => ({
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success" },
+  impactAsync: vi.fn(async () => undefined),
+  selectionAsync: vi.fn(async () => undefined),
+  notificationAsync: vi.fn(async () => undefined),
+}));
+
 import { ImageManipulator } from "expo-image-manipulator";
 import {
   computeAspectCropRect,
   computeContainBounds,
+  computeFitResizeDimensions,
   deduplicateArchiveName,
   encodeQrMatrixToPng,
   EnginesLive,
@@ -101,7 +110,16 @@ import {
   resolveOutputFileName,
   stripOutputExtensionInput,
 } from "../src/core/FileSystemLayer";
+import {
+  formatBaseFilenameWithPattern,
+  resolveMaxDimensionPixels,
+} from "../src/core/SettingsLayer";
 import { computeDocumentCropRect } from "../src/features/ucam/UCam.commands";
+import {
+  getThemeStatusBarStyle,
+  resolveThemeTokenForColor,
+  THEMES,
+} from "../src/theme/themes";
 
 describe("EnginesLayer helpers", () => {
   it("parses valid 1-based page ranges into deduplicated 0-based indices", () => {
@@ -484,5 +502,103 @@ describe("EnginesLayer helpers", () => {
       }).pipe(Effect.provide(FileSystemLive)),
     );
     expect(savedWebp.fileName).toBe("portrait-shot.webp");
+  });
+
+  it("computes theme tokens, status bar contrast, filename patterns, and max-resolution downscaling", async () => {
+    expect(getThemeStatusBarStyle(THEMES.charcoal)).toBe("light");
+    expect(getThemeStatusBarStyle(THEMES["material-light"])).toBe("dark");
+    expect(getThemeStatusBarStyle(THEMES["amoled-obsidian"])).toBe("light");
+    expect(
+      resolveThemeTokenForColor(THEMES.charcoal, THEMES.charcoal.colors.bg.surface),
+    ).toBe("bgSurface");
+    expect(
+      resolveThemeTokenForColor(
+        THEMES["sage-forest"],
+        THEMES["sage-forest"].colors.ink.primary,
+      ),
+    ).toBe("inkPrimary");
+
+    expect(formatBaseFilenameWithPattern("report-split", "original")).toBe(
+      "report-split",
+    );
+    expect(formatBaseFilenameWithPattern("report-split", "ukit")).toBe(
+      "uKit_report-split",
+    );
+    expect(formatBaseFilenameWithPattern("ukit-merged", "ukit")).toBe(
+      "uKit_merged",
+    );
+    expect(
+      formatBaseFilenameWithPattern(
+        "receipt",
+        "date",
+        new Date(2026, 10, 29),
+      ),
+    ).toBe("2026-11-29_receipt");
+
+    expect(resolveMaxDimensionPixels("original")).toBeUndefined();
+    expect(resolveMaxDimensionPixels("2048")).toBe(2048);
+    expect(resolveMaxDimensionPixels("1080")).toBe(1080);
+
+    expect(computeFitResizeDimensions(4000, 2000, 1080)).toEqual({
+      width: 1080,
+      height: 540,
+    });
+    expect(computeFitResizeDimensions(800, 600, 1080)).toBeUndefined();
+
+    const mockResize = vi.fn();
+    const mockSaveAsync = vi.fn(async () => ({
+      uri: "file:///cache/resized.jpg",
+      width: 1080,
+      height: 540,
+    }));
+    const mockRelease = vi.fn();
+    const manipulateSpy = vi.mocked(ImageManipulator.manipulate);
+    manipulateSpy.mockReset();
+
+    let step = 0;
+    manipulateSpy.mockImplementation(() => {
+      step += 1;
+      if (step === 1) {
+        return {
+          renderAsync: async () => ({
+            width: 4000,
+            height: 2000,
+            release: mockRelease,
+          }),
+        } as unknown as ReturnType<typeof ImageManipulator.manipulate>;
+      }
+      const ctx = {
+        crop: vi.fn(() => ctx),
+        resize: vi.fn((opts) => {
+          mockResize(opts);
+          return ctx;
+        }),
+        renderAsync: vi.fn(async () => ({
+          saveAsync: mockSaveAsync,
+          release: mockRelease,
+        })),
+      };
+      return ctx as unknown as ReturnType<typeof ImageManipulator.manipulate>;
+    });
+
+    const mockFsLayer = Layer.mock(FileSystemService)({
+      createTempFileUri: (name) => Effect.succeed(`file:///cache/ukit/${name}`),
+      copyFile: (_src, target) => Effect.succeed(target),
+      getFileSize: () => Effect.succeed(18_432),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const engines = yield* EnginesService;
+        return yield* engines.manipulateImage("file:///cache/photo.jpg", {
+          format: "jpeg",
+          quality: 80,
+          maxDimension: 1080,
+          outputName: "downscaled.jpg",
+        });
+      }).pipe(Effect.provide(EnginesLive), Effect.provide(mockFsLayer)),
+    );
+
+    expect(mockResize).toHaveBeenCalledWith({ width: 1080, height: 540 });
   });
 });

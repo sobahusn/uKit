@@ -11,9 +11,14 @@ import {
   FileSystemService,
   resolveOutputFileName,
 } from "../../core/FileSystemLayer";
+import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
-import { DEFAULT_LOCAL_SETTINGS, SettingsService } from "../../core/SettingsLayer";
+import {
+  DEFAULT_LOCAL_SETTINGS,
+  resolveMaxDimensionPixels,
+  SettingsService,
+} from "../../core/SettingsLayer";
 import { detectFileType, extractExtension } from "../../utils/mimeDetector";
 import {
   ActionIdSchema,
@@ -288,6 +293,9 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
       action: ActionIdSchema,
       files: Schema.Array(WorkspaceFileSchema),
       params: ActionParamsSchema,
+      maxResolution: Schema.optional(
+        Schema.Literals(["original", "2048", "1080"]),
+      ),
     },
     success: WorkspaceMessage,
     mode: "switch",
@@ -299,8 +307,9 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
       const fs = yield* FileSystemService;
       const history = yield* HistoryService;
 
-      return ({ action, files, params }) =>
+      return ({ action, files, params, maxResolution }) =>
         Effect.gen(function* () {
+          const maxDimension = resolveMaxDimensionPixels(maxResolution);
           let rawOutputs: readonly EngineOutput[] = [];
           const first = files[0];
 
@@ -367,6 +376,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   files.map((f) => f.uri),
                   {
                     pageSize: params.pdfPageSize,
+                    ...(maxDimension !== undefined ? { maxDimension } : {}),
                     outputName: "ukit-images.pdf",
                   },
                 );
@@ -382,6 +392,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   const out = yield* engines.manipulateImage(file.uri, {
                     format,
                     quality: params.compressQuality,
+                    ...(maxDimension !== undefined ? { maxDimension } : {}),
                     outputName: buildOutputName(
                       file.name,
                       `q${params.compressQuality}`,
@@ -401,6 +412,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   const out = yield* engines.manipulateImage(file.uri, {
                     format: params.convertFormat,
                     quality: 90,
+                    ...(maxDimension !== undefined ? { maxDimension } : {}),
                     outputName: buildOutputName(file.name, "converted", ext),
                   });
                   results.push(out);
@@ -537,6 +549,10 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
               })),
             )
             .pipe(Effect.ignore);
+
+          yield* Effect.sync(() => {
+            void triggerSuccessHaptic();
+          });
 
           return {
             outputs: mappedOutputs,

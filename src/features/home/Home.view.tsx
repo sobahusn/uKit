@@ -545,6 +545,8 @@ export const HomeComponent = HomeDef.make({
               preselectedAction: model.workspaceSession.preselectedAction,
               defaultQuality: model.defaultQuality,
               defaultPageSize: model.defaultPageSize,
+              defaultMaxImageResolution: model.defaultMaxImageResolution,
+              defaultFilenamePattern: model.filenamePattern,
               defaultSaveDirectoryUri: model.saveDirectoryUri,
               defaultSaveDirectoryLabel: model.saveDirectoryLabel,
               themeId: model.themeId,

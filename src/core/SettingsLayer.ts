@@ -4,6 +4,8 @@ import { THEME_IDS, type ThemeId } from "../theme/themes";
 import { FileSystemError, FileSystemService } from "./FileSystemLayer";
 
 export type DefaultPdfPageSize = "Fit" | "A4" | "Letter";
+export type DefaultMaxImageResolution = "original" | "2048" | "1080";
+export type FilenamePrefixPattern = "original" | "ukit" | "date";
 
 export interface LocalSettings {
   readonly themeId: ThemeId;
@@ -12,6 +14,9 @@ export interface LocalSettings {
   readonly defaultCompressQuality: number;
   readonly defaultPdfPageSize: DefaultPdfPageSize;
   readonly autoDeleteTempAfterShare: boolean;
+  readonly hapticsEnabled: boolean;
+  readonly defaultMaxImageResolution: DefaultMaxImageResolution;
+  readonly filenamePattern: FilenamePrefixPattern;
   readonly saveDirectoryUri: string | null;
   readonly saveDirectoryLabel: string | null;
 }
@@ -23,12 +28,66 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   defaultCompressQuality: 70,
   defaultPdfPageSize: "A4",
   autoDeleteTempAfterShare: false,
+  hapticsEnabled: true,
+  defaultMaxImageResolution: "original",
+  filenamePattern: "original",
   saveDirectoryUri: null,
   saveDirectoryLabel: null,
 };
 
 let activeThemeId: ThemeId = DEFAULT_LOCAL_SETTINGS.themeId;
+let activeHapticsEnabled: boolean = DEFAULT_LOCAL_SETTINGS.hapticsEnabled;
 const themeListeners = new Set<(themeId: ThemeId) => void>();
+
+export function getHapticsEnabled(): boolean {
+  return activeHapticsEnabled;
+}
+
+export function publishHapticsEnabled(enabled: boolean): void {
+  activeHapticsEnabled = enabled;
+}
+
+export function resolveMaxDimensionPixels(
+  resolution: DefaultMaxImageResolution | undefined,
+): number | undefined {
+  switch (resolution) {
+    case "2048":
+      return 2048;
+    case "1080":
+      return 1080;
+    case "original":
+    case undefined:
+      return undefined;
+  }
+}
+
+export function formatBaseFilenameWithPattern(
+  baseName: string,
+  pattern: FilenamePrefixPattern | undefined,
+  now: Date = new Date(),
+): string {
+  const clean = baseName.trim();
+  if (clean.length === 0 || !pattern || pattern === "original") {
+    return clean;
+  }
+  if (pattern === "ukit") {
+    if (/^uKit_/i.test(clean)) {
+      return `uKit_${clean.slice(5)}`;
+    }
+    if (/^ukit-/i.test(clean)) {
+      return `uKit_${clean.slice(5)}`;
+    }
+    return `uKit_${clean}`;
+  }
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const datePrefix = `${yyyy}-${mm}-${dd}_`;
+  if (clean.startsWith(datePrefix)) {
+    return clean;
+  }
+  return `${datePrefix}${clean}`;
+}
 
 export function getCurrentThemeId(): ThemeId {
   return activeThemeId;
@@ -107,6 +166,20 @@ function normalizeSettings(raw: unknown): LocalSettings {
       ? record.defaultPdfPageSize
       : DEFAULT_LOCAL_SETTINGS.defaultPdfPageSize;
 
+  const defaultMaxImageResolution: DefaultMaxImageResolution =
+    record.defaultMaxImageResolution === "2048" ||
+    record.defaultMaxImageResolution === "1080" ||
+    record.defaultMaxImageResolution === "original"
+      ? record.defaultMaxImageResolution
+      : DEFAULT_LOCAL_SETTINGS.defaultMaxImageResolution;
+
+  const filenamePattern: FilenamePrefixPattern =
+    record.filenamePattern === "ukit" ||
+    record.filenamePattern === "date" ||
+    record.filenamePattern === "original"
+      ? record.filenamePattern
+      : DEFAULT_LOCAL_SETTINGS.filenamePattern;
+
   return {
     themeId: isValidThemeId(record.themeId)
       ? record.themeId
@@ -126,6 +199,12 @@ function normalizeSettings(raw: unknown): LocalSettings {
       typeof record.autoDeleteTempAfterShare === "boolean"
         ? record.autoDeleteTempAfterShare
         : DEFAULT_LOCAL_SETTINGS.autoDeleteTempAfterShare,
+    hapticsEnabled:
+      typeof record.hapticsEnabled === "boolean"
+        ? record.hapticsEnabled
+        : DEFAULT_LOCAL_SETTINGS.hapticsEnabled,
+    defaultMaxImageResolution,
+    filenamePattern,
     saveDirectoryUri:
       typeof record.saveDirectoryUri === "string" &&
       record.saveDirectoryUri.trim().length > 0
@@ -163,15 +242,18 @@ export const SettingsLive: Layer.Layer<
         });
         if (!exists) {
           publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
+          publishHapticsEnabled(DEFAULT_LOCAL_SETTINGS.hapticsEnabled);
           return DEFAULT_LOCAL_SETTINGS;
         }
         const rawText = yield* fs.readText(uri);
         try {
           const parsed = normalizeSettings(JSON.parse(rawText));
           publishThemeId(parsed.themeId);
+          publishHapticsEnabled(parsed.hapticsEnabled);
           return parsed;
         } catch {
           publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
+          publishHapticsEnabled(DEFAULT_LOCAL_SETTINGS.hapticsEnabled);
           return DEFAULT_LOCAL_SETTINGS;
         }
       });
@@ -181,6 +263,7 @@ export const SettingsLive: Layer.Layer<
         const normalized = normalizeSettings(next);
         yield* fs.writeText(getSettingsFileUri(), JSON.stringify(normalized));
         publishThemeId(normalized.themeId);
+        publishHapticsEnabled(normalized.hapticsEnabled);
         return normalized;
       });
 

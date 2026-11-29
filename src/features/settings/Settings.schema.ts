@@ -4,6 +4,20 @@ import { AuthUserSchema } from "../../core/AuthLayer";
 import { ThemeIdSchema } from "../../theme/themes";
 import { PdfPageSizeSchema } from "../workspace/Workspace.schema";
 
+export const MaxImageResolutionSchema = Schema.Literals([
+  "original",
+  "2048",
+  "1080",
+]);
+export type MaxImageResolutionType = typeof MaxImageResolutionSchema.Type;
+
+export const FilenamePatternSchema = Schema.Literals([
+  "original",
+  "ukit",
+  "date",
+]);
+export type FilenamePatternType = typeof FilenamePatternSchema.Type;
+
 export const SettingsModel = Schema.Struct({
   themeId: ThemeIdSchema,
   authUser: Schema.NullOr(AuthUserSchema),
@@ -12,6 +26,11 @@ export const SettingsModel = Schema.Struct({
   defaultCompressQuality: Schema.Number,
   defaultPdfPageSize: PdfPageSizeSchema,
   autoDeleteTempAfterShare: Schema.Boolean,
+  hapticsEnabled: Schema.Boolean,
+  defaultMaxImageResolution: MaxImageResolutionSchema,
+  filenamePattern: FilenamePatternSchema,
+  tempCacheBytes: Schema.Number,
+  savedOutputsBytes: Schema.Number,
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
   exportDirectoryUri: Schema.String,
@@ -33,6 +52,11 @@ export const SettingsMessage = UiSchema.TaggedEnum({
     defaultCompressQuality: Schema.Number,
     defaultPdfPageSize: PdfPageSizeSchema,
     autoDeleteTempAfterShare: Schema.Boolean,
+    hapticsEnabled: Schema.optional(Schema.Boolean),
+    defaultMaxImageResolution: Schema.optional(MaxImageResolutionSchema),
+    filenamePattern: Schema.optional(FilenamePatternSchema),
+    tempCacheBytes: Schema.optional(Schema.Number),
+    savedOutputsBytes: Schema.optional(Schema.Number),
     saveDirectoryUri: Schema.NullOr(Schema.String),
     saveDirectoryLabel: Schema.NullOr(Schema.String),
     exportDirectoryUri: Schema.String,
@@ -42,7 +66,15 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   UpdatedWorkspaceLabel: { value: Schema.String },
   SelectedDefaultQuality: { quality: Schema.Number },
   SelectedDefaultPageSize: { pageSize: PdfPageSizeSchema },
+  SelectedMaxImageResolution: { resolution: MaxImageResolutionSchema },
+  SelectedFilenamePattern: { pattern: FilenamePatternSchema },
   ToggledAutoDeleteTemp: { checked: Schema.Boolean },
+  ToggledHaptics: { checked: Schema.Boolean },
+  ClickedRefreshStorage: {},
+  ClickedClearTempCache: {},
+  SucceededClearTempCache: { freedBytes: Schema.Number },
+  ClickedClearSavedOutputs: {},
+  SucceededClearSavedOutputs: { freedBytes: Schema.Number },
   ClickedPickSaveDirectory: {},
   ClickedResetSaveDirectory: {},
   SucceededUpdateSaveDirectory: {

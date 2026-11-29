@@ -242,10 +242,37 @@ export interface ImageResizeOptions {
   readonly height?: number | undefined;
 }
 
+export function computeFitResizeDimensions(
+  width: number,
+  height: number,
+  maxDimension: number,
+): ImageResizeOptions | undefined {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    !Number.isFinite(maxDimension) ||
+    width <= 0 ||
+    height <= 0 ||
+    maxDimension <= 0
+  ) {
+    return undefined;
+  }
+  const longest = Math.max(width, height);
+  if (longest <= maxDimension) {
+    return undefined;
+  }
+  const scale = maxDimension / longest;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 export interface ImageManipulationOptions {
   readonly quality?: number | undefined;
   readonly format?: ImageOutputFormat | undefined;
   readonly resize?: ImageResizeOptions | undefined;
+  readonly maxDimension?: number | undefined;
   readonly crop?: ImageCropRect | undefined;
   readonly sourceWidth?: number | undefined;
   readonly sourceHeight?: number | undefined;
@@ -256,6 +283,7 @@ export interface ImageManipulationOptions {
 
 export interface ImagesToPdfOptions {
   readonly pageSize?: PdfPagePreset | undefined;
+  readonly maxDimension?: number | undefined;
   readonly outputName?: string | undefined;
 }
 
@@ -1190,7 +1218,14 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                   )
                 : undefined;
 
-              if (resolvedCrop !== undefined) {
+              let probedWidth = options.sourceWidth ?? 0;
+              let probedHeight = options.sourceHeight ?? 0;
+              const needsMaxScale =
+                options.resize === undefined &&
+                options.maxDimension !== undefined &&
+                options.maxDimension > 0;
+
+              if (resolvedCrop !== undefined || needsMaxScale) {
                 const probeContext = ImageManipulator.manipulate(uri);
                 const probeRef = await probeContext.renderAsync();
                 const actualW = probeRef.width;
@@ -1199,42 +1234,58 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                 probeContext.release?.();
 
                 if (actualW > 0 && actualH > 0) {
-                  if (
-                    options.sourceWidth !== undefined &&
-                    options.sourceHeight !== undefined &&
-                    options.sourceWidth > 0 &&
-                    options.sourceHeight > 0 &&
-                    (options.sourceWidth !== actualW ||
-                      options.sourceHeight !== actualH)
-                  ) {
-                    resolvedCrop = mapPreviewCropToSourcePixels({
-                      cropBox: resolvedCrop,
-                      renderedWidth: options.sourceWidth,
-                      renderedHeight: options.sourceHeight,
-                      naturalWidth: actualW,
-                      naturalHeight: actualH,
-                    });
-                  } else {
-                    resolvedCrop = sanitizeCropRect(
-                      resolvedCrop,
-                      actualW,
-                      actualH,
-                    );
+                  probedWidth = actualW;
+                  probedHeight = actualH;
+                  if (resolvedCrop !== undefined) {
+                    if (
+                      options.sourceWidth !== undefined &&
+                      options.sourceHeight !== undefined &&
+                      options.sourceWidth > 0 &&
+                      options.sourceHeight > 0 &&
+                      (options.sourceWidth !== actualW ||
+                        options.sourceHeight !== actualH)
+                    ) {
+                      resolvedCrop = mapPreviewCropToSourcePixels({
+                        cropBox: resolvedCrop,
+                        renderedWidth: options.sourceWidth,
+                        renderedHeight: options.sourceHeight,
+                        naturalWidth: actualW,
+                        naturalHeight: actualH,
+                      });
+                    } else {
+                      resolvedCrop = sanitizeCropRect(
+                        resolvedCrop,
+                        actualW,
+                        actualH,
+                      );
+                    }
                   }
                 }
               }
+
+              const effectiveWidth = resolvedCrop?.width ?? probedWidth;
+              const effectiveHeight = resolvedCrop?.height ?? probedHeight;
+              const effectiveResize =
+                options.resize ??
+                (needsMaxScale && options.maxDimension !== undefined
+                  ? computeFitResizeDimensions(
+                      effectiveWidth,
+                      effectiveHeight,
+                      options.maxDimension,
+                    )
+                  : undefined);
 
               const context = ImageManipulator.manipulate(uri);
               if (resolvedCrop !== undefined) {
                 context.crop(resolvedCrop);
               }
-              if (options.resize) {
+              if (effectiveResize) {
                 context.resize({
-                  ...(options.resize.width !== undefined
-                    ? { width: options.resize.width }
+                  ...(effectiveResize.width !== undefined
+                    ? { width: effectiveResize.width }
                     : {}),
-                  ...(options.resize.height !== undefined
-                    ? { height: options.resize.height }
+                  ...(effectiveResize.height !== undefined
+                    ? { height: effectiveResize.height }
                     : {}),
                 });
               }
@@ -1489,13 +1540,20 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               let sourceUri = uri;
               let isPng = ext === "png";
 
-              if (ext !== "jpg" && ext !== "jpeg" && ext !== "png") {
+              if (
+                (ext !== "jpg" && ext !== "jpeg" && ext !== "png") ||
+                (options?.maxDimension !== undefined && options.maxDimension > 0)
+              ) {
+                const targetFmt = ext === "png" ? "png" : "jpeg";
                 const converted = yield* manipulateImageImpl(uri, {
-                  format: "jpeg",
-                  quality: 95,
+                  format: targetFmt,
+                  quality: 92,
+                  ...(options?.maxDimension !== undefined
+                    ? { maxDimension: options.maxDimension }
+                    : {}),
                 });
                 sourceUri = converted.uri;
-                isPng = false;
+                isPng = targetFmt === "png";
               }
 
               const imageBytes = yield* fs
