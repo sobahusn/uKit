@@ -5,10 +5,19 @@ import TcpSocket from "react-native-tcp-socket";
 import type Server from "react-native-tcp-socket/lib/types/Server";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
 import {
+  type EphemeralTlsIdentity,
+  generateEphemeralTlsIdentity,
+  normalizeSha256Fingerprint,
+} from "./TlsSecurityLayer";
+import {
   type CancelTransferResponse,
   CancelTransferRequestSchema,
+  type FavoritePeer,
+  FavoritePeerSchema,
   InsufficientStorageError,
+  isValidTransferPin,
   PinInvalidError,
+  PinRateLimitedError,
   type PrepareUploadRequest,
   PrepareUploadRequestSchema,
   type PrepareUploadResponse,
@@ -16,11 +25,15 @@ import {
   TransferAbortedError,
   type TransferFileMetadata,
   type TransferInfoResponse,
+  type TransferProtocolScheme,
   type TransferSessionStatus,
   type UploadResponse,
   USHARE_API_PREFIX,
   USHARE_CHUNK_SIZE_BYTES,
   USHARE_DISK_SAFETY_MULTIPLIER,
+  USHARE_PIN_LOCKOUT_MS,
+  USHARE_PIN_MAX_ATTEMPTS,
+  USHARE_PIN_WINDOW_MS,
   USHARE_PORT,
   sanitizeCrossOsFileName,
 } from "./TransferProtocol.schema";
@@ -28,9 +41,155 @@ import {
 const MAX_HTTP_HEADER_BYTES = 64 * 1024;
 const MAX_JSON_CONTROL_BODY_BYTES = 2 * 1024 * 1024;
 const DEFAULT_SESSION_TTL_MS = 15 * 60 * 1000;
+const FAVORITES_STORAGE_FILE = "ushare-favorites.json";
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
+
+export interface PinRateLimitConfig {
+  readonly maxAttempts?: number;
+  readonly windowMs?: number;
+  readonly lockoutMs?: number;
+  readonly now?: () => number;
+}
+
+export interface PinRateLimitCheckResult {
+  readonly allowed: boolean;
+  readonly lockedUntil: number | null;
+  readonly retryAfterSeconds: number;
+  readonly remainingAttempts: number;
+}
+
+export interface PinAttemptRateLimiter {
+  readonly checkStatus: (peerIp: string) => PinRateLimitCheckResult;
+  readonly recordFailure: (peerIp: string) => PinRateLimitCheckResult;
+  readonly recordSuccess: (peerIp: string) => void;
+  readonly reset: (peerIp?: string) => void;
+}
+
+interface PinAttemptBucket {
+  failures: number[];
+  lockedUntil: number | null;
+}
+
+function normalizeLimiterIp(ip: string): string {
+  const cleaned = ip.trim();
+  return cleaned.length > 0 ? cleaned : "unknown";
+}
+
+/**
+ * In-memory sliding-window PIN brute-force rate limiter.
+ * Locks out offending peer IPs for 60s after 5 failed attempts within the sliding window.
+ */
+export function createPinRateLimiter(
+  config?: PinRateLimitConfig,
+): PinAttemptRateLimiter {
+  const maxAttempts = Math.max(1, config?.maxAttempts ?? USHARE_PIN_MAX_ATTEMPTS);
+  const windowMs = Math.max(1_000, config?.windowMs ?? USHARE_PIN_WINDOW_MS);
+  const lockoutMs = Math.max(1_000, config?.lockoutMs ?? USHARE_PIN_LOCKOUT_MS);
+  const nowFn = config?.now ?? (() => Date.now());
+  const buckets = new Map<string, PinAttemptBucket>();
+
+  const getPrunedBucket = (key: string, now: number): PinAttemptBucket => {
+    let bucket = buckets.get(key);
+    if (bucket === undefined) {
+      bucket = { failures: [], lockedUntil: null };
+      buckets.set(key, bucket);
+    }
+    if (bucket.lockedUntil !== null && now >= bucket.lockedUntil) {
+      bucket.lockedUntil = null;
+      bucket.failures = [];
+    }
+    const cutoff = now - windowMs;
+    if (bucket.failures.length > 0) {
+      bucket.failures = bucket.failures.filter((ts) => ts > cutoff);
+    }
+    return bucket;
+  };
+
+  const checkStatus = (peerIp: string): PinRateLimitCheckResult => {
+    const key = normalizeLimiterIp(peerIp);
+    const now = nowFn();
+    const bucket = getPrunedBucket(key, now);
+    if (bucket.lockedUntil !== null && bucket.lockedUntil > now) {
+      return {
+        allowed: false,
+        lockedUntil: bucket.lockedUntil,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((bucket.lockedUntil - now) / 1000),
+        ),
+        remainingAttempts: 0,
+      };
+    }
+    return {
+      allowed: true,
+      lockedUntil: null,
+      retryAfterSeconds: 0,
+      remainingAttempts: Math.max(0, maxAttempts - bucket.failures.length),
+    };
+  };
+
+  const recordFailure = (peerIp: string): PinRateLimitCheckResult => {
+    const key = normalizeLimiterIp(peerIp);
+    const now = nowFn();
+    const bucket = getPrunedBucket(key, now);
+    if (bucket.lockedUntil !== null && bucket.lockedUntil > now) {
+      return {
+        allowed: false,
+        lockedUntil: bucket.lockedUntil,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((bucket.lockedUntil - now) / 1000),
+        ),
+        remainingAttempts: 0,
+      };
+    }
+    bucket.failures.push(now);
+    if (bucket.failures.length >= maxAttempts) {
+      bucket.lockedUntil = now + lockoutMs;
+      return {
+        allowed: false,
+        lockedUntil: bucket.lockedUntil,
+        retryAfterSeconds: Math.max(1, Math.ceil(lockoutMs / 1000)),
+        remainingAttempts: 0,
+      };
+    }
+    return {
+      allowed: true,
+      lockedUntil: null,
+      retryAfterSeconds: 0,
+      remainingAttempts: Math.max(0, maxAttempts - bucket.failures.length),
+    };
+  };
+
+  const recordSuccess = (peerIp: string): void => {
+    buckets.delete(normalizeLimiterIp(peerIp));
+  };
+
+  const reset = (peerIp?: string): void => {
+    if (peerIp === undefined) {
+      buckets.clear();
+    } else {
+      buckets.delete(normalizeLimiterIp(peerIp));
+    }
+  };
+
+  return {
+    checkStatus,
+    recordFailure,
+    recordSuccess,
+    reset,
+  };
+}
+
+function normalizeFavoriteKey(fingerprint: string): string {
+  const normalizedHex = normalizeSha256Fingerprint(fingerprint);
+  if (normalizedHex.length > 0) {
+    return normalizedHex;
+  }
+  return fingerprint.trim().toUpperCase();
+}
 
 /**
  * Valid deterministic transitions for LAN transfer sessions.
@@ -407,6 +566,7 @@ export interface TransferSession {
   readonly totalBytes: number;
   readonly bytesReceived: number;
   readonly files: Readonly<Record<string, IncomingFileState>>;
+  readonly autoAcceptedByFavorite?: boolean | undefined;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -416,16 +576,27 @@ export interface TransferServerStartOptions {
   readonly host?: string;
   readonly pin?: string;
   readonly autoAccept?: boolean;
+  readonly quickSaveFavorites?: boolean;
+  readonly enableTls?: boolean;
+  readonly tlsKeyBits?: number;
+  readonly pinLockoutNowFn?: () => number;
   readonly exportDirectoryUri?: string;
+}
+
+export interface TransferServerStartResult {
+  readonly port: number;
+  readonly protocol: TransferProtocolScheme;
+  readonly fingerprint: string;
 }
 
 export interface TransferServerServiceShape {
   readonly startServer: (
     localInfo: TransferInfoResponse,
     options?: TransferServerStartOptions,
-  ) => Effect.Effect<{ readonly port: number }, TransferAbortedError>;
+  ) => Effect.Effect<TransferServerStartResult, TransferAbortedError>;
   readonly stopServer: Effect.Effect<void, never>;
   readonly isRunning: Effect.Effect<boolean, never>;
+  readonly getActiveTlsIdentity: Effect.Effect<EphemeralTlsIdentity | null, never>;
   readonly respondToRequest: (
     sessionId: string,
     accept: boolean,
@@ -436,6 +607,16 @@ export interface TransferServerServiceShape {
   ) => Effect.Effect<CancelTransferResponse, TransferAbortedError>;
   readonly getSessions: Effect.Effect<readonly TransferSession[], never>;
   readonly sessionChangesStream: Stream.Stream<readonly TransferSession[]>;
+  readonly loadFavoritePeers: Effect.Effect<readonly FavoritePeer[], never>;
+  readonly addFavoritePeer: (
+    peer: Omit<FavoritePeer, "addedAt"> & { readonly addedAt?: number },
+  ) => Effect.Effect<readonly FavoritePeer[], never>;
+  readonly removeFavoritePeer: (
+    fingerprint: string,
+  ) => Effect.Effect<readonly FavoritePeer[], never>;
+  readonly getFavoritePeers: Effect.Effect<readonly FavoritePeer[], never>;
+  readonly isFavoritePeer: (fingerprint: string) => Effect.Effect<boolean, never>;
+  readonly favoritesChangesStream: Stream.Stream<readonly FavoritePeer[]>;
 }
 
 export class TransferServerService extends Context.Service<
@@ -472,20 +653,26 @@ function writeHttpJsonResponse(
   statusCode: number,
   statusText: string,
   payload: unknown,
+  extraHeaders?: Readonly<Record<string, string>>,
 ): void {
   if (socket.destroyed) {
     return;
   }
   const json = JSON.stringify(payload);
   const bodyBytes = utf8Encoder.encode(json);
-  const headers = [
+  const headerLines = [
     `HTTP/1.1 ${statusCode} ${statusText}`,
     "Content-Type: application/json; charset=utf-8",
     `Content-Length: ${bodyBytes.byteLength}`,
     "Connection: close",
-    "",
-    "",
-  ].join("\r\n");
+  ];
+  if (extraHeaders !== undefined) {
+    for (const [k, v] of Object.entries(extraHeaders)) {
+      headerLines.push(`${k}: ${v}`);
+    }
+  }
+  headerLines.push("", "");
+  const headers = headerLines.join("\r\n");
 
   try {
     socket.write(headers);
@@ -598,10 +785,89 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
   Effect.sync(() => {
     const sessions = new Map<string, InternalSessionRecord>();
     const listeners = new Set<(snapshot: readonly TransferSession[]) => void>();
+    const favoritePeers = new Map<string, FavoritePeer>();
+    const favoriteListeners = new Set<(snapshot: readonly FavoritePeer[]) => void>();
+    let pinRateLimiter = createPinRateLimiter();
     let activeServer: Server | null = null;
+    let activeTlsIdentity: EphemeralTlsIdentity | null = null;
     let activeLocalInfo: TransferInfoResponse | null = null;
     let activeOptions: TransferServerStartOptions = {};
     let expiryTimer: ReturnType<typeof setInterval> | null = null;
+    let favoritesLoaded = false;
+
+    const getFavoritesSnapshot = (): readonly FavoritePeer[] =>
+      Array.from(favoritePeers.values()).sort((a, b) => b.addedAt - a.addedAt);
+
+    const notifyFavoritesListeners = () => {
+      const snapshot = getFavoritesSnapshot();
+      for (const listener of favoriteListeners) {
+        listener(snapshot);
+      }
+    };
+
+    const loadFavoritesFromDiskAsync = async (): Promise<readonly FavoritePeer[]> => {
+      try {
+        const file = new File(Paths.document, FAVORITES_STORAGE_FILE);
+        if (!file.exists) {
+          favoritesLoaded = true;
+          return getFavoritesSnapshot();
+        }
+        const reader = file.open(FileMode.ReadOnly);
+        const chunks: Uint8Array[] = [];
+        try {
+          while (true) {
+            const part = await reader.readBytes(USHARE_CHUNK_SIZE_BYTES);
+            if (part.byteLength === 0) break;
+            chunks.push(part);
+          }
+        } finally {
+          try {
+            reader.close();
+          } catch {
+            // Ignore handle close cleanup errors.
+          }
+        }
+        const total = chunks.reduce((acc, c) => acc + c.byteLength, 0);
+        const rawJson = JSON.parse(
+          utf8Decoder.decode(concatChunks(chunks, total)),
+        ) as unknown;
+        const decoded = Schema.decodeUnknownResult(Schema.Array(FavoritePeerSchema))(
+          rawJson,
+        );
+        if (Result.isSuccess(decoded)) {
+          favoritePeers.clear();
+          for (const item of decoded.success) {
+            favoritePeers.set(normalizeFavoriteKey(item.fingerprint), item);
+          }
+        }
+      } catch {
+        // Treat unreadable or absent favorites file as empty trusted list.
+      }
+      favoritesLoaded = true;
+      notifyFavoritesListeners();
+      return getFavoritesSnapshot();
+    };
+
+    const persistFavoritesToDiskSync = (): void => {
+      try {
+        const file = new File(Paths.document, FAVORITES_STORAGE_FILE);
+        file.create({ intermediates: true, overwrite: true });
+        const writer = file.open(FileMode.Truncate);
+        try {
+          writer.writeBytes(
+            utf8Encoder.encode(JSON.stringify(getFavoritesSnapshot())),
+          );
+        } finally {
+          try {
+            writer.close();
+          } catch {
+            // Ignore writer close cleanup errors.
+          }
+        }
+      } catch {
+        // Keep in-memory state consistent even if disk write fails in sandboxed tests.
+      }
+    };
 
     const getSnapshot = (): readonly TransferSession[] =>
       Array.from(sessions.values())
@@ -706,6 +972,15 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
           // Ignore TCP server teardown error.
         }
       }
+
+      if (activeTlsIdentity !== null) {
+        try {
+          activeTlsIdentity.dispose();
+        } catch {
+          // Ignore TLS keystore cleanup error.
+        }
+        activeTlsIdentity = null;
+      }
     };
 
     const handlePrepareUpload = async (
@@ -715,7 +990,12 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       readonly status: number;
       readonly statusText: string;
       readonly payload: unknown;
+      readonly headers?: Readonly<Record<string, string>>;
     }> => {
+      if (!favoritesLoaded) {
+        await loadFavoritesFromDiskAsync();
+      }
+
       let parsedJson: unknown;
       try {
         parsedJson = JSON.parse(utf8Decoder.decode(rawBody));
@@ -741,19 +1021,66 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
 
       const reqBody: PrepareUploadRequest = decoded.success;
 
-      if (
-        activeOptions.pin !== undefined &&
-        activeOptions.pin.length > 0 &&
-        reqBody.pin !== activeOptions.pin
-      ) {
-        const pinError = new PinInvalidError({
-          message: "Transfer rejected: invalid or missing PIN.",
-        });
-        return {
-          status: 401,
-          statusText: "Unauthorized",
-          payload: { error: pinError._tag, message: pinError.message },
-        };
+      if (activeOptions.pin !== undefined && activeOptions.pin.length > 0) {
+        const preCheck = pinRateLimiter.checkStatus(senderIp);
+        if (!preCheck.allowed && preCheck.lockedUntil !== null) {
+          const lockedErr = new PinRateLimitedError({
+            peerIp: senderIp,
+            retryAfterSeconds: preCheck.retryAfterSeconds,
+            lockedUntil: preCheck.lockedUntil,
+            message: `Too many invalid PIN attempts from ${senderIp}. Retry after ${preCheck.retryAfterSeconds}s.`,
+          });
+          return {
+            status: 429,
+            statusText: "Too Many Requests",
+            headers: { "Retry-After": String(preCheck.retryAfterSeconds) },
+            payload: {
+              error: lockedErr._tag,
+              retryAfterSeconds: lockedErr.retryAfterSeconds,
+              lockedUntil: lockedErr.lockedUntil,
+              message: lockedErr.message,
+            },
+          };
+        }
+
+        if (reqBody.pin !== activeOptions.pin) {
+          const failureState = pinRateLimiter.recordFailure(senderIp);
+          if (!failureState.allowed && failureState.lockedUntil !== null) {
+            const lockedErr = new PinRateLimitedError({
+              peerIp: senderIp,
+              retryAfterSeconds: failureState.retryAfterSeconds,
+              lockedUntil: failureState.lockedUntil,
+              message: `Too many invalid PIN attempts from ${senderIp}. Locked out for ${failureState.retryAfterSeconds}s.`,
+            });
+            return {
+              status: 429,
+              statusText: "Too Many Requests",
+              headers: { "Retry-After": String(failureState.retryAfterSeconds) },
+              payload: {
+                error: lockedErr._tag,
+                retryAfterSeconds: lockedErr.retryAfterSeconds,
+                lockedUntil: lockedErr.lockedUntil,
+                message: lockedErr.message,
+              },
+            };
+          }
+
+          const pinError = new PinInvalidError({
+            message: `Transfer rejected: invalid or missing PIN (${failureState.remainingAttempts} attempts remaining).`,
+            remainingAttempts: failureState.remainingAttempts,
+          });
+          return {
+            status: 401,
+            statusText: "Unauthorized",
+            payload: {
+              error: pinError._tag,
+              remainingAttempts: pinError.remainingAttempts,
+              message: pinError.message,
+            },
+          };
+        }
+
+        pinRateLimiter.recordSuccess(senderIp);
       }
 
       const entries = Object.entries(reqBody.files);
@@ -822,6 +1149,12 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       }
 
       const now = Date.now();
+      const quickSaveEnabled = activeOptions.quickSaveFavorites ?? true;
+      const isFavoriteSender = favoritePeers.has(
+        normalizeFavoriteKey(reqBody.info.fingerprint),
+      );
+      const autoAcceptedByFavorite = quickSaveEnabled && isFavoriteSender;
+
       const initialSession: TransferSession = {
         sessionId,
         sender: reqBody.info,
@@ -830,6 +1163,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
         totalBytes,
         bytesReceived: 0,
         files: fileStates,
+        autoAcceptedByFavorite,
         createdAt: now,
         updatedAt: now,
       };
@@ -843,7 +1177,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       sessions.set(sessionId, record);
       notifyListeners();
 
-      const autoAccept = activeOptions.autoAccept ?? true;
+      const autoAccept = (activeOptions.autoAccept ?? true) || autoAcceptedByFavorite;
       let accepted = autoAccept;
       if (!autoAccept) {
         accepted = await new Promise<boolean>((resolve) => {
@@ -956,12 +1290,17 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
       let requestFailed = false;
       let responseSent = false;
 
-      const sendOnce = (status: number, statusText: string, payload: unknown) => {
+      const sendOnce = (
+        status: number,
+        statusText: string,
+        payload: unknown,
+        extraHeaders?: Readonly<Record<string, string>>,
+      ) => {
         if (responseSent) {
           return;
         }
         responseSent = true;
-        writeHttpJsonResponse(socket, status, statusText, payload);
+        writeHttpJsonResponse(socket, status, statusText, payload, extraHeaders);
       };
 
       const abortActiveUpload = () => {
@@ -1172,7 +1511,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
             const fullBody = concatChunks(jsonChunks, jsonBytes);
             jsonChunks = [];
             const res = await handlePrepareUpload(fullBody, senderIp);
-            sendOnce(res.status, res.statusText, res.payload);
+            sendOnce(res.status, res.statusText, res.payload, res.headers);
             return;
           }
 
@@ -1324,20 +1663,83 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
     const startServer = (
       localInfo: TransferInfoResponse,
       options?: TransferServerStartOptions,
-    ): Effect.Effect<{ readonly port: number }, TransferAbortedError> =>
+    ): Effect.Effect<TransferServerStartResult, TransferAbortedError> =>
       Effect.gen(function* () {
         stopServerSync();
 
-        activeLocalInfo = localInfo;
+        if (
+          options?.pin !== undefined &&
+          options.pin.length > 0 &&
+          !isValidTransferPin(options.pin)
+        ) {
+          return yield* Effect.fail(
+            new TransferAbortedError({
+              sessionId: "server",
+              reason: "invalid-pin-format",
+              message: "Transfer PIN must contain strictly 4 to 6 numeric digits.",
+            }),
+          );
+        }
+
+        pinRateLimiter = createPinRateLimiter(
+          options?.pinLockoutNowFn !== undefined
+            ? { now: options.pinLockoutNowFn }
+            : undefined,
+        );
         activeOptions = options ?? {};
+
+        if (!favoritesLoaded) {
+          yield* Effect.promise(() => loadFavoritesFromDiskAsync());
+        }
+
+        const enableTls = options?.enableTls ?? true;
+        let resolvedProtocol: TransferProtocolScheme = localInfo.protocol;
+        let resolvedFingerprint = localInfo.fingerprint;
+        let tlsIdentity: EphemeralTlsIdentity | null = null;
+
+        if (enableTls) {
+          tlsIdentity = yield* Effect.tryPromise({
+            try: () =>
+              generateEphemeralTlsIdentity({
+                commonName: localInfo.alias,
+                ...(options?.tlsKeyBits !== undefined
+                  ? { keyBits: options.tlsKeyBits }
+                  : {}),
+              }),
+            catch: (error) =>
+              new TransferAbortedError({
+                sessionId: "server",
+                reason: "tls-keygen-failed",
+                message: `Failed to generate session TLS certificate: ${String(error)}`,
+              }),
+          });
+          activeTlsIdentity = tlsIdentity;
+          resolvedProtocol = "https";
+          resolvedFingerprint = tlsIdentity.fingerprint;
+        }
+
         const listenPort = options?.port ?? localInfo.port ?? USHARE_PORT;
         const listenHost = options?.host ?? "0.0.0.0";
+
+        activeLocalInfo = {
+          ...localInfo,
+          port: listenPort,
+          protocol: resolvedProtocol,
+          fingerprint: resolvedFingerprint,
+          requiresPin: options?.pin !== undefined && options.pin.length > 0,
+        };
 
         const boundPort = yield* Effect.tryPromise({
           try: () =>
             new Promise<number>((resolve, reject) => {
               let settled = false;
-              const server = TcpSocket.createServer(handleTcpConnection);
+              const server: Server =
+                tlsIdentity !== null
+                  ? TcpSocket.createTLSServer(
+                      { keystore: { uri: tlsIdentity.keystoreUri } },
+                      handleTcpConnection,
+                    )
+                  : TcpSocket.createServer(handleTcpConnection);
 
               server.on("error", (err: Error) => {
                 if (!settled) {
@@ -1357,6 +1759,12 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
                   activeServer = server;
                   const addr = server.address();
                   const resolvedPort = addr?.port ?? listenPort;
+                  if (activeLocalInfo !== null) {
+                    activeLocalInfo = {
+                      ...activeLocalInfo,
+                      port: resolvedPort,
+                    };
+                  }
                   if (!settled) {
                     settled = true;
                     resolve(resolvedPort);
@@ -1368,7 +1776,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
             new TransferAbortedError({
               sessionId: "server",
               reason: "tcp-server-listen-failed",
-              message: `Failed to start uShare TCP server on ${listenHost}:${listenPort}: ${String(error)}`,
+              message: `Failed to start uShare ${resolvedProtocol.toUpperCase()} server on ${listenHost}:${listenPort}: ${String(error)}`,
             }),
         });
 
@@ -1384,7 +1792,11 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
           }
         }, 60_000);
 
-        return { port: boundPort };
+        return {
+          port: boundPort,
+          protocol: resolvedProtocol,
+          fingerprint: resolvedFingerprint,
+        };
       });
 
     const stopServer: Effect.Effect<void, never> = Effect.sync(() => {
@@ -1394,6 +1806,9 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
     const isRunning: Effect.Effect<boolean, never> = Effect.sync(
       () => activeServer !== null,
     );
+
+    const getActiveTlsIdentity: Effect.Effect<EphemeralTlsIdentity | null, never> =
+      Effect.sync(() => activeTlsIdentity);
 
     const respondToRequest = (
       sessionId: string,
@@ -1490,14 +1905,87 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
         }),
       );
 
+    const loadFavoritePeers: Effect.Effect<readonly FavoritePeer[], never> =
+      Effect.promise(() => loadFavoritesFromDiskAsync());
+
+    const addFavoritePeer = (
+      peer: Omit<FavoritePeer, "addedAt"> & { readonly addedAt?: number },
+    ): Effect.Effect<readonly FavoritePeer[], never> =>
+      Effect.gen(function* () {
+        if (!favoritesLoaded) {
+          yield* Effect.promise(() => loadFavoritesFromDiskAsync());
+        }
+        const entry: FavoritePeer = {
+          fingerprint: peer.fingerprint,
+          alias: peer.alias,
+          deviceModel: peer.deviceModel,
+          os: peer.os,
+          addedAt: peer.addedAt ?? Date.now(),
+        };
+        favoritePeers.set(normalizeFavoriteKey(entry.fingerprint), entry);
+        persistFavoritesToDiskSync();
+        notifyFavoritesListeners();
+        return getFavoritesSnapshot();
+      });
+
+    const removeFavoritePeer = (
+      fingerprint: string,
+    ): Effect.Effect<readonly FavoritePeer[], never> =>
+      Effect.gen(function* () {
+        if (!favoritesLoaded) {
+          yield* Effect.promise(() => loadFavoritesFromDiskAsync());
+        }
+        favoritePeers.delete(normalizeFavoriteKey(fingerprint));
+        persistFavoritesToDiskSync();
+        notifyFavoritesListeners();
+        return getFavoritesSnapshot();
+      });
+
+    const getFavoritePeers: Effect.Effect<readonly FavoritePeer[], never> =
+      Effect.gen(function* () {
+        if (!favoritesLoaded) {
+          yield* Effect.promise(() => loadFavoritesFromDiskAsync());
+        }
+        return getFavoritesSnapshot();
+      });
+
+    const isFavoritePeer = (fingerprint: string): Effect.Effect<boolean, never> =>
+      Effect.gen(function* () {
+        if (!favoritesLoaded) {
+          yield* Effect.promise(() => loadFavoritesFromDiskAsync());
+        }
+        return favoritePeers.has(normalizeFavoriteKey(fingerprint));
+      });
+
+    const favoritesChangesStream: Stream.Stream<readonly FavoritePeer[]> =
+      Stream.callback<readonly FavoritePeer[]>((queue) =>
+        Effect.sync(() => {
+          const listener = (snapshot: readonly FavoritePeer[]) => {
+            Queue.offerUnsafe(queue, snapshot);
+          };
+          favoriteListeners.add(listener);
+          Queue.offerUnsafe(queue, getFavoritesSnapshot());
+          return Effect.sync(() => {
+            favoriteListeners.delete(listener);
+          });
+        }),
+      );
+
     return {
       startServer,
       stopServer,
       isRunning,
+      getActiveTlsIdentity,
       respondToRequest,
       cancelSession,
       getSessions,
       sessionChangesStream,
+      loadFavoritePeers,
+      addFavoritePeer,
+      removeFavoritePeer,
+      getFavoritePeers,
+      isFavoritePeer,
+      favoritesChangesStream,
     };
   }),
 );

@@ -3,6 +3,11 @@ import * as Network from "expo-network";
 import UdpSockets from "react-native-udp";
 import type UdpSocket from "react-native-udp/lib/types/UdpSocket";
 import {
+  connectPinnedTlsSocket,
+  exchangeJsonOverPinnedTlsSocket,
+  normalizeSha256Fingerprint,
+} from "./TlsSecurityLayer";
+import {
   CertificateMismatchError,
   MulticastBlockedError,
   type PeerAnnouncement,
@@ -578,32 +583,70 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
         const timeoutMs = options?.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
         const endpoint = buildInfoEndpointUrl(trimmedIp, port, protocol);
 
-        const rawJson = yield* Effect.tryPromise({
-          try: async () => {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
-            try {
-              const response = await fetch(endpoint, {
-                method: "GET",
-                headers: { Accept: "application/json" },
-                signal: controller.signal,
-              });
-              if (!response.ok) {
-                throw new Error(`HTTP ${response.status} from ${endpoint}`);
+        let rawJson: unknown;
+        if (protocol === "https" && options?.expectedFingerprint !== undefined) {
+          const tlsSocket = yield* connectPinnedTlsSocket({
+            host: trimmedIp,
+            port,
+            expectedFingerprint: options.expectedFingerprint,
+            timeoutMs,
+          });
+          rawJson = yield* Effect.tryPromise({
+            try: async () => {
+              try {
+                const res = await exchangeJsonOverPinnedTlsSocket(tlsSocket, {
+                  method: "GET",
+                  path: `${USHARE_API_PREFIX}/info`,
+                  hostHeader: `${trimmedIp}:${port}`,
+                });
+                if (res.status < 200 || res.status >= 300) {
+                  throw new Error(`HTTP ${res.status} from ${endpoint}`);
+                }
+                return res.body;
+              } finally {
+                try {
+                  tlsSocket.destroy();
+                } catch {
+                  // Ignore socket close error after probe.
+                }
               }
-              return (await response.json()) as unknown;
-            } finally {
-              clearTimeout(timer);
-            }
-          },
-          catch: (error) =>
-            new MulticastBlockedError({
-              interfaceIp: trimmedIp,
-              reason: "manual-probe-unreachable",
-              message: `Could not reach uShare peer at ${endpoint}: ${String(error)}`,
-              cause: error,
-            }),
-        });
+            },
+            catch: (error) =>
+              new MulticastBlockedError({
+                interfaceIp: trimmedIp,
+                reason: "manual-probe-unreachable",
+                message: `Could not reach pinned TLS peer at ${endpoint}: ${String(error)}`,
+                cause: error,
+              }),
+          });
+        } else {
+          rawJson = yield* Effect.tryPromise({
+            try: async () => {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), timeoutMs);
+              try {
+                const response = await fetch(endpoint, {
+                  method: "GET",
+                  headers: { Accept: "application/json" },
+                  signal: controller.signal,
+                });
+                if (!response.ok) {
+                  throw new Error(`HTTP ${response.status} from ${endpoint}`);
+                }
+                return (await response.json()) as unknown;
+              } finally {
+                clearTimeout(timer);
+              }
+            },
+            catch: (error) =>
+              new MulticastBlockedError({
+                interfaceIp: trimmedIp,
+                reason: "manual-probe-unreachable",
+                message: `Could not reach uShare peer at ${endpoint}: ${String(error)}`,
+                cause: error,
+              }),
+          });
+        }
 
         const decodedResult = Schema.decodeUnknownResult(TransferInfoResponseSchema)(
           rawJson,
@@ -620,18 +663,19 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
         }
 
         const info = decodedResult.success;
-        if (
-          options?.expectedFingerprint !== undefined &&
-          options.expectedFingerprint !== info.fingerprint
-        ) {
-          return yield* Effect.fail(
-            new CertificateMismatchError({
-              peerIp: trimmedIp,
-              expectedFingerprint: options.expectedFingerprint,
-              actualFingerprint: info.fingerprint,
-              message: `Peer identity fingerprint mismatch at ${trimmedIp}.`,
-            }),
-          );
+        if (options?.expectedFingerprint !== undefined) {
+          const expectedFp = normalizeSha256Fingerprint(options.expectedFingerprint);
+          const actualFp = normalizeSha256Fingerprint(info.fingerprint);
+          if (expectedFp !== actualFp) {
+            return yield* Effect.fail(
+              new CertificateMismatchError({
+                peerIp: trimmedIp,
+                expectedFingerprint: options.expectedFingerprint,
+                actualFingerprint: info.fingerprint,
+                message: `Peer identity fingerprint mismatch at ${trimmedIp}.`,
+              }),
+            );
+          }
         }
 
         const peer = peerFromInfoResponse(info, trimmedIp, Date.now());

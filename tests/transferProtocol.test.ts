@@ -230,6 +230,10 @@ vi.mock("expo-device", () => ({
   },
 }));
 
+vi.mock("expo-crypto", () => ({
+  getRandomBytes: (count: number) => new Uint8Array(count),
+}));
+
 vi.mock("expo-network", () => ({
   NetworkStateType: {
     NONE: "NONE",
@@ -717,6 +721,7 @@ describe("uShare TransferServerLayer", () => {
           port: USHARE_PORT,
           pin: "4821",
           autoAccept: true,
+          enableTls: false,
         });
 
         const tcpServer = mockTcpServers[0]!;

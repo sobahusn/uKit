@@ -9,6 +9,11 @@ export const USHARE_DISK_SAFETY_MULTIPLIER = 1.1;
 export const USHARE_PROTOCOL_VERSION = "1.0";
 export const USHARE_API_PREFIX = "/api/ushare/v1";
 export const MAX_FILENAME_UTF8_BYTES = 255;
+export const USHARE_PIN_MIN_LENGTH = 4;
+export const USHARE_PIN_MAX_LENGTH = 6;
+export const USHARE_PIN_MAX_ATTEMPTS = 5;
+export const USHARE_PIN_WINDOW_MS = 60_000;
+export const USHARE_PIN_LOCKOUT_MS = 60_000;
 
 export const DeviceOsSchema = Schema.Literals([
   "android",
@@ -173,6 +178,25 @@ export const CancelTransferResponseSchema = Schema.Struct({
 export type CancelTransferResponse = typeof CancelTransferResponseSchema.Type;
 
 /**
+ * Trusted peer persisted for Quick Save auto-accept transfers.
+ */
+export const FavoritePeerSchema = Schema.Struct({
+  fingerprint: Schema.String,
+  alias: Schema.String,
+  deviceModel: Schema.String,
+  os: DeviceOsSchema,
+  addedAt: Schema.Number,
+});
+export type FavoritePeer = typeof FavoritePeerSchema.Type;
+
+/**
+ * Validates that an optional transfer PIN strictly consists of 4 to 6 ASCII digits.
+ */
+export function isValidTransferPin(pin: string): boolean {
+  return /^\d{4,6}$/.test(pin);
+}
+
+/**
  * Raised when UDP multicast is unavailable or blocked by router AP Isolation.
  */
 export class MulticastBlockedError extends Data.TaggedError(
@@ -210,6 +234,17 @@ export class TransferAbortedError extends Data.TaggedError(
  * Raised when the sender's PIN is missing or fails verification.
  */
 export class PinInvalidError extends Data.TaggedError("PinInvalidError")<{
+  readonly message: string;
+  readonly remainingAttempts?: number | undefined;
+}> {}
+
+/**
+ * Raised when a peer IP exceeds 5 failed PIN attempts and is temporarily locked out.
+ */
+export class PinRateLimitedError extends Data.TaggedError("PinRateLimitedError")<{
+  readonly peerIp: string;
+  readonly retryAfterSeconds: number;
+  readonly lockedUntil: number;
   readonly message: string;
 }> {}
 
