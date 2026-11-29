@@ -2,6 +2,13 @@ import { Story } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("react-native", () => ({
+  Platform: {
+    OS: "android",
+    select: (map: Record<string, unknown>) => map.android ?? map.default,
+  },
+}));
+
 vi.mock("expo-image-manipulator", () => ({
   FlipType: { Horizontal: "horizontal", Vertical: "vertical" },
   SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
@@ -79,6 +86,8 @@ import { HomeEvents, HomeMessage } from "../src/features/home/Home.schema";
 import { HomeComponent } from "../src/features/home/Home.view";
 import {
   LoadSettingsCommand,
+  PickSaveDirectoryCommand,
+  ResetSaveDirectoryCommand,
   SaveSettingsCommand,
   SetThemeCommand,
   SignInGoogleCommand,
@@ -91,6 +100,7 @@ import {
   InspectPdfPagesCommand,
   InspectZipCommand,
   PickImagesCommand,
+  PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
   SaveOutputCommand,
   ShareOutputCommand,
@@ -280,6 +290,23 @@ describe("WorkspaceComponent story", () => {
 
       s.send(WorkspaceMessage.ClickedClearPageSelection());
       expect(s.model.params.splitPageRange).toBe("");
+
+      s.send(
+        WorkspaceMessage.UpdatedOutputFileName({ name: "chapter-one" }),
+      );
+      expect(s.model.params.outputFileName).toBe("chapter-one");
+      expect(s.model.hasCustomOutputName).toBe(true);
+
+      s.send(WorkspaceMessage.ClickedPickSaveDirectory())
+        .expectExact(PickWorkspaceSaveDirectoryCommand)
+        .resolve(
+          PickWorkspaceSaveDirectoryCommand,
+          WorkspaceMessage.SucceededUpdateSaveDirectory({
+            uri: "content://tree/primary%3ADownload%2FuKit",
+            label: "Download/uKit",
+          }),
+        );
+      expect(s.model.saveDirectoryLabel).toBe("Download/uKit");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
@@ -431,6 +458,8 @@ describe("HomeComponent story", () => {
           authUser: null,
           defaultQuality: 85,
           defaultPageSize: "Letter",
+          saveDirectoryUri: null,
+          saveDirectoryLabel: null,
         }),
       );
 
@@ -459,6 +488,8 @@ describe("HomeComponent story", () => {
             authUser: null,
             defaultQuality: 85,
             defaultPageSize: "Letter",
+            saveDirectoryUri: null,
+            saveDirectoryLabel: null,
           }),
         );
 
@@ -549,9 +580,35 @@ describe("SettingsComponent story", () => {
           defaultCompressQuality: 70,
           defaultPdfPageSize: "A4",
           autoDeleteTempAfterShare: false,
+          saveDirectoryUri: null,
+          saveDirectoryLabel: null,
           exportDirectoryUri: "file:///docs/ukit-exports",
         }),
       );
+
+      s.send(SettingsMessage.ClickedPickSaveDirectory())
+        .expectExact(PickSaveDirectoryCommand)
+        .resolve(
+          PickSaveDirectoryCommand,
+          SettingsMessage.SucceededUpdateSaveDirectory({
+            saveDirectoryUri: "content://tree/primary%3ADownload%2FuKit",
+            saveDirectoryLabel: "Download/uKit",
+            exportDirectoryUri: "content://tree/primary%3ADownload%2FuKit",
+          }),
+        );
+      expect(s.model.saveDirectoryLabel).toBe("Download/uKit");
+
+      s.send(SettingsMessage.ClickedResetSaveDirectory())
+        .expectExact(ResetSaveDirectoryCommand)
+        .resolve(
+          ResetSaveDirectoryCommand,
+          SettingsMessage.SucceededUpdateSaveDirectory({
+            saveDirectoryUri: null,
+            saveDirectoryLabel: null,
+            exportDirectoryUri: "file:///docs/ukit-exports",
+          }),
+        );
+      expect(s.model.saveDirectoryUri).toBeNull();
 
       s.send(SettingsMessage.SelectedTheme({ themeId: "sage-forest" }))
         .expectExact(SetThemeCommand)

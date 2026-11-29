@@ -6,6 +6,13 @@ const mockLegacyRead = vi.hoisted(() => vi.fn());
 const mockFileBytes = vi.hoisted(() => vi.fn());
 const mockGenerateAllPages = vi.hoisted(() => vi.fn());
 
+vi.mock("react-native", () => ({
+  Platform: {
+    OS: "android",
+    select: (map: Record<string, unknown>) => map.android ?? map.default,
+  },
+}));
+
 vi.mock("expo-image-manipulator", () => ({
   FlipType: { Horizontal: "horizontal", Vertical: "vertical" },
   SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
@@ -67,6 +74,8 @@ import {
   bytesToBase64,
   FileSystemLive,
   FileSystemService,
+  formatSaveDirectoryLabel,
+  resolveOutputFileName,
 } from "../src/core/FileSystemLayer";
 
 describe("EnginesLayer helpers", () => {
@@ -211,5 +220,24 @@ describe("EnginesLayer helpers", () => {
       { pageNumber: 1, uri: "file:///cache/p1.jpg", width: 240, height: 320 },
       { pageNumber: 2, uri: "file:///cache/p2.jpg", width: 240, height: 320 },
     ]);
+  });
+
+  it("sanitizes custom output filenames while preserving extension and formats save directory labels", () => {
+    expect(resolveOutputFileName("my final report", "ukit-merged.pdf")).toBe(
+      "my_final_report.pdf",
+    );
+    expect(resolveOutputFileName("my-report.pdf", "ukit-merged.pdf")).toBe(
+      "my-report.pdf",
+    );
+    expect(resolveOutputFileName("   ", "ukit-merged.pdf")).toBe(
+      "ukit-merged.pdf",
+    );
+
+    expect(formatSaveDirectoryLabel(null)).toBe("Default Downloads");
+    expect(
+      formatSaveDirectoryLabel(
+        "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FuKit",
+      ),
+    ).toBe("Download/uKit");
   });
 });

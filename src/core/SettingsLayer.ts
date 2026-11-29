@@ -12,6 +12,8 @@ export interface LocalSettings {
   readonly defaultCompressQuality: number;
   readonly defaultPdfPageSize: DefaultPdfPageSize;
   readonly autoDeleteTempAfterShare: boolean;
+  readonly saveDirectoryUri: string | null;
+  readonly saveDirectoryLabel: string | null;
 }
 
 export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
@@ -21,6 +23,8 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   defaultCompressQuality: 70,
   defaultPdfPageSize: "A4",
   autoDeleteTempAfterShare: false,
+  saveDirectoryUri: null,
+  saveDirectoryLabel: null,
 };
 
 let activeThemeId: ThemeId = DEFAULT_LOCAL_SETTINGS.themeId;
@@ -63,6 +67,10 @@ export interface SettingsServiceShape {
     next: LocalSettings,
   ) => Effect.Effect<LocalSettings, FileSystemError>;
   readonly setTheme: (themeId: ThemeId) => Effect.Effect<LocalSettings, FileSystemError>;
+  readonly setSaveDirectory: (
+    uri: string | null,
+    label: string | null,
+  ) => Effect.Effect<LocalSettings, FileSystemError>;
   readonly getExportDirectoryUri: Effect.Effect<string, never>;
 }
 
@@ -118,6 +126,16 @@ function normalizeSettings(raw: unknown): LocalSettings {
       typeof record.autoDeleteTempAfterShare === "boolean"
         ? record.autoDeleteTempAfterShare
         : DEFAULT_LOCAL_SETTINGS.autoDeleteTempAfterShare,
+    saveDirectoryUri:
+      typeof record.saveDirectoryUri === "string" &&
+      record.saveDirectoryUri.trim().length > 0
+        ? record.saveDirectoryUri
+        : null,
+    saveDirectoryLabel:
+      typeof record.saveDirectoryLabel === "string" &&
+      record.saveDirectoryLabel.trim().length > 0
+        ? record.saveDirectoryLabel
+        : null,
   };
 }
 
@@ -180,9 +198,26 @@ export const SettingsLive: Layer.Layer<
             themeId,
           });
         }),
-      getExportDirectoryUri: Effect.sync(
-        () => new File(Paths.document, "ukit-exports").uri,
-      ),
+      setSaveDirectory: (saveDirectoryUri, saveDirectoryLabel) =>
+        Effect.gen(function* () {
+          const current = yield* loadSettings.pipe(
+            Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
+          );
+          return yield* saveSettings({
+            ...current,
+            saveDirectoryUri,
+            saveDirectoryLabel,
+          });
+        }),
+      getExportDirectoryUri: Effect.gen(function* () {
+        const current = yield* loadSettings.pipe(
+          Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
+        );
+        return (
+          current.saveDirectoryUri ??
+          new File(Paths.document, "ukit-exports").uri
+        );
+      }),
     };
   }),
 );

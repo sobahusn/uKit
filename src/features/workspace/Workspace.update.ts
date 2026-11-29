@@ -6,6 +6,7 @@ import {
 } from "../../core/EnginesLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
 import {
+  extractExtension,
   getAvailableActions,
   type UkitActionId,
 } from "../../utils/mimeDetector";
@@ -15,7 +16,9 @@ import {
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
+  PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
+  ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
   ShareOutputCommand,
 } from "./Workspace.commands";
@@ -72,6 +75,54 @@ function moveItem<T>(
   return copy;
 }
 
+function stripFileExtension(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+export function suggestDefaultOutputName(
+  action: UkitActionId | null,
+  files: readonly WorkspaceFile[],
+): string {
+  const first = files[0];
+  const stem = first ? stripFileExtension(first.name) : "ukit-output";
+  const ext = first ? extractExtension(first.name) : "";
+  const imgExt = ext === "png" || ext === "webp" ? ext : "jpg";
+
+  switch (action) {
+    case "pdf-merge":
+      return "ukit-merged.pdf";
+    case "pdf-split":
+      return `${stem}-split.pdf`;
+    case "pdf-rotate":
+      return `${stem}-rotated.pdf`;
+    case "pdf-watermark":
+      return `${stem}-watermarked.pdf`;
+    case "pdf-to-images":
+      return `${stem}-pages`;
+    case "images-to-pdf":
+      return "ukit-images.pdf";
+    case "image-compress":
+      return `${stem}-compressed.${imgExt}`;
+    case "image-convert":
+      return `${stem}-converted.jpg`;
+    case "image-resize-crop":
+      return `${stem}-edited.jpg`;
+    case "image-strip-exif":
+      return `${stem}-no-exif.${imgExt}`;
+    case "markup-to-pdf":
+      return `${stem}.pdf`;
+    case "zip-compress":
+      return "ukit-archive.zip";
+    case "zip-extract":
+      return stem;
+    case "qr-generate":
+      return "ukit-qr.png";
+    case null:
+      return "";
+  }
+}
+
 function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelType {
   return {
     themeId,
@@ -85,6 +136,9 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     exifSummary: null,
     zipSummary: null,
     params: DEFAULT_ACTION_PARAMS,
+    hasCustomOutputName: false,
+    saveDirectoryUri: null,
+    saveDirectoryLabel: null,
     activeFileName: "",
     totalInputBytes: 0,
     outputs: [],
@@ -106,9 +160,13 @@ export const initWorkspace = WorkspaceDef.init(($) => {
   const props: WorkspacePropsType = $.props;
   const initialFiles = props.initialFiles ?? [];
   const themeId = props.themeId ?? getCurrentThemeId();
-  const baseEmpty = makeEmptyWorkspaceModel(themeId);
+  const baseEmpty: WorkspaceModelType = {
+    ...makeEmptyWorkspaceModel(themeId),
+    saveDirectoryUri: props.defaultSaveDirectoryUri ?? null,
+    saveDirectoryLabel: props.defaultSaveDirectoryLabel ?? null,
+  };
 
-  const params = {
+  const baseParams = {
     ...DEFAULT_ACTION_PARAMS,
     ...(props.defaultQuality !== undefined
       ? { compressQuality: props.defaultQuality }
@@ -126,12 +184,15 @@ export const initWorkspace = WorkspaceDef.init(($) => {
         availableActions: ["qr-generate"],
         selectedAction: "qr-generate",
         lockedToolMode: true,
-        params,
+        params: {
+          ...baseParams,
+          outputFileName: suggestDefaultOutputName("qr-generate", []),
+        },
       });
     }
     return $.set({
       ...baseEmpty,
-      params,
+      params: baseParams,
     });
   }
 
@@ -149,7 +210,10 @@ export const initWorkspace = WorkspaceDef.init(($) => {
     availableActions: [...availableActions],
     selectedAction,
     lockedToolMode: preselected !== null,
-    params,
+    params: {
+      ...baseParams,
+      outputFileName: suggestDefaultOutputName(selectedAction, initialFiles),
+    },
     totalInputBytes: computeTotalBytes(initialFiles),
     errorMessage:
       availableActions.length === 0
@@ -224,6 +288,12 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
             : [],
         exifSummary: null,
         zipSummary: null,
+        params: $.model.hasCustomOutputName
+          ? $.model.params
+          : {
+              ...$.model.params,
+              outputFileName: suggestDefaultOutputName(selectedAction, merged),
+            },
         totalInputBytes: computeTotalBytes(merged),
         outputs: [],
         totalOutputBytes: 0,
@@ -386,6 +456,12 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     SelectedAction: ({ action }) => {
       const step = $.evolve({
         selectedAction: action,
+        params: $.model.hasCustomOutputName
+          ? $.model.params
+          : {
+              ...$.model.params,
+              outputFileName: suggestDefaultOutputName(action, $.model.files),
+            },
         errorMessage: null,
       });
       const singleFile = $.model.files.length === 1 ? $.model.files[0] : undefined;
@@ -477,6 +553,35 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ qrFormat: format }),
       }),
 
+    UpdatedOutputFileName: ({ name }) =>
+      $.evolve({
+        hasCustomOutputName: name.trim().length > 0,
+        params: UiStruct.evolve({ outputFileName: name }),
+      }),
+
+    ClickedPickSaveDirectory: () =>
+      $.evolve({ errorMessage: null, statusNotice: null }).run(
+        PickWorkspaceSaveDirectoryCommand.make(),
+      ),
+
+    ClickedResetSaveDirectory: () =>
+      $.evolve({ errorMessage: null, statusNotice: null }).run(
+        ResetWorkspaceSaveDirectoryCommand.make(),
+      ),
+
+    SucceededUpdateSaveDirectory: ({ uri, label }) =>
+      $.evolve({
+        saveDirectoryUri: uri,
+        saveDirectoryLabel: label,
+        statusNotice:
+          label !== null
+            ? `Save folder set to ${label}.`
+            : "Save folder reset to Default Downloads.",
+      }),
+
+    FailedPickSaveDirectory: ({ reason }) =>
+      $.evolve({ errorMessage: reason }),
+
     ClickedProcess: () => {
       const action = $.model.selectedAction;
       if (action === null) {
@@ -544,9 +649,16 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     FailedShareOutput: ({ reason }) =>
       $.evolve({ errorMessage: reason }),
 
-    ClickedSaveOutput: ({ id, uri, name }) =>
+    ClickedSaveOutput: ({ id, uri, name, mimeType, targetDirUri }) =>
       $.evolve({ errorMessage: null, statusNotice: null }).run(
-        SaveOutputCommand.make({ id, uri, name }),
+        SaveOutputCommand.make({
+          id,
+          uri,
+          name,
+          ...(mimeType !== undefined ? { mimeType } : {}),
+          targetDirUri:
+            targetDirUri !== undefined ? targetDirUri : $.model.saveDirectoryUri,
+        }),
       ),
 
     SucceededSaveOutput: ({ id, savedUri }) =>
@@ -554,7 +666,10 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         outputs: $.model.outputs.map((out) =>
           out.id === id ? { ...out, savedUri } : out,
         ),
-        statusNotice: "Saved to device documents folder.",
+        statusNotice:
+          $.model.saveDirectoryLabel !== null
+            ? `Saved to ${$.model.saveDirectoryLabel}.`
+            : "Saved to Default Downloads.",
       }),
 
     FailedSaveOutput: ({ reason }) =>
@@ -563,7 +678,12 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     ClickedReset: () =>
       $.set({
         ...makeEmptyWorkspaceModel($.model.themeId),
-        params: $.model.params,
+        saveDirectoryUri: $.model.saveDirectoryUri,
+        saveDirectoryLabel: $.model.saveDirectoryLabel,
+        params: {
+          ...$.model.params,
+          outputFileName: "",
+        },
       }),
 
     ClickedClose: () => $.emit(WorkspaceEvents.Closed()),

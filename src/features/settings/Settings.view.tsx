@@ -18,7 +18,9 @@ import {
 } from "../../theme/themes";
 import {
   LoadSettingsCommand,
+  PickSaveDirectoryCommand,
   PurgeAllDataCommand,
+  ResetSaveDirectoryCommand,
   SaveSettingsCommand,
   SignInGithubCommand,
   SignInGoogleCommand,
@@ -579,14 +581,60 @@ export const SettingsComponent = SettingsDef.make({
                       backgroundColor: theme.colors.bg.elevated,
                       borderRadius: layout.radiusMd,
                       padding: 12,
-                      gap: 4,
+                      gap: 10,
                     })
                     .children(
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        })
+                        .children(
+                          h.view
+                            .style({ flex: 1, gap: 2 })
+                            .children(
+                              h.text
+                                .style({ ...typo.bodyMuted, fontWeight: "600" })
+                                .children("Default Save Location"),
+                              h.text
+                                .style({
+                                  ...typo.monoMeta,
+                                  color: theme.colors.accent.primary,
+                                  fontWeight: "700",
+                                })
+                                .prop("numberOfLines", 1)
+                                .prop("ellipsizeMode", "middle")
+                                .children(
+                                  model.saveDirectoryLabel ?? "Default Downloads",
+                                ),
+                            ),
+                          model.saveDirectoryUri !== null
+                            ? m3Chip(h, {
+                                label: "Reset",
+                                compact: true,
+                                theme,
+                                onPress:
+                                  SettingsMessage.ClickedResetSaveDirectory(),
+                              })
+                            : null,
+                        ),
+                      m3Button(h, {
+                        label: h.isRunning(PickSaveDirectoryCommand)
+                          ? "Choosing..."
+                          : "Choose Save Folder",
+                        icon: "FolderOpen",
+                        variant: "outlined",
+                        fullWidth: true,
+                        disabled:
+                          h.isRunning(PickSaveDirectoryCommand) ||
+                          h.isRunning(ResetSaveDirectoryCommand),
+                        theme,
+                        onPress: SettingsMessage.ClickedPickSaveDirectory(),
+                      }),
                       h.text
-                        .style({ ...typo.monoMeta, fontSize: 11 })
-                        .children("LOCAL EXPORT PATH"),
-                      h.text
-                        .style({ ...typo.monoMeta })
+                        .style({ ...typo.monoMeta, fontSize: 10.5 })
                         .prop("numberOfLines", 2)
                         .prop("ellipsizeMode", "middle")
                         .children(model.exportDirectoryUri),

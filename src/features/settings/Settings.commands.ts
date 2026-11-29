@@ -36,6 +36,8 @@ export class LoadSettingsCommand extends Command.Service<LoadSettingsCommand>()(
             defaultCompressQuality: prefs.defaultCompressQuality,
             defaultPdfPageSize: prefs.defaultPdfPageSize,
             autoDeleteTempAfterShare: prefs.autoDeleteTempAfterShare,
+            saveDirectoryUri: prefs.saveDirectoryUri,
+            saveDirectoryLabel: prefs.saveDirectoryLabel,
             exportDirectoryUri,
           });
         });
@@ -53,6 +55,8 @@ export class SaveSettingsCommand extends Command.Service<SaveSettingsCommand>()(
       defaultCompressQuality: Schema.Number,
       defaultPdfPageSize: PdfPageSizeSchema,
       autoDeleteTempAfterShare: Schema.Boolean,
+      saveDirectoryUri: Schema.NullOr(Schema.String),
+      saveDirectoryLabel: Schema.NullOr(Schema.String),
     },
     success: SettingsMessage,
     mode: "switch",
@@ -154,6 +158,80 @@ export class SignOutCommand extends Command.Service<SignOutCommand>()(
             onFailure: (error) =>
               SettingsMessage.FailedSettings({ reason: error.message }),
           }),
+        );
+    }),
+  );
+}
+
+export class PickSaveDirectoryCommand extends Command.Service<PickSaveDirectoryCommand>()(
+  "settings/PickSaveDirectory",
+  {
+    success: SettingsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      const settings = yield* SettingsService;
+      return () =>
+        Effect.gen(function* () {
+          const picked = yield* fs.pickDownloadDirectory;
+          if (picked === null) {
+            const current = yield* settings.loadSettings.pipe(
+              Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
+            );
+            const exportDirectoryUri = yield* settings.getExportDirectoryUri;
+            return SettingsMessage.SucceededUpdateSaveDirectory({
+              saveDirectoryUri: current.saveDirectoryUri,
+              saveDirectoryLabel: current.saveDirectoryLabel,
+              exportDirectoryUri,
+            });
+          }
+          const updated = yield* settings.setSaveDirectory(
+            picked.uri,
+            picked.label,
+          );
+          const exportDirectoryUri = yield* settings.getExportDirectoryUri;
+          return SettingsMessage.SucceededUpdateSaveDirectory({
+            saveDirectoryUri: updated.saveDirectoryUri,
+            saveDirectoryLabel: updated.saveDirectoryLabel,
+            exportDirectoryUri,
+          });
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.succeed(
+              SettingsMessage.FailedSettings({ reason: error.message }),
+            ),
+          ),
+        );
+    }),
+  );
+}
+
+export class ResetSaveDirectoryCommand extends Command.Service<ResetSaveDirectoryCommand>()(
+  "settings/ResetSaveDirectory",
+  {
+    success: SettingsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const settings = yield* SettingsService;
+      return () =>
+        Effect.gen(function* () {
+          const updated = yield* settings.setSaveDirectory(null, null);
+          const exportDirectoryUri = yield* settings.getExportDirectoryUri;
+          return SettingsMessage.SucceededUpdateSaveDirectory({
+            saveDirectoryUri: updated.saveDirectoryUri,
+            saveDirectoryLabel: updated.saveDirectoryLabel,
+            exportDirectoryUri,
+          });
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.succeed(
+              SettingsMessage.FailedSettings({ reason: error.message }),
+            ),
+          ),
         );
     }),
   );

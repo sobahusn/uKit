@@ -23,6 +23,8 @@ function makeInitialHomeModel(): HomeModelType {
     activeCategory: "ALL",
     defaultQuality: 70,
     defaultPageSize: "A4",
+    saveDirectoryUri: null,
+    saveDirectoryLabel: null,
     workspaceSession: null,
     errorMessage: null,
     noticeMessage: null,
@@ -55,8 +57,17 @@ export const updateHome = HomeDef.update(($, message) =>
       authUser,
       defaultQuality,
       defaultPageSize,
+      saveDirectoryUri,
+      saveDirectoryLabel,
     }) =>
-      $.evolve({ themeId, authUser, defaultQuality, defaultPageSize }),
+      $.evolve({
+        themeId,
+        authUser,
+        defaultQuality,
+        defaultPageSize,
+        saveDirectoryUri,
+        saveDirectoryLabel,
+      }),
 
     ClickedProfileChip: () => $.emit(HomeEvents.RequestedOpenSettings()),
 

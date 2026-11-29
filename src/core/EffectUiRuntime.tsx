@@ -71,7 +71,9 @@ import {
 } from "../features/home/Home.commands";
 import {
   LoadSettingsCommand,
+  PickSaveDirectoryCommand,
   PurgeAllDataCommand,
+  ResetSaveDirectoryCommand,
   SaveSettingsCommand,
   SetThemeCommand,
   SignInGithubCommand,
@@ -84,7 +86,9 @@ import {
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
+  PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
+  ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
   ShareOutputCommand,
 } from "../features/workspace/Workspace.commands";
@@ -567,6 +571,8 @@ const BaseServicesLayer = Layer.mergeAll(
 const CommandsLayer = Layer.mergeAll(
   PickDocumentsCommand.layer,
   PickImagesCommand.layer,
+  PickWorkspaceSaveDirectoryCommand.layer,
+  ResetWorkspaceSaveDirectoryCommand.layer,
   InspectPdfPagesCommand.layer,
   InspectExifCommand.layer,
   InspectZipCommand.layer,
@@ -583,6 +589,8 @@ const CommandsLayer = Layer.mergeAll(
   PickForToolCommand.layer,
   LoadSettingsCommand.layer,
   SaveSettingsCommand.layer,
+  PickSaveDirectoryCommand.layer,
+  ResetSaveDirectoryCommand.layer,
   SetThemeCommand.layer,
   SignInGoogleCommand.layer,
   SignInGithubCommand.layer,

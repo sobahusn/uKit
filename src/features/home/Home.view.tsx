@@ -541,6 +541,8 @@ export const HomeComponent = HomeDef.make({
                 preselectedAction: model.workspaceSession.preselectedAction,
                 defaultQuality: model.defaultQuality,
                 defaultPageSize: model.defaultPageSize,
+                defaultSaveDirectoryUri: model.saveDirectoryUri,
+                defaultSaveDirectoryLabel: model.saveDirectoryLabel,
                 themeId: model.themeId,
               },
               onEmit: {

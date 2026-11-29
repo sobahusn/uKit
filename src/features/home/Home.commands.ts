@@ -65,6 +65,8 @@ export class LoadHomeDefaultsCommand extends Command.Service<LoadHomeDefaultsCom
             authUser: session,
             defaultQuality: prefs.defaultCompressQuality,
             defaultPageSize: prefs.defaultPdfPageSize,
+            saveDirectoryUri: prefs.saveDirectoryUri,
+            saveDirectoryLabel: prefs.saveDirectoryLabel,
           });
         });
     }),

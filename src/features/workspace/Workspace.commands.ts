@@ -6,10 +6,13 @@ import {
   EnginesService,
   type ImageCropRect,
 } from "../../core/EnginesLayer";
-import { FileSystemService } from "../../core/FileSystemLayer";
+import {
+  FileSystemService,
+  resolveOutputFileName,
+} from "../../core/FileSystemLayer";
 import { HistoryService } from "../../core/HistoryLayer";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
-import { SettingsService } from "../../core/SettingsLayer";
+import { DEFAULT_LOCAL_SETTINGS, SettingsService } from "../../core/SettingsLayer";
 import { detectFileType, extractExtension } from "../../utils/mimeDetector";
 import {
   ActionIdSchema,
@@ -467,14 +470,20 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
           }
 
           const mappedOutputs: readonly OutputFile[] = rawOutputs.map(
-            (out, idx) => ({
-              id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-              uri: out.uri,
-              name: out.name,
-              size: out.size,
-              mimeType: out.mimeType,
-              savedUri: null,
-            }),
+            (out, idx) => {
+              const resolvedName =
+                rawOutputs.length === 1 && params.outputFileName.trim().length > 0
+                  ? resolveOutputFileName(params.outputFileName, out.name)
+                  : out.name;
+              return {
+                id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+                uri: out.uri,
+                name: resolvedName,
+                size: out.size,
+                mimeType: out.mimeType,
+                savedUri: null,
+              };
+            },
           );
 
           const totalOutputBytes = mappedOutputs.reduce(
@@ -563,15 +572,21 @@ export class ShareOutputCommand extends Command.Service<ShareOutputCommand>()(
 export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
   "workspace/SaveOutput",
   {
-    args: { id: Schema.String, uri: Schema.String, name: Schema.String },
+    args: {
+      id: Schema.String,
+      uri: Schema.String,
+      name: Schema.String,
+      mimeType: Schema.optional(Schema.String),
+      targetDirUri: Schema.optional(Schema.NullOr(Schema.String)),
+    },
     success: WorkspaceMessage,
   },
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
-      return ({ id, uri, name }) =>
-        fs.saveToDocuments(uri, name).pipe(
+      return ({ id, uri, name, mimeType, targetDirUri }) =>
+        fs.saveToDevice(uri, name, targetDirUri, mimeType).pipe(
           Effect.match({
             onSuccess: (saved) =>
               WorkspaceMessage.SucceededSaveOutput({
@@ -580,6 +595,76 @@ export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
               }),
             onFailure: (error) =>
               WorkspaceMessage.FailedSaveOutput({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class PickWorkspaceSaveDirectoryCommand extends Command.Service<PickWorkspaceSaveDirectoryCommand>()(
+  "workspace/PickSaveDirectory",
+  {
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      const settings = yield* SettingsService;
+      return () =>
+        Effect.gen(function* () {
+          const picked = yield* fs.pickDownloadDirectory;
+          if (picked === null) {
+            const current = yield* settings.loadSettings.pipe(
+              Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
+            );
+            return WorkspaceMessage.SucceededUpdateSaveDirectory({
+              uri: current.saveDirectoryUri,
+              label: current.saveDirectoryLabel,
+            });
+          }
+          const updated = yield* settings.setSaveDirectory(
+            picked.uri,
+            picked.label,
+          );
+          return WorkspaceMessage.SucceededUpdateSaveDirectory({
+            uri: updated.saveDirectoryUri,
+            label: updated.saveDirectoryLabel,
+          });
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.succeed(
+              WorkspaceMessage.FailedPickSaveDirectory({
+                reason: error.message,
+              }),
+            ),
+          ),
+        );
+    }),
+  );
+}
+
+export class ResetWorkspaceSaveDirectoryCommand extends Command.Service<ResetWorkspaceSaveDirectoryCommand>()(
+  "workspace/ResetSaveDirectory",
+  {
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const settings = yield* SettingsService;
+      return () =>
+        settings.setSaveDirectory(null, null).pipe(
+          Effect.match({
+            onSuccess: (updated) =>
+              WorkspaceMessage.SucceededUpdateSaveDirectory({
+                uri: updated.saveDirectoryUri,
+                label: updated.saveDirectoryLabel,
+              }),
+            onFailure: (error) =>
+              WorkspaceMessage.FailedPickSaveDirectory({
+                reason: error.message,
+              }),
           }),
         );
     }),

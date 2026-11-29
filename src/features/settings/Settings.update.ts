@@ -8,7 +8,9 @@ import {
 import { formatBytes } from "../../theme/themes";
 import {
   LoadSettingsCommand,
+  PickSaveDirectoryCommand,
   PurgeAllDataCommand,
+  ResetSaveDirectoryCommand,
   SaveSettingsCommand,
   SetThemeCommand,
   SignInGithubCommand,
@@ -30,6 +32,8 @@ function makeInitialSettingsModel(): SettingsModelType {
     defaultCompressQuality: DEFAULT_LOCAL_SETTINGS.defaultCompressQuality,
     defaultPdfPageSize: DEFAULT_LOCAL_SETTINGS.defaultPdfPageSize,
     autoDeleteTempAfterShare: DEFAULT_LOCAL_SETTINGS.autoDeleteTempAfterShare,
+    saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
+    saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
     exportDirectoryUri: "documents/ukit-exports",
     errorMessage: null,
     noticeMessage: null,
@@ -61,6 +65,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
       defaultCompressQuality,
       defaultPdfPageSize,
       autoDeleteTempAfterShare,
+      saveDirectoryUri,
+      saveDirectoryLabel,
       exportDirectoryUri,
     }) =>
       $.evolve({
@@ -71,6 +77,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
         defaultCompressQuality,
         defaultPdfPageSize,
         autoDeleteTempAfterShare,
+        saveDirectoryUri,
+        saveDirectoryLabel,
         exportDirectoryUri,
         errorMessage: null,
       }),
@@ -99,6 +107,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
           defaultCompressQuality: quality,
           defaultPdfPageSize: $.model.defaultPdfPageSize,
           autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
         }),
       ),
 
@@ -115,6 +125,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
           defaultCompressQuality: $.model.defaultCompressQuality,
           defaultPdfPageSize: pageSize,
           autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
         }),
       ),
 
@@ -131,8 +143,36 @@ export const updateSettings = SettingsDef.update(($, message) =>
           defaultCompressQuality: $.model.defaultCompressQuality,
           defaultPdfPageSize: $.model.defaultPdfPageSize,
           autoDeleteTempAfterShare: checked,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
         }),
       ),
+
+    ClickedPickSaveDirectory: () =>
+      $.evolve({ errorMessage: null, noticeMessage: null }).run(
+        PickSaveDirectoryCommand.make(),
+      ),
+
+    ClickedResetSaveDirectory: () =>
+      $.evolve({ errorMessage: null, noticeMessage: null }).run(
+        ResetSaveDirectoryCommand.make(),
+      ),
+
+    SucceededUpdateSaveDirectory: ({
+      saveDirectoryUri,
+      saveDirectoryLabel,
+      exportDirectoryUri,
+    }) =>
+      $.evolve({
+        saveDirectoryUri,
+        saveDirectoryLabel,
+        exportDirectoryUri,
+        noticeMessage:
+          saveDirectoryLabel !== null
+            ? `Default save folder updated: ${saveDirectoryLabel}`
+            : "Reset to Default Downloads folder.",
+        errorMessage: null,
+      }),
 
     ClickedSaveProfile: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }).run(
@@ -143,6 +183,8 @@ export const updateSettings = SettingsDef.update(($, message) =>
           defaultCompressQuality: $.model.defaultCompressQuality,
           defaultPdfPageSize: $.model.defaultPdfPageSize,
           autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
         }),
       ),
 

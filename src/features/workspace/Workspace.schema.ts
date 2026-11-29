@@ -114,6 +114,7 @@ export const ActionParamsSchema = Schema.Struct({
   zipOutputName: Schema.String,
   qrContent: Schema.String,
   qrFormat: QrFormatSchema,
+  outputFileName: Schema.String,
 });
 export type ActionParams = typeof ActionParamsSchema.Type;
 
@@ -122,6 +123,8 @@ export const WorkspacePropsSchema = Schema.Struct({
   preselectedAction: Schema.optional(Schema.NullOr(ActionIdSchema)),
   defaultQuality: Schema.optional(Schema.Number),
   defaultPageSize: Schema.optional(PdfPageSizeSchema),
+  defaultSaveDirectoryUri: Schema.optional(Schema.NullOr(Schema.String)),
+  defaultSaveDirectoryLabel: Schema.optional(Schema.NullOr(Schema.String)),
   themeId: Schema.optional(ThemeIdSchema),
 });
 export type WorkspacePropsType = typeof WorkspacePropsSchema.Type;
@@ -138,6 +141,9 @@ export const WorkspaceModel = Schema.Struct({
   exifSummary: Schema.NullOr(ExifSummarySchema),
   zipSummary: Schema.NullOr(ZipSummarySchema),
   params: ActionParamsSchema,
+  hasCustomOutputName: Schema.Boolean,
+  saveDirectoryUri: Schema.NullOr(Schema.String),
+  saveDirectoryLabel: Schema.NullOr(Schema.String),
   activeFileName: Schema.String,
   totalInputBytes: Schema.Number,
   outputs: Schema.Array(OutputFileSchema),
@@ -184,6 +190,14 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   UpdatedZipOutputName: { name: Schema.String },
   UpdatedQrContent: { content: Schema.String },
   SelectedQrFormat: { format: QrFormatSchema },
+  UpdatedOutputFileName: { name: Schema.String },
+  ClickedPickSaveDirectory: {},
+  ClickedResetSaveDirectory: {},
+  SucceededUpdateSaveDirectory: {
+    uri: Schema.NullOr(Schema.String),
+    label: Schema.NullOr(Schema.String),
+  },
+  FailedPickSaveDirectory: { reason: Schema.String },
   ClickedProcess: {},
   ClickedCancelProcessing: {},
   SucceededProcess: {
@@ -198,6 +212,8 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
     id: Schema.String,
     uri: Schema.String,
     name: Schema.String,
+    mimeType: Schema.optional(Schema.String),
+    targetDirUri: Schema.optional(Schema.NullOr(Schema.String)),
   },
   SucceededSaveOutput: { id: Schema.String, savedUri: Schema.String },
   FailedSaveOutput: { reason: Schema.String },
@@ -228,4 +244,5 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   zipOutputName: "ukit-archive",
   qrContent: "",
   qrFormat: "png",
+  outputFileName: "",
 };

@@ -2,6 +2,8 @@ import { Context, Data, Effect, Layer } from "effect";
 import { Directory, File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { Platform } from "react-native";
+import { detectFileType } from "../utils/mimeDetector";
 
 export class FileSystemError extends Data.TaggedError("FileSystemError")<{
   readonly operation: string;
@@ -25,6 +27,12 @@ export interface ShareOptions {
 export interface SavedFileResult {
   readonly uri: string;
   readonly size: number;
+  readonly fileName: string;
+}
+
+export interface PickedDirectoryResult {
+  readonly uri: string;
+  readonly label: string;
 }
 
 export interface CacheCleanupResult {
@@ -54,6 +62,16 @@ export interface FileSystemServiceShape {
     sourceUri: string,
     targetUri: string,
   ) => Effect.Effect<string, FileSystemError>;
+  readonly pickDownloadDirectory: Effect.Effect<
+    PickedDirectoryResult | null,
+    FileSystemError
+  >;
+  readonly saveToDevice: (
+    sourceUri: string,
+    customFileName: string,
+    targetDirUri?: string | null | undefined,
+    mimeType?: string | undefined,
+  ) => Effect.Effect<SavedFileResult, FileSystemError>;
   readonly saveToDocuments: (
     sourceUri: string,
     fileName: string,
@@ -339,6 +357,82 @@ function sanitizeFileName(fileName: string): string {
   return base.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+function splitNameAndExtension(fileName: string): {
+  readonly stem: string;
+  readonly ext: string;
+} {
+  const dotIdx = fileName.lastIndexOf(".");
+  if (dotIdx <= 0 || dotIdx === fileName.length - 1) {
+    return { stem: fileName, ext: "" };
+  }
+  return {
+    stem: fileName.slice(0, dotIdx),
+    ext: fileName.slice(dotIdx + 1).toLowerCase(),
+  };
+}
+
+/**
+ * Normalizes a user-supplied output filename while automatically preserving
+ * the output extension derived from the fallback generated filename.
+ */
+export function resolveOutputFileName(
+  customName: string,
+  fallbackName: string,
+): string {
+  const safeFallback = sanitizeFileName(fallbackName);
+  const { ext: expectedExt } = splitNameAndExtension(safeFallback);
+
+  const trimmedCustom = customName.trim();
+  if (trimmedCustom.length === 0) {
+    return safeFallback;
+  }
+
+  const sanitizedCustom = sanitizeFileName(trimmedCustom);
+  if (!expectedExt) {
+    return sanitizedCustom;
+  }
+
+  const { stem, ext } = splitNameAndExtension(sanitizedCustom);
+  if (ext === expectedExt) {
+    return sanitizedCustom;
+  }
+  if (ext.length > 0) {
+    return `${sanitizedCustom}.${expectedExt}`;
+  }
+  return `${stem}.${expectedExt}`;
+}
+
+/**
+ * Formats an Android SAF or local file URI into a concise display label.
+ */
+export function formatSaveDirectoryLabel(
+  dirUri: string | null | undefined,
+): string {
+  if (!dirUri || dirUri.trim().length === 0) {
+    return "Default Downloads";
+  }
+  let decoded = dirUri;
+  try {
+    decoded = decodeURIComponent(dirUri);
+  } catch {
+    // use raw URI
+  }
+
+  const treeMarker = "/tree/";
+  const treeIdx = decoded.indexOf(treeMarker);
+  if (treeIdx >= 0) {
+    const rawTree = decoded.slice(treeIdx + treeMarker.length);
+    const cleaned = rawTree.replace(/^primary:/i, "").replace(/\/+$/, "");
+    if (cleaned.length > 0) {
+      return cleaned;
+    }
+  }
+
+  const stripped = decoded.replace(/\/+$/, "");
+  const lastSegment = stripped.split("/").pop() ?? "";
+  return lastSegment.length > 0 ? lastSegment : "Custom Folder";
+}
+
 function getWorkDirectory(): Directory {
   return new Directory(Paths.cache, WORK_DIR_NAME);
 }
@@ -523,13 +617,144 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
           }),
       }),
 
+    pickDownloadDirectory: Effect.tryPromise({
+      try: async (): Promise<PickedDirectoryResult | null> => {
+        if (Platform.OS === "android") {
+          const permission =
+            await FileSystemLegacy.StorageAccessFramework.requestDirectoryPermissionsAsync();
+          if (!permission.granted) {
+            return null;
+          }
+          return {
+            uri: permission.directoryUri,
+            label: formatSaveDirectoryLabel(permission.directoryUri),
+          };
+        }
+
+        // iOS / non-Android: try Directory.pickDirectoryAsync, fall back to app documents export dir
+        try {
+          const picked = await Directory.pickDirectoryAsync();
+          if (picked && picked.uri) {
+            return {
+              uri: picked.uri,
+              label: formatSaveDirectoryLabel(picked.uri),
+            };
+          }
+          return null;
+        } catch {
+          const fallbackDir = getExportDirectory();
+          if (!fallbackDir.exists) {
+            fallbackDir.create({ intermediates: true, idempotent: true });
+          }
+          return {
+            uri: fallbackDir.uri,
+            label: "Local Documents",
+          };
+        }
+      },
+      catch: (cause) =>
+        new FileSystemError({
+          operation: "pickDownloadDirectory",
+          message: `Failed to select save folder: ${formatCauseMessage(cause)}`,
+          cause,
+        }),
+    }),
+
+    saveToDevice: (sourceUri, customFileName, targetDirUri, mimeType) =>
+      Effect.gen(function* () {
+        const resolvedName = resolveOutputFileName(
+          customFileName,
+          customFileName,
+        );
+
+        // Android Storage Access Framework directory URI
+        if (targetDirUri && targetDirUri.startsWith("content://")) {
+          return yield* Effect.tryPromise({
+            try: async (): Promise<SavedFileResult> => {
+              const bytes = await readBytesResilient(sourceUri);
+              const { stem } = splitNameAndExtension(resolvedName);
+              const resolvedMime =
+                mimeType ??
+                detectFileType({ name: resolvedName }).mimeType;
+              const safFileUri =
+                await FileSystemLegacy.StorageAccessFramework.createFileAsync(
+                  targetDirUri,
+                  stem || "ukit-output",
+                  resolvedMime,
+                );
+              await FileSystemLegacy.writeAsStringAsync(
+                safFileUri,
+                bytesToBase64(bytes),
+                { encoding: "base64" },
+              );
+              return {
+                uri: safFileUri,
+                size: bytes.byteLength,
+                fileName: resolvedName,
+              };
+            },
+            catch: (cause) =>
+              new FileSystemError({
+                operation: "saveToDevice",
+                uri: targetDirUri,
+                message: `Failed to save ${resolvedName} to selected folder: ${formatCauseMessage(cause)}`,
+                cause,
+              }),
+          });
+        }
+
+        // Custom file:// directory URI or default app Documents/ukit-exports
+        const exportDir = targetDirUri
+          ? new Directory(targetDirUri)
+          : yield* ensureDirectoryExists(
+              getExportDirectory(),
+              "saveToDevice",
+            );
+        const target = new File(exportDir, resolvedName);
+        return yield* Effect.tryPromise({
+          try: async (): Promise<SavedFileResult> => {
+            const copiedUri = await copyFileResilient(sourceUri, target.uri);
+            const finalFile = new File(copiedUri);
+            let size = 0;
+            try {
+              size = finalFile.exists ? finalFile.size : 0;
+            } catch {
+              const info = await FileSystemLegacy.getInfoAsync(copiedUri).catch(
+                () => null,
+              );
+              if (
+                info &&
+                info.exists &&
+                "size" in info &&
+                typeof info.size === "number"
+              ) {
+                size = info.size;
+              }
+            }
+            return {
+              uri: copiedUri,
+              size,
+              fileName: resolvedName,
+            };
+          },
+          catch: (cause) =>
+            new FileSystemError({
+              operation: "saveToDevice",
+              uri: sourceUri,
+              message: `Failed to save ${resolvedName} to device: ${formatCauseMessage(cause)}`,
+              cause,
+            }),
+        });
+      }),
+
     saveToDocuments: (sourceUri, fileName) =>
       Effect.gen(function* () {
         const exportDir = yield* ensureDirectoryExists(
           getExportDirectory(),
           "saveToDocuments",
         );
-        const target = new File(exportDir, sanitizeFileName(fileName));
+        const resolvedName = sanitizeFileName(fileName);
+        const target = new File(exportDir, resolvedName);
         return yield* Effect.tryPromise({
           try: async () => {
             const copiedUri = await copyFileResilient(sourceUri, target.uri);
@@ -548,6 +773,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
             return {
               uri: copiedUri,
               size,
+              fileName: resolvedName,
             };
           },
           catch: (cause) =>
