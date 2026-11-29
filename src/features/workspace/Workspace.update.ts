@@ -152,6 +152,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     pdfPageCount: null,
     pdfThumbnails: [],
     inspectedPdfPage: null,
+    inspectedImageIndex: null,
     exifSummary: null,
     zipSummary: null,
     params: DEFAULT_ACTION_PARAMS,
@@ -301,16 +302,21 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         pdfPageCount: allPdf ? $.model.pdfPageCount : null,
         pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
         inspectedPdfPage: null,
+        inspectedImageIndex: null,
         exifSummary: null,
         zipSummary: null,
         params: $.model.hasCustomOutputName
           ? {
               ...$.model.params,
               customCropRect: null,
+              cropSourceWidth: null,
+              cropSourceHeight: null,
             }
           : {
               ...$.model.params,
               customCropRect: null,
+              cropSourceWidth: null,
+              cropSourceHeight: null,
               outputFileName: suggestDefaultOutputName(selectedAction, merged),
             },
         totalInputBytes: computeTotalBytes(merged),
@@ -381,6 +387,14 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           pageNumber === null || $.model.inspectedPdfPage === pageNumber
             ? null
             : pageNumber,
+        inspectedImageIndex: null,
+      }),
+
+    InspectedImage: ({ index }) =>
+      $.evolve({
+        inspectedImageIndex:
+          index === null || $.model.inspectedImageIndex === index ? null : index,
+        inspectedPdfPage: null,
       }),
 
     ToggledPreviewPage: ({ pageNumber }) => {
@@ -447,9 +461,14 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         pdfPageCount: allPdf ? $.model.pdfPageCount : null,
         pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
         inspectedPdfPage: null,
+        inspectedImageIndex: null,
         exifSummary: null,
         zipSummary: null,
-        params: UiStruct.evolve({ customCropRect: null }),
+        params: UiStruct.evolve({
+          customCropRect: null,
+          cropSourceWidth: null,
+          cropSourceHeight: null,
+        }),
         totalInputBytes: computeTotalBytes(remaining),
         errorMessage: null,
       });
@@ -481,6 +500,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       const step = $.evolve({
         files: [...reordered],
         inspectedPdfPage: null,
+        inspectedImageIndex: null,
       });
       const inspectPdfCmd = makeInspectPdfCommand(reordered);
       return inspectPdfCmd !== null ? step.run(inspectPdfCmd) : step;
@@ -546,22 +566,27 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     SelectedCropAspect: ({ aspect }) => {
       const firstImage = $.model.files.find((f) => f.category === "image");
-      const presetCrop = computeAspectCropRect(
-        firstImage?.width,
-        firstImage?.height,
-        aspect,
-      );
+      const srcWidth = firstImage?.width ?? $.model.params.cropSourceWidth ?? undefined;
+      const srcHeight =
+        firstImage?.height ?? $.model.params.cropSourceHeight ?? undefined;
+      const presetCrop = computeAspectCropRect(srcWidth, srcHeight, aspect);
       return $.evolve({
         params: UiStruct.evolve({
           cropAspect: aspect,
           customCropRect: presetCrop ?? null,
+          cropSourceWidth: srcWidth ?? null,
+          cropSourceHeight: srcHeight ?? null,
         }),
       });
     },
 
-    UpdatedCropRect: ({ rect }) =>
+    UpdatedCropRect: ({ rect, sourceWidth, sourceHeight }) =>
       $.evolve({
-        params: UiStruct.evolve({ customCropRect: rect }),
+        params: UiStruct.evolve({
+          customCropRect: rect,
+          ...(sourceWidth !== undefined ? { cropSourceWidth: sourceWidth } : {}),
+          ...(sourceHeight !== undefined ? { cropSourceHeight: sourceHeight } : {}),
+        }),
       }),
 
     ClickedResetCropRect: () =>
@@ -569,6 +594,8 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({
           cropAspect: "free",
           customCropRect: null,
+          cropSourceWidth: null,
+          cropSourceHeight: null,
         }),
       }),
 
@@ -733,6 +760,9 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         saveDirectoryLabel: $.model.saveDirectoryLabel,
         params: {
           ...$.model.params,
+          customCropRect: null,
+          cropSourceWidth: null,
+          cropSourceHeight: null,
           outputFileName: "",
         },
       }),

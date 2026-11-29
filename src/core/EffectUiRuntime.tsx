@@ -77,6 +77,7 @@ import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
+import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
 import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
@@ -733,11 +734,60 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
           }
           cropRect={(rest.cropRect as ImageCropRect | null | undefined) ?? null}
           theme={cropTheme}
-          onCropChange={(rect) => {
+          onCropChange={(payload) => {
             if (cropChangeHandler && dispatch) {
-              dispatch("cropChange", cropChangeHandler, { rect });
+              dispatch("cropChange", cropChangeHandler, payload);
             }
           }}
+        />
+      );
+    }
+
+    case "ukit-preview-viewer": {
+      const closeHandler = node.handlers.close;
+      const prevHandler = node.handlers.prev;
+      const nextHandler = node.handlers.next;
+      const toggleSelectHandler = node.handlers.toggleSelect;
+      const viewerTheme = getTheme(
+        typeof rest.themeId === "string"
+          ? (rest.themeId as ThemeId)
+          : getCurrentThemeId(),
+      );
+      return (
+        <PreviewViewerModalHost
+          key={node.id}
+          uri={typeof rest.uri === "string" ? rest.uri : null}
+          title={typeof rest.title === "string" ? rest.title : "Preview"}
+          subtitle={
+            typeof rest.subtitle === "string" ? rest.subtitle : undefined
+          }
+          canPrev={Boolean(rest.canPrev)}
+          canNext={Boolean(rest.canNext)}
+          selectLabel={
+            typeof rest.selectLabel === "string" ? rest.selectLabel : undefined
+          }
+          isSelected={Boolean(rest.isSelected)}
+          theme={viewerTheme}
+          onClose={() => {
+            if (closeHandler && dispatch) {
+              dispatch("close", closeHandler, {});
+            }
+          }}
+          onPrev={
+            prevHandler && dispatch
+              ? () => dispatch("prev", prevHandler, {})
+              : undefined
+          }
+          onNext={
+            nextHandler && dispatch
+              ? () => dispatch("next", nextHandler, {})
+              : undefined
+          }
+          onToggleSelect={
+            toggleSelectHandler && dispatch
+              ? () => dispatch("toggleSelect", toggleSelectHandler, {})
+              : undefined
+          }
         />
       );
     }

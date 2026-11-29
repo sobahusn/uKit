@@ -165,6 +165,78 @@ export function computeAspectCropRect(
   );
 }
 
+export interface ContainBounds {
+  readonly renderedWidth: number;
+  readonly renderedHeight: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly scale: number;
+}
+
+export function computeContainBounds(
+  containerWidth: number,
+  containerHeight: number,
+  naturalWidth: number,
+  naturalHeight: number,
+): ContainBounds {
+  const safeContainerW = Math.max(1, containerWidth);
+  const safeContainerH = Math.max(1, containerHeight);
+  const safeNatW = Math.max(1, naturalWidth);
+  const safeNatH = Math.max(1, naturalHeight);
+  const scale = Math.min(
+    safeContainerW / safeNatW,
+    safeContainerH / safeNatH,
+  );
+  const renderedWidth = safeNatW * scale;
+  const renderedHeight = safeNatH * scale;
+  const offsetX = (safeContainerW - renderedWidth) / 2;
+  const offsetY = (safeContainerH - renderedHeight) / 2;
+  return {
+    renderedWidth,
+    renderedHeight,
+    offsetX,
+    offsetY,
+    scale,
+  };
+}
+
+export function mapPreviewCropToSourcePixels(params: {
+  readonly cropBox: ImageCropRect;
+  readonly renderedWidth: number;
+  readonly renderedHeight: number;
+  readonly naturalWidth: number;
+  readonly naturalHeight: number;
+}): ImageCropRect | undefined {
+  const { cropBox, renderedWidth, renderedHeight, naturalWidth, naturalHeight } =
+    params;
+  if (
+    !Number.isFinite(renderedWidth) ||
+    !Number.isFinite(renderedHeight) ||
+    !Number.isFinite(naturalWidth) ||
+    !Number.isFinite(naturalHeight) ||
+    renderedWidth <= 0 ||
+    renderedHeight <= 0 ||
+    naturalWidth <= 0 ||
+    naturalHeight <= 0
+  ) {
+    return undefined;
+  }
+
+  const scaleX = naturalWidth / renderedWidth;
+  const scaleY = naturalHeight / renderedHeight;
+
+  return sanitizeCropRect(
+    {
+      originX: cropBox.originX * scaleX,
+      originY: cropBox.originY * scaleY,
+      width: cropBox.width * scaleX,
+      height: cropBox.height * scaleY,
+    },
+    naturalWidth,
+    naturalHeight,
+  );
+}
+
 export interface ImageResizeOptions {
   readonly width?: number | undefined;
   readonly height?: number | undefined;
@@ -175,6 +247,8 @@ export interface ImageManipulationOptions {
   readonly format?: ImageOutputFormat | undefined;
   readonly resize?: ImageResizeOptions | undefined;
   readonly crop?: ImageCropRect | undefined;
+  readonly sourceWidth?: number | undefined;
+  readonly sourceHeight?: number | undefined;
   readonly rotate?: number | undefined;
   readonly flip?: "horizontal" | "vertical" | undefined;
   readonly outputName?: string | undefined;
@@ -1108,12 +1182,51 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
           const saved = yield* Effect.tryPromise({
             try: async () => {
-              const context = ImageManipulator.manipulate(uri);
-              if (options.crop) {
-                const safeCrop = sanitizeCropRect(options.crop);
-                if (safeCrop !== undefined) {
-                  context.crop(safeCrop);
+              let resolvedCrop: ImageCropRect | undefined = options.crop
+                ? sanitizeCropRect(
+                    options.crop,
+                    options.sourceWidth,
+                    options.sourceHeight,
+                  )
+                : undefined;
+
+              if (resolvedCrop !== undefined) {
+                const probeContext = ImageManipulator.manipulate(uri);
+                const probeRef = await probeContext.renderAsync();
+                const actualW = probeRef.width;
+                const actualH = probeRef.height;
+                probeRef.release?.();
+                probeContext.release?.();
+
+                if (actualW > 0 && actualH > 0) {
+                  if (
+                    options.sourceWidth !== undefined &&
+                    options.sourceHeight !== undefined &&
+                    options.sourceWidth > 0 &&
+                    options.sourceHeight > 0 &&
+                    (options.sourceWidth !== actualW ||
+                      options.sourceHeight !== actualH)
+                  ) {
+                    resolvedCrop = mapPreviewCropToSourcePixels({
+                      cropBox: resolvedCrop,
+                      renderedWidth: options.sourceWidth,
+                      renderedHeight: options.sourceHeight,
+                      naturalWidth: actualW,
+                      naturalHeight: actualH,
+                    });
+                  } else {
+                    resolvedCrop = sanitizeCropRect(
+                      resolvedCrop,
+                      actualW,
+                      actualH,
+                    );
+                  }
                 }
+              }
+
+              const context = ImageManipulator.manipulate(uri);
+              if (resolvedCrop !== undefined) {
+                context.crop(resolvedCrop);
               }
               if (options.resize) {
                 context.resize({
@@ -1137,10 +1250,13 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               }
 
               const imageRef = await context.renderAsync();
-              return await imageRef.saveAsync({
+              const result = await imageRef.saveAsync({
                 format: toSaveFormat(format),
                 compress,
               });
+              imageRef.release?.();
+              context.release?.();
+              return result;
             },
             catch: (cause) =>
               new ImageEngineError({

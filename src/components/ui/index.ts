@@ -4,6 +4,7 @@ export {
   m3AnimatedThemeCard,
   m3BottomDrawer,
   m3ImageCropper,
+  m3PreviewViewer,
   m3SavedStatusPill,
 } from "./AnimatedPrimitives";
 export {

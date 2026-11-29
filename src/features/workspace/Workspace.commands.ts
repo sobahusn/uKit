@@ -413,25 +413,31 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   Number.isFinite(parsedWidth) && parsedWidth > 0
                     ? { width: Math.round(parsedWidth) }
                     : undefined;
+                const srcWidth = params.cropSourceWidth ?? first.width;
+                const srcHeight = params.cropSourceHeight ?? first.height;
                 const customCrop =
                   params.customCropRect !== null
                     ? sanitizeCropRect(
                         params.customCropRect,
-                        first.width,
-                        first.height,
+                        srcWidth,
+                        srcHeight,
                       )
                     : undefined;
                 const crop =
                   customCrop ??
                   computeAspectCropRect(
-                    first.width,
-                    first.height,
+                    srcWidth,
+                    srcHeight,
                     params.cropAspect,
                   );
                 const out = yield* engines.manipulateImage(first.uri, {
                   format: "jpeg",
                   quality: 90,
                   ...(crop !== undefined ? { crop } : {}),
+                  ...(srcWidth !== undefined ? { sourceWidth: srcWidth } : {}),
+                  ...(srcHeight !== undefined
+                    ? { sourceHeight: srcHeight }
+                    : {}),
                   ...(resize !== undefined ? { resize } : {}),
                   outputName: buildOutputName(first.name, "edited", "jpg"),
                 });

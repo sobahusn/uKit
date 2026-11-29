@@ -13,7 +13,12 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import type { CropAspectOption, ImageCropRect } from "../../core/EnginesLayer";
+import {
+  type CropAspectOption,
+  type ImageCropRect,
+  computeContainBounds,
+  mapPreviewCropToSourcePixels,
+} from "../../core/EnginesLayer";
 import { type AppTheme, layout } from "../../theme/themes";
 
 export interface InteractiveImageCropperHostProps {
@@ -23,7 +28,11 @@ export interface InteractiveImageCropperHostProps {
   readonly aspect: CropAspectOption;
   readonly cropRect: ImageCropRect | null;
   readonly theme: AppTheme;
-  readonly onCropChange: (rect: ImageCropRect) => void;
+  readonly onCropChange: (payload: {
+    readonly rect: ImageCropRect;
+    readonly sourceWidth: number;
+    readonly sourceHeight: number;
+  }) => void;
 }
 
 type CropHandle =
@@ -37,26 +46,8 @@ type CropHandle =
   | "left"
   | "right";
 
-const MIN_NORM = 0.14;
-const MAX_FRAME_HEIGHT = 250;
-
-function computeFittedFrame(
-  maxWidth: number,
-  maxHeight: number,
-  imgW: number,
-  imgH: number,
-): { readonly width: number; readonly height: number } {
-  const safeW = Math.max(120, maxWidth);
-  const safeH = Math.max(120, maxHeight);
-  const ratio = imgW > 0 && imgH > 0 ? imgW / imgH : 1;
-  let width = safeW;
-  let height = Math.round(width / ratio);
-  if (height > safeH) {
-    height = safeH;
-    width = Math.max(120, Math.round(height * ratio));
-  }
-  return { width, height };
-}
+const MIN_NORM = 0.12;
+const VIEWPORT_MIN_HEIGHT = 340;
 
 function ratioValue(aspect: CropAspectOption): number {
   "worklet";
@@ -107,19 +98,22 @@ export function InteractiveImageCropperHost({
   const { width: windowWidth } = useWindowDimensions();
   const initialNatW = imageWidth && imageWidth > 0 ? imageWidth : 1000;
   const initialNatH = imageHeight && imageHeight > 0 ? imageHeight : 1000;
-  const maxFrameW = Math.max(220, Math.min(360, windowWidth - 72));
-  const initialFrame = computeFittedFrame(
-    maxFrameW,
-    MAX_FRAME_HEIGHT,
+  const initialContainerW = Math.max(240, windowWidth - 64);
+  const initialBounds = computeContainBounds(
+    initialContainerW,
+    VIEWPORT_MIN_HEIGHT,
     initialNatW,
     initialNatH,
   );
 
-  const containerMaxW = useSharedValue(maxFrameW);
+  const containerWidth = useSharedValue(initialContainerW);
+  const containerHeight = useSharedValue(VIEWPORT_MIN_HEIGHT);
   const naturalWidth = useSharedValue(initialNatW);
   const naturalHeight = useSharedValue(initialNatH);
-  const frameWidth = useSharedValue(initialFrame.width);
-  const frameHeight = useSharedValue(initialFrame.height);
+  const renderedWidth = useSharedValue(initialBounds.renderedWidth);
+  const renderedHeight = useSharedValue(initialBounds.renderedHeight);
+  const offsetX = useSharedValue(initialBounds.offsetX);
+  const offsetY = useSharedValue(initialBounds.offsetY);
 
   const normX = useSharedValue(0);
   const normY = useSharedValue(0);
@@ -131,50 +125,88 @@ export function InteractiveImageCropperHost({
   const startW = useSharedValue(1);
   const startH = useSharedValue(1);
 
+  const syncContainBounds = useCallback(
+    (cw: number, ch: number, nw: number, nh: number) => {
+      const bounds = computeContainBounds(cw, ch, nw, nh);
+      renderedWidth.set(bounds.renderedWidth);
+      renderedHeight.set(bounds.renderedHeight);
+      offsetX.set(bounds.offsetX);
+      offsetY.set(bounds.offsetY);
+    },
+    [offsetX, offsetY, renderedHeight, renderedWidth],
+  );
+
   const emitCropPixels = useCallback(
-    (nx: number, ny: number, nw: number, nh: number, pxW: number, pxH: number) => {
-      const originX = Math.max(0, Math.round(nx * pxW));
-      const originY = Math.max(0, Math.round(ny * pxH));
-      const width = Math.max(1, Math.min(Math.round(pxW) - originX, Math.round(nw * pxW)));
-      const height = Math.max(
-        1,
-        Math.min(Math.round(pxH) - originY, Math.round(nh * pxH)),
-      );
-      onCropChange({ originX, originY, width, height });
+    (
+      nx: number,
+      ny: number,
+      nw: number,
+      nh: number,
+      rendW: number,
+      rendH: number,
+      natW: number,
+      natH: number,
+    ) => {
+      const mapped = mapPreviewCropToSourcePixels({
+        cropBox: {
+          originX: nx * rendW,
+          originY: ny * rendH,
+          width: nw * rendW,
+          height: nh * rendH,
+        },
+        renderedWidth: rendW,
+        renderedHeight: rendH,
+        naturalWidth: natW,
+        naturalHeight: natH,
+      });
+      if (mapped !== undefined) {
+        onCropChange({
+          rect: mapped,
+          sourceWidth: Math.round(natW),
+          sourceHeight: Math.round(natH),
+        });
+      }
     },
     [onCropChange],
   );
 
   useEffect(() => {
-    containerMaxW.set(maxFrameW);
-    const natW = naturalWidth.get();
-    const natH = naturalHeight.get();
-    const fitted = computeFittedFrame(maxFrameW, MAX_FRAME_HEIGHT, natW, natH);
-    frameWidth.set(fitted.width);
-    frameHeight.set(fitted.height);
-  }, [containerMaxW, frameHeight, frameWidth, maxFrameW, naturalHeight, naturalWidth]);
+    let active = true;
+    const applyNaturalSize = (w: number, h: number) => {
+      if (!active || w <= 0 || h <= 0) return;
+      naturalWidth.set(w);
+      naturalHeight.set(h);
+      syncContainBounds(containerWidth.get(), containerHeight.get(), w, h);
+    };
 
-  useEffect(() => {
     if (imageWidth && imageWidth > 0 && imageHeight && imageHeight > 0) {
-      naturalWidth.set(imageWidth);
-      naturalHeight.set(imageHeight);
-      const fitted = computeFittedFrame(
-        containerMaxW.get(),
-        MAX_FRAME_HEIGHT,
-        imageWidth,
-        imageHeight,
-      );
-      frameWidth.set(fitted.width);
-      frameHeight.set(fitted.height);
+      applyNaturalSize(imageWidth, imageHeight);
     }
+
+    if (typeof RNImage.getSize === "function" && uri.length > 0) {
+      RNImage.getSize(
+        uri,
+        (w, h) => {
+          applyNaturalSize(w, h);
+        },
+        () => {
+          // Fall back to metadata/onLoad dimensions when getSize cannot probe URI
+        },
+      );
+    }
+
+    return () => {
+      active = false;
+    };
   }, [
-    containerMaxW,
-    frameHeight,
-    frameWidth,
+    containerHeight,
+    containerWidth,
     imageHeight,
     imageWidth,
     naturalHeight,
     naturalWidth,
+    syncContainBounds,
+    uri,
   ]);
 
   useEffect(() => {
@@ -210,10 +242,10 @@ export function InteractiveImageCropperHost({
           startH.set(normH.get());
         })
         .onUpdate((event) => {
-          const fw = Math.max(120, frameWidth.get());
-          const fh = Math.max(120, frameHeight.get());
-          const dx = event.translationX / fw;
-          const dy = event.translationY / fh;
+          const rw = Math.max(100, renderedWidth.get());
+          const rh = Math.max(100, renderedHeight.get());
+          const dx = event.translationX / rw;
+          const dy = event.translationY / rh;
           const sx = startX.get();
           const sy = startY.get();
           const sw = startW.get();
@@ -267,7 +299,6 @@ export function InteractiveImageCropperHost({
             return;
           }
 
-          // Aspect-ratio locked resize
           const minW = Math.max(MIN_NORM, MIN_NORM * normAspect);
           const minH = minW / normAspect;
 
@@ -348,13 +379,16 @@ export function InteractiveImageCropperHost({
           normW.set(nextW);
           normH.set(nextH);
         })
-        .onEnd(() => {
+        .onFinalize((_event, success) => {
+          if (!success) return;
           scheduleOnRN(
             emitCropPixels,
             normX.get(),
             normY.get(),
             normW.get(),
             normH.get(),
+            renderedWidth.get(),
+            renderedHeight.get(),
             naturalWidth.get(),
             naturalHeight.get(),
           );
@@ -362,14 +396,14 @@ export function InteractiveImageCropperHost({
     [
       aspect,
       emitCropPixels,
-      frameHeight,
-      frameWidth,
       naturalHeight,
       naturalWidth,
       normH,
       normW,
       normX,
       normY,
+      renderedHeight,
+      renderedWidth,
       startH,
       startW,
       startX,
@@ -387,19 +421,21 @@ export function InteractiveImageCropperHost({
   const leftGesture = useMemo(() => makeHandleGesture("left"), [makeHandleGesture]);
   const rightGesture = useMemo(() => makeHandleGesture("right"), [makeHandleGesture]);
 
-  const frameStyle = useAnimatedStyle(() => ({
-    width: frameWidth.get(),
-    height: frameHeight.get(),
+  const overlayCanvasStyle = useAnimatedStyle(() => ({
+    left: offsetX.get(),
+    top: offsetY.get(),
+    width: renderedWidth.get(),
+    height: renderedHeight.get(),
   }));
 
   const cropBoxStyle = useAnimatedStyle(() => {
-    const fw = frameWidth.get();
-    const fh = frameHeight.get();
+    const rw = renderedWidth.get();
+    const rh = renderedHeight.get();
     return {
-      left: normX.get() * fw,
-      top: normY.get() * fh,
-      width: normW.get() * fw,
-      height: normH.get() * fh,
+      left: normX.get() * rw,
+      top: normY.get() * rh,
+      width: normW.get() * rw,
+      height: normH.get() * rh,
     };
   });
 
@@ -407,40 +443,40 @@ export function InteractiveImageCropperHost({
     top: 0,
     left: 0,
     right: 0,
-    height: Math.max(0, normY.get() * frameHeight.get()),
+    height: Math.max(0, normY.get() * renderedHeight.get()),
   }));
 
   const bottomMaskStyle = useAnimatedStyle(() => {
-    const fh = frameHeight.get();
-    const bottomY = (normY.get() + normH.get()) * fh;
+    const rh = renderedHeight.get();
+    const bottomY = (normY.get() + normH.get()) * rh;
     return {
       top: Math.max(0, bottomY),
       left: 0,
       right: 0,
-      height: Math.max(0, fh - bottomY),
+      height: Math.max(0, rh - bottomY),
     };
   });
 
   const leftMaskStyle = useAnimatedStyle(() => {
-    const fw = frameWidth.get();
-    const fh = frameHeight.get();
+    const rw = renderedWidth.get();
+    const rh = renderedHeight.get();
     return {
-      top: Math.max(0, normY.get() * fh),
+      top: Math.max(0, normY.get() * rh),
       left: 0,
-      width: Math.max(0, normX.get() * fw),
-      height: Math.max(0, normH.get() * fh),
+      width: Math.max(0, normX.get() * rw),
+      height: Math.max(0, normH.get() * rh),
     };
   });
 
   const rightMaskStyle = useAnimatedStyle(() => {
-    const fw = frameWidth.get();
-    const fh = frameHeight.get();
-    const rightX = (normX.get() + normW.get()) * fw;
+    const rw = renderedWidth.get();
+    const rh = renderedHeight.get();
+    const rightX = (normX.get() + normW.get()) * rw;
     return {
-      top: Math.max(0, normY.get() * fh),
+      top: Math.max(0, normY.get() * rh),
       left: Math.max(0, rightX),
-      width: Math.max(0, fw - rightX),
-      height: Math.max(0, normH.get() * fh),
+      width: Math.max(0, rw - rightX),
+      height: Math.max(0, normH.get() * rh),
     };
   });
 
@@ -452,35 +488,27 @@ export function InteractiveImageCropperHost({
       const centered = buildCenteredNormRect(imageWidth, imageHeight, aspect);
       return `${Math.max(1, Math.round(centered.w * imageWidth))} × ${Math.max(1, Math.round(centered.h * imageHeight))} px`;
     }
-    return "Drag corners or edges to crop";
+    return "Drag L-brackets or edges to adjust crop";
   }, [aspect, cropRect, imageHeight, imageWidth]);
 
   return (
-    <View
-      style={styles.outer}
-      onLayout={(event) => {
-        const availW = Math.max(200, Math.round(event.nativeEvent.layout.width));
-        containerMaxW.set(availW);
-        const fitted = computeFittedFrame(
-          availW,
-          MAX_FRAME_HEIGHT,
-          naturalWidth.get(),
-          naturalHeight.get(),
-        );
-        frameWidth.set(fitted.width);
-        frameHeight.set(fitted.height);
-      }}
-    >
-      <Animated.View
+    <View style={styles.outer}>
+      <View
         style={[
-          styles.frame,
+          styles.viewport,
           {
             backgroundColor: theme.colors.bg.elevated,
             borderRadius: layout.radiusMd,
             borderColor: theme.colors.border.subtle,
           },
-          frameStyle,
         ]}
+        onLayout={(event) => {
+          const cw = Math.max(200, event.nativeEvent.layout.width);
+          const ch = Math.max(VIEWPORT_MIN_HEIGHT, event.nativeEvent.layout.height);
+          containerWidth.set(cw);
+          containerHeight.set(ch);
+          syncContainBounds(cw, ch, naturalWidth.get(), naturalHeight.get());
+        }}
       >
         <RNImage
           source={{ uri }}
@@ -491,14 +519,12 @@ export function InteractiveImageCropperHost({
             if (src?.width > 0 && src?.height > 0) {
               naturalWidth.set(src.width);
               naturalHeight.set(src.height);
-              const fitted = computeFittedFrame(
-                containerMaxW.get(),
-                MAX_FRAME_HEIGHT,
+              syncContainBounds(
+                containerWidth.get(),
+                containerHeight.get(),
                 src.width,
                 src.height,
               );
-              frameWidth.set(fitted.width);
-              frameHeight.set(fitted.height);
               if (cropRect === null) {
                 const centered = buildCenteredNormRect(src.width, src.height, aspect);
                 normX.set(centered.x);
@@ -510,67 +536,70 @@ export function InteractiveImageCropperHost({
           }}
         />
 
-        {/* Darkened outer masks */}
-        <Animated.View pointerEvents="none" style={[styles.mask, topMaskStyle]} />
-        <Animated.View pointerEvents="none" style={[styles.mask, bottomMaskStyle]} />
-        <Animated.View pointerEvents="none" style={[styles.mask, leftMaskStyle]} />
-        <Animated.View pointerEvents="none" style={[styles.mask, rightMaskStyle]} />
+        {/* Letterbox-aligned crop coordinate space */}
+        <Animated.View style={[styles.overlayCanvas, overlayCanvasStyle]}>
+          {/* Darkened outer masks */}
+          <Animated.View pointerEvents="none" style={[styles.mask, topMaskStyle]} />
+          <Animated.View pointerEvents="none" style={[styles.mask, bottomMaskStyle]} />
+          <Animated.View pointerEvents="none" style={[styles.mask, leftMaskStyle]} />
+          <Animated.View pointerEvents="none" style={[styles.mask, rightMaskStyle]} />
 
-        {/* Active interactive crop rectangle */}
-        <Animated.View
-          style={[
-            styles.cropBox,
-            { borderColor: theme.colors.accent.primary },
-            cropBoxStyle,
-          ]}
-        >
-          {/* Rule-of-thirds grid */}
-          <View pointerEvents="none" style={[styles.gridLineV, { left: "33.33%" }]} />
-          <View pointerEvents="none" style={[styles.gridLineV, { left: "66.66%" }]} />
-          <View pointerEvents="none" style={[styles.gridLineH, { top: "33.33%" }]} />
-          <View pointerEvents="none" style={[styles.gridLineH, { top: "66.66%" }]} />
+          {/* Active interactive crop rectangle */}
+          <Animated.View
+            style={[
+              styles.cropBox,
+              { borderColor: theme.colors.accent.primary },
+              cropBoxStyle,
+            ]}
+          >
+            {/* Rule-of-thirds grid */}
+            <View pointerEvents="none" style={[styles.gridLineV, { left: "33.33%" }]} />
+            <View pointerEvents="none" style={[styles.gridLineV, { left: "66.66%" }]} />
+            <View pointerEvents="none" style={[styles.gridLineH, { top: "33.33%" }]} />
+            <View pointerEvents="none" style={[styles.gridLineH, { top: "66.66%" }]} />
 
-          {/* Center drag-to-move region */}
-          <GestureDetector gesture={moveGesture}>
-            <View
-              accessibilityLabel="Drag crop selection"
-              style={styles.moveRegion}
+            {/* Center drag-to-move region */}
+            <GestureDetector gesture={moveGesture}>
+              <View
+                accessibilityLabel="Drag crop selection"
+                style={styles.moveRegion}
+              />
+            </GestureDetector>
+
+            {/* 4 Edge Handles */}
+            <EdgeHandle gesture={topGesture} position="top" label="Top crop edge" />
+            <EdgeHandle gesture={bottomGesture} position="bottom" label="Bottom crop edge" />
+            <EdgeHandle gesture={leftGesture} position="left" label="Left crop edge" />
+            <EdgeHandle gesture={rightGesture} position="right" label="Right crop edge" />
+
+            {/* 4 High-Visibility L-Bracket Corner Handles (44x44 touch area) */}
+            <CornerLBracket
+              gesture={tlGesture}
+              corner="top-left"
+              color="#FFFFFF"
+              label="Top left crop corner"
             />
-          </GestureDetector>
-
-          {/* 4 Edge Handles */}
-          <EdgeHandle gesture={topGesture} position="top" label="Top crop edge" />
-          <EdgeHandle gesture={bottomGesture} position="bottom" label="Bottom crop edge" />
-          <EdgeHandle gesture={leftGesture} position="left" label="Left crop edge" />
-          <EdgeHandle gesture={rightGesture} position="right" label="Right crop edge" />
-
-          {/* 4 Corner Handles */}
-          <CornerHandle
-            gesture={tlGesture}
-            corner="top-left"
-            color={theme.colors.accent.primary}
-            label="Top left crop corner"
-          />
-          <CornerHandle
-            gesture={trGesture}
-            corner="top-right"
-            color={theme.colors.accent.primary}
-            label="Top right crop corner"
-          />
-          <CornerHandle
-            gesture={blGesture}
-            corner="bottom-left"
-            color={theme.colors.accent.primary}
-            label="Bottom left crop corner"
-          />
-          <CornerHandle
-            gesture={brGesture}
-            corner="bottom-right"
-            color={theme.colors.accent.primary}
-            label="Bottom right crop corner"
-          />
+            <CornerLBracket
+              gesture={trGesture}
+              corner="top-right"
+              color="#FFFFFF"
+              label="Top right crop corner"
+            />
+            <CornerLBracket
+              gesture={blGesture}
+              corner="bottom-left"
+              color="#FFFFFF"
+              label="Bottom left crop corner"
+            />
+            <CornerLBracket
+              gesture={brGesture}
+              corner="bottom-right"
+              color="#FFFFFF"
+              label="Bottom right crop corner"
+            />
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </View>
 
       <Text
         style={{
@@ -585,7 +614,7 @@ export function InteractiveImageCropperHost({
   );
 }
 
-function CornerHandle({
+function CornerLBracket({
   gesture,
   corner,
   color,
@@ -605,6 +634,15 @@ function CornerHandle({
           ? styles.cornerBL
           : styles.cornerBR;
 
+  const armBorderStyle =
+    corner === "top-left"
+      ? { borderTopWidth: 4, borderLeftWidth: 4, top: 18, left: 18 }
+      : corner === "top-right"
+        ? { borderTopWidth: 4, borderRightWidth: 4, top: 18, right: 18 }
+        : corner === "bottom-left"
+          ? { borderBottomWidth: 4, borderLeftWidth: 4, bottom: 18, left: 18 }
+          : { borderBottomWidth: 4, borderRightWidth: 4, bottom: 18, right: 18 };
+
   return (
     <GestureDetector gesture={gesture}>
       <View
@@ -613,7 +651,13 @@ function CornerHandle({
         hitSlop={10}
         style={[styles.cornerTouch, posStyle]}
       >
-        <View style={[styles.cornerDot, { backgroundColor: color }]} />
+        <View
+          style={[
+            styles.cornerBracket,
+            { borderColor: color },
+            armBorderStyle,
+          ]}
+        />
       </View>
     </GestureDetector>
   );
@@ -663,7 +707,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  frame: {
+  viewport: {
+    width: "100%",
+    minHeight: VIEWPORT_MIN_HEIGHT,
+    height: VIEWPORT_MIN_HEIGHT,
     overflow: "hidden",
     borderWidth: 1,
     position: "relative",
@@ -672,107 +719,107 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  overlayCanvas: {
+    position: "absolute",
+    overflow: "hidden",
+  },
   mask: {
     position: "absolute",
     backgroundColor: "rgba(0, 0, 0, 0.56)",
   },
   cropBox: {
     position: "absolute",
-    borderWidth: 2,
+    borderWidth: 1.5,
   },
   moveRegion: {
     position: "absolute",
-    top: 12,
-    right: 12,
-    bottom: 12,
-    left: 12,
+    top: 18,
+    right: 18,
+    bottom: 18,
+    left: 18,
   },
   gridLineV: {
     position: "absolute",
     top: 0,
     bottom: 0,
     width: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.28)",
+    backgroundColor: "rgba(255, 255, 255, 0.34)",
   },
   gridLineH: {
     position: "absolute",
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.28)",
+    backgroundColor: "rgba(255, 255, 255, 0.34)",
   },
   cornerTouch: {
     position: "absolute",
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 20,
+    width: 44,
+    height: 44,
+    zIndex: 25,
   },
   cornerTL: {
-    top: -12,
-    left: -12,
+    top: -22,
+    left: -22,
   },
   cornerTR: {
-    top: -12,
-    right: -12,
+    top: -22,
+    right: -22,
   },
   cornerBL: {
-    bottom: -12,
-    left: -12,
+    bottom: -22,
+    left: -22,
   },
   cornerBR: {
-    bottom: -12,
-    right: -12,
+    bottom: -22,
+    right: -22,
   },
-  cornerDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
+  cornerBracket: {
+    position: "absolute",
+    width: 22,
+    height: 22,
   },
   edgeTouchH: {
     position: "absolute",
-    width: 44,
-    height: 20,
+    width: 52,
+    height: 24,
     left: "50%",
-    marginLeft: -22,
+    marginLeft: -26,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 15,
+    zIndex: 18,
   },
   edgeTouchV: {
     position: "absolute",
-    width: 20,
-    height: 44,
+    width: 24,
+    height: 52,
     top: "50%",
-    marginTop: -22,
+    marginTop: -26,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 15,
+    zIndex: 18,
   },
   edgeTop: {
-    top: -10,
+    top: -12,
   },
   edgeBottom: {
-    bottom: -10,
+    bottom: -12,
   },
   edgeLeft: {
-    left: -10,
+    left: -12,
   },
   edgeRight: {
-    right: -10,
+    right: -12,
   },
   edgePillH: {
-    width: 24,
+    width: 28,
     height: 4,
     borderRadius: 2,
     backgroundColor: "#FFFFFF",
   },
   edgePillV: {
     width: 4,
-    height: 24,
+    height: 28,
     borderRadius: 2,
     backgroundColor: "#FFFFFF",
   },

@@ -445,6 +445,8 @@ describe("WorkspaceComponent story", () => {
       s.send(
         WorkspaceMessage.UpdatedCropRect({
           rect: { originX: 120, originY: 80, width: 900, height: 700 },
+          sourceWidth: 1600,
+          sourceHeight: 1200,
         }),
       );
       expect(s.model.params.customCropRect).toEqual({
@@ -453,6 +455,8 @@ describe("WorkspaceComponent story", () => {
         width: 900,
         height: 700,
       });
+      expect(s.model.params.cropSourceWidth).toBe(1600);
+      expect(s.model.params.cropSourceHeight).toBe(1200);
 
       s.send(WorkspaceMessage.SelectedCropAspect({ aspect: "1:1" }));
       expect(s.model.params.cropAspect).toBe("1:1");
@@ -466,6 +470,15 @@ describe("WorkspaceComponent story", () => {
       s.send(WorkspaceMessage.ClickedResetCropRect());
       expect(s.model.params.cropAspect).toBe("free");
       expect(s.model.params.customCropRect).toBeNull();
+      expect(s.model.params.cropSourceWidth).toBeNull();
+      expect(s.model.params.cropSourceHeight).toBeNull();
+
+      // Inspects image in full-screen viewer overlay and switches/closes cleanly
+      expect(s.model.inspectedImageIndex).toBeNull();
+      s.send(WorkspaceMessage.InspectedImage({ index: 0 }));
+      expect(s.model.inspectedImageIndex).toBe(0);
+      s.send(WorkspaceMessage.InspectedImage({ index: 0 }));
+      expect(s.model.inspectedImageIndex).toBeNull();
     }).pipe(Effect.scoped, Effect.runSync);
   });
 

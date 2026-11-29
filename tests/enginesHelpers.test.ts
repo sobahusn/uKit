@@ -1,4 +1,4 @@
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import QRCode from "qrcode";
 import { describe, expect, it, vi } from "vitest";
 
@@ -67,14 +67,17 @@ vi.mock("expo-image-picker", () => ({
   launchCameraAsync: vi.fn(),
 }));
 
+import { ImageManipulator } from "expo-image-manipulator";
 import {
   computeAspectCropRect,
+  computeContainBounds,
   deduplicateArchiveName,
   encodeQrMatrixToPng,
   EnginesLive,
   EnginesService,
   formatPageRange,
   inspectImageBytesMetadata,
+  mapPreviewCropToSourcePixels,
   markdownToHtml,
   parsePageRange,
   parseSelectedPages,
@@ -291,5 +294,131 @@ describe("EnginesLayer helpers", () => {
       width: 1600,
       height: 900,
     });
+  });
+
+  it("computes letterboxed contain bounds and maps preview crop boxes to exact source pixels", () => {
+    // 4000x2000 (2:1) inside a 320x340 viewport -> width 320, height 160, centered vertically at y=90
+    const landscapeBounds = computeContainBounds(320, 340, 4000, 2000);
+    expect(landscapeBounds).toEqual({
+      renderedWidth: 320,
+      renderedHeight: 160,
+      offsetX: 0,
+      offsetY: 90,
+      scale: 0.08,
+    });
+
+    // Portrait 1500x3000 (1:2) inside 320x340 -> height 340, width 170, centered horizontally at x=75
+    const portraitBounds = computeContainBounds(320, 340, 1500, 3000);
+    expect(portraitBounds.renderedWidth).toBeCloseTo(170, 5);
+    expect(portraitBounds.renderedHeight).toBeCloseTo(340, 5);
+    expect(portraitBounds.offsetX).toBeCloseTo(75, 5);
+    expect(portraitBounds.offsetY).toBeCloseTo(0, 5);
+
+    // Crop box spanning originX=40, originY=20, width=160, height=80 in 320x160 rendered box -> half scale of 4000x2000
+    expect(
+      mapPreviewCropToSourcePixels({
+        cropBox: { originX: 40, originY: 20, width: 160, height: 80 },
+        renderedWidth: 320,
+        renderedHeight: 160,
+        naturalWidth: 4000,
+        naturalHeight: 2000,
+      }),
+    ).toEqual({
+      originX: 500,
+      originY: 250,
+      width: 2000,
+      height: 1000,
+    });
+
+    // Handles out-of-bounds floating-point edges cleanly without exceeding image dimensions
+    expect(
+      mapPreviewCropToSourcePixels({
+        cropBox: { originX: -12, originY: 80, width: 350, height: 95 },
+        renderedWidth: 320,
+        renderedHeight: 160,
+        naturalWidth: 4000,
+        naturalHeight: 2000,
+      }),
+    ).toEqual({
+      originX: 0,
+      originY: 1000,
+      width: 4000,
+      height: 1000,
+    });
+  });
+
+  it("rescales and clamps custom crop rects against actual decoded bitmap dimensions in manipulateImage", async () => {
+    const mockCrop = vi.fn();
+    const mockSaveAsync = vi.fn(async () => ({
+      uri: "file:///cache/cropped.jpg",
+      width: 1000,
+      height: 500,
+    }));
+    const mockRelease = vi.fn();
+    const manipulateSpy = vi.mocked(ImageManipulator.manipulate);
+    manipulateSpy.mockReset();
+
+    // First call probes true bitmap size (2000x1000); second applies crop & saves
+    let callIndex = 0;
+    manipulateSpy.mockImplementation(() => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return {
+          renderAsync: async () => ({
+            width: 2000,
+            height: 1000,
+            release: mockRelease,
+          }),
+        } as unknown as ReturnType<typeof ImageManipulator.manipulate>;
+      }
+      const ctx = {
+        crop: vi.fn((rect) => {
+          mockCrop(rect);
+          return ctx;
+        }),
+        resize: vi.fn(() => ctx),
+        renderAsync: vi.fn(async () => ({
+          saveAsync: mockSaveAsync,
+          release: mockRelease,
+        })),
+      };
+      return ctx as unknown as ReturnType<typeof ImageManipulator.manipulate>;
+    });
+
+    const mockFsLayer = Layer.mock(FileSystemService)({
+      createTempFileUri: (fileName) =>
+        Effect.succeed(`file:///cache/ukit/${fileName}`),
+      copyFile: (_sourceUri, targetUri) => Effect.succeed(targetUri),
+      getFileSize: () => Effect.succeed(24_576),
+    });
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const engines = yield* EnginesService;
+        return yield* engines.manipulateImage("file:///cache/source.jpg", {
+          format: "jpeg",
+          quality: 90,
+          outputName: "cropped.jpg",
+          sourceWidth: 1000,
+          sourceHeight: 500,
+          crop: { originX: 100, originY: 50, width: 500, height: 250 },
+        });
+      }).pipe(
+        Effect.provide(EnginesLive),
+        Effect.provide(mockFsLayer),
+      ),
+    );
+
+    // Since decoded bitmap is 2000x1000 (2x reported 1000x500), crop scales accurately to 2x pixels
+    expect(mockCrop).toHaveBeenCalledWith({
+      originX: 200,
+      originY: 100,
+      width: 1000,
+      height: 500,
+    });
+    expect(mockSaveAsync).toHaveBeenCalled();
+    expect(mockRelease).toHaveBeenCalledTimes(2);
+    expect(result.uri).toBe("file:///cache/ukit/cropped.jpg");
+    expect(result.size).toBe(24_576);
   });
 });

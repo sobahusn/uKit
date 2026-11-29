@@ -168,7 +168,13 @@ const imageCropperElement = Native.defineView(
     new Native.Element<
       any,
       never,
-      { cropChange: { readonly rect: ImageCropRect } },
+      {
+        cropChange: {
+          readonly rect: ImageCropRect;
+          readonly sourceWidth?: number | undefined;
+          readonly sourceHeight?: number | undefined;
+        };
+      },
       "ukit-image-cropper"
     >("ukit-image-cropper"),
   { viewName: "RCTView" },
@@ -184,7 +190,11 @@ export function m3ImageCropper<Msg>(
     readonly cropRect: ImageCropRect | null;
     readonly onCropChange: View.Handler<
       Msg,
-      { readonly rect: ImageCropRect }
+      {
+        readonly rect: ImageCropRect;
+        readonly sourceWidth?: number | undefined;
+        readonly sourceHeight?: number | undefined;
+      }
     >;
     readonly theme?: AppTheme | undefined;
   },
@@ -194,7 +204,13 @@ export function m3ImageCropper<Msg>(
     imageCropperElement as Native.Element<
       Msg,
       never,
-      { cropChange: { readonly rect: ImageCropRect } },
+      {
+        cropChange: {
+          readonly rect: ImageCropRect;
+          readonly sourceWidth?: number | undefined;
+          readonly sourceHeight?: number | undefined;
+        };
+      },
       "ukit-image-cropper"
     >
   )
@@ -205,4 +221,75 @@ export function m3ImageCropper<Msg>(
     .prop("cropRect", options.cropRect)
     .prop("themeId", theme.id)
     .on("cropChange", options.onCropChange);
+}
+
+const previewViewerElement = Native.defineView(
+  () =>
+    new Native.Element<
+      any,
+      never,
+      {
+        close: Record<string, never>;
+        prev: Record<string, never>;
+        next: Record<string, never>;
+        toggleSelect: Record<string, never>;
+      },
+      "ukit-preview-viewer"
+    >("ukit-preview-viewer"),
+  { viewName: "RCTView" },
+);
+
+export function m3PreviewViewer<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly uri: string | null;
+    readonly title: string;
+    readonly subtitle?: string | undefined;
+    readonly canPrev: boolean;
+    readonly canNext: boolean;
+    readonly selectLabel?: string | undefined;
+    readonly isSelected?: boolean | undefined;
+    readonly theme?: AppTheme | undefined;
+    readonly onClose: View.Handler<Msg, Record<string, never>>;
+    readonly onPrev?: View.Handler<Msg, Record<string, never>> | undefined;
+    readonly onNext?: View.Handler<Msg, Record<string, never>> | undefined;
+    readonly onToggleSelect?:
+      | View.Handler<Msg, Record<string, never>>
+      | undefined;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  let builder = (
+    previewViewerElement as Native.Element<
+      Msg,
+      never,
+      {
+        close: Record<string, never>;
+        prev: Record<string, never>;
+        next: Record<string, never>;
+        toggleSelect: Record<string, never>;
+      },
+      "ukit-preview-viewer"
+    >
+  )
+    .prop("uri", options.uri)
+    .prop("title", options.title)
+    .prop("subtitle", options.subtitle)
+    .prop("canPrev", options.canPrev)
+    .prop("canNext", options.canNext)
+    .prop("selectLabel", options.selectLabel)
+    .prop("isSelected", options.isSelected ?? false)
+    .prop("themeId", theme.id)
+    .on("close", options.onClose);
+
+  if (options.onPrev !== undefined) {
+    builder = builder.on("prev", options.onPrev);
+  }
+  if (options.onNext !== undefined) {
+    builder = builder.on("next", options.onNext);
+  }
+  if (options.onToggleSelect !== undefined) {
+    builder = builder.on("toggleSelect", options.onToggleSelect);
+  }
+  return builder;
 }
