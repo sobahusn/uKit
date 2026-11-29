@@ -41,7 +41,8 @@ export type UkitIconName =
   | "ArrowUp"
   | "ArrowDown"
   | "Plus"
-  | "HardDrive";
+  | "HardDrive"
+  | "ZoomIn";
 
 const iconElement = Native.defineView(
   () => new Native.Element<any, never, object, "ukit-icon">("ukit-icon"),

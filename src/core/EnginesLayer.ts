@@ -72,6 +72,99 @@ export interface ImageCropRect {
   readonly height: number;
 }
 
+export type CropAspectOption = "free" | "1:1" | "4:3" | "16:9";
+
+export function sanitizeCropRect(
+  crop: ImageCropRect,
+  sourceWidth?: number | undefined,
+  sourceHeight?: number | undefined,
+): ImageCropRect | undefined {
+  if (
+    !Number.isFinite(crop.originX) ||
+    !Number.isFinite(crop.originY) ||
+    !Number.isFinite(crop.width) ||
+    !Number.isFinite(crop.height)
+  ) {
+    return undefined;
+  }
+
+  let originX = Math.max(0, Math.round(crop.originX));
+  let originY = Math.max(0, Math.round(crop.originY));
+  let width = Math.max(1, Math.round(crop.width));
+  let height = Math.max(1, Math.round(crop.height));
+
+  if (
+    sourceWidth !== undefined &&
+    Number.isFinite(sourceWidth) &&
+    sourceWidth > 0
+  ) {
+    const maxW = Math.max(1, Math.round(sourceWidth));
+    originX = Math.min(originX, maxW - 1);
+    width = Math.min(width, maxW - originX);
+  }
+
+  if (
+    sourceHeight !== undefined &&
+    Number.isFinite(sourceHeight) &&
+    sourceHeight > 0
+  ) {
+    const maxH = Math.max(1, Math.round(sourceHeight));
+    originY = Math.min(originY, maxH - 1);
+    height = Math.min(height, maxH - originY);
+  }
+
+  return {
+    originX,
+    originY,
+    width: Math.max(1, width),
+    height: Math.max(1, height),
+  };
+}
+
+export function computeAspectCropRect(
+  width: number | undefined,
+  height: number | undefined,
+  aspect: CropAspectOption,
+): ImageCropRect | undefined {
+  if (
+    aspect === "free" ||
+    width === undefined ||
+    height === undefined ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+
+  const ratioMap = {
+    "1:1": 1,
+    "4:3": 4 / 3,
+    "16:9": 16 / 9,
+  } as const;
+  const targetRatio = ratioMap[aspect];
+  const currentRatio = width / height;
+
+  if (currentRatio > targetRatio) {
+    const cropWidth = Math.max(1, Math.round(height * targetRatio));
+    const originX = Math.max(0, Math.round((width - cropWidth) / 2));
+    return sanitizeCropRect(
+      { originX, originY: 0, width: cropWidth, height: Math.round(height) },
+      width,
+      height,
+    );
+  }
+
+  const cropHeight = Math.max(1, Math.round(width / targetRatio));
+  const originY = Math.max(0, Math.round((height - cropHeight) / 2));
+  return sanitizeCropRect(
+    { originX: 0, originY, width: Math.round(width), height: cropHeight },
+    width,
+    height,
+  );
+}
+
 export interface ImageResizeOptions {
   readonly width?: number | undefined;
   readonly height?: number | undefined;
@@ -1017,7 +1110,10 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
             try: async () => {
               const context = ImageManipulator.manipulate(uri);
               if (options.crop) {
-                context.crop(options.crop);
+                const safeCrop = sanitizeCropRect(options.crop);
+                if (safeCrop !== undefined) {
+                  context.crop(safeCrop);
+                }
               }
               if (options.resize) {
                 context.resize({
@@ -1426,7 +1522,7 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
         getPdfPageThumbnails: (uri, options) =>
           Effect.gen(function* () {
-            const rawQuality = options?.quality ?? 75;
+            const rawQuality = options?.quality ?? 88;
             const thumbQuality =
               rawQuality <= 1 ? Math.round(rawQuality * 100) : rawQuality;
 
@@ -1434,8 +1530,8 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               try: () =>
                 PdfThumbnail.generateAllPages(uri, {
                   quality: Math.min(100, Math.max(10, Math.round(thumbQuality))),
-                  maxWidth: options?.maxWidth ?? 320,
-                  maxHeight: options?.maxHeight ?? 420,
+                  maxWidth: options?.maxWidth ?? 720,
+                  maxHeight: options?.maxHeight ?? 960,
                 }),
               catch: (cause) =>
                 new PdfEngineError({

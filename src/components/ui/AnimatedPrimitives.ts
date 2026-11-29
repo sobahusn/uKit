@@ -1,5 +1,6 @@
 import { Native } from "@effect/ui-native";
 import type * as View from "@effect/ui/View";
+import type { CropAspectOption, ImageCropRect } from "../../core/EnginesLayer";
 import { type AppTheme, THEMES } from "../../theme/themes";
 
 const savedPillElement = Native.defineView(
@@ -141,4 +142,48 @@ export function m3BottomDrawer<
     .prop("borderColor", theme.colors.border.subtle)
     .on("dismiss", options.onDismiss)
     .children(...children);
+}
+
+const imageCropperElement = Native.defineView(
+  () =>
+    new Native.Element<
+      any,
+      never,
+      { cropChange: { readonly rect: ImageCropRect } },
+      "ukit-image-cropper"
+    >("ukit-image-cropper"),
+  { viewName: "RCTView" },
+);
+
+export function m3ImageCropper<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly uri: string;
+    readonly imageWidth?: number | undefined;
+    readonly imageHeight?: number | undefined;
+    readonly aspect: CropAspectOption;
+    readonly cropRect: ImageCropRect | null;
+    readonly onCropChange: View.Handler<
+      Msg,
+      { readonly rect: ImageCropRect }
+    >;
+    readonly theme?: AppTheme | undefined;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  return (
+    imageCropperElement as Native.Element<
+      Msg,
+      never,
+      { cropChange: { readonly rect: ImageCropRect } },
+      "ukit-image-cropper"
+    >
+  )
+    .prop("uri", options.uri)
+    .prop("imageWidth", options.imageWidth)
+    .prop("imageHeight", options.imageHeight)
+    .prop("aspect", options.aspect)
+    .prop("cropRect", options.cropRect)
+    .prop("themeId", theme.id)
+    .on("cropChange", options.onCropChange);
 }

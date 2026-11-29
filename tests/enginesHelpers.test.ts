@@ -68,6 +68,7 @@ vi.mock("expo-image-picker", () => ({
 }));
 
 import {
+  computeAspectCropRect,
   deduplicateArchiveName,
   encodeQrMatrixToPng,
   EnginesLive,
@@ -77,6 +78,7 @@ import {
   markdownToHtml,
   parsePageRange,
   parseSelectedPages,
+  sanitizeCropRect,
   sanitizeExtractedEntryName,
 } from "../src/core/EnginesLayer";
 import {
@@ -260,5 +262,34 @@ describe("EnginesLayer helpers", () => {
     expect(cropped?.height).toBe(1500);
     expect(cropped?.width).toBeLessThan(2000);
     expect(cropped?.originX).toBeGreaterThan(0);
+  });
+
+  it("sanitizes custom image crop rects and computes aspect-locked crop rectangles", () => {
+    expect(
+      sanitizeCropRect(
+        { originX: -10.4, originY: 12.6, width: 5000, height: 400.2 },
+        1600,
+        1200,
+      ),
+    ).toEqual({
+      originX: 0,
+      originY: 13,
+      width: 1600,
+      height: 400,
+    });
+
+    expect(computeAspectCropRect(1600, 1200, "free")).toBeUndefined();
+    expect(computeAspectCropRect(1600, 1200, "1:1")).toEqual({
+      originX: 200,
+      originY: 0,
+      width: 1200,
+      height: 1200,
+    });
+    expect(computeAspectCropRect(1600, 1200, "16:9")).toEqual({
+      originX: 0,
+      originY: 150,
+      width: 1600,
+      height: 900,
+    });
   });
 });

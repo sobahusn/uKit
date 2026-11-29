@@ -2,9 +2,10 @@ import { Command } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { PDFDocument } from "pdf-lib";
 import {
+  computeAspectCropRect,
   type EngineOutput,
   EnginesService,
-  type ImageCropRect,
+  sanitizeCropRect,
 } from "../../core/EnginesLayer";
 import {
   FileSystemService,
@@ -18,6 +19,7 @@ import {
   ActionIdSchema,
   ActionParamsSchema,
   type OutputFile,
+  type PdfThumbnailItem,
   type WorkspaceFile,
   WorkspaceFileSchema,
   WorkspaceMessage,
@@ -43,38 +45,6 @@ export function mapPickedToWorkspaceFiles(
       ...(item.height !== undefined ? { height: item.height } : {}),
     };
   });
-}
-
-function computeAspectCrop(
-  width: number | undefined,
-  height: number | undefined,
-  aspect: "free" | "1:1" | "4:3" | "16:9",
-): ImageCropRect | undefined {
-  if (
-    aspect === "free" ||
-    width === undefined ||
-    height === undefined ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return undefined;
-  }
-  const ratioMap = {
-    "1:1": 1,
-    "4:3": 4 / 3,
-    "16:9": 16 / 9,
-  } as const;
-  const targetRatio = ratioMap[aspect];
-  const currentRatio = width / height;
-
-  if (currentRatio > targetRatio) {
-    const cropWidth = Math.max(1, Math.round(height * targetRatio));
-    const originX = Math.max(0, Math.round((width - cropWidth) / 2));
-    return { originX, originY: 0, width: cropWidth, height };
-  }
-  const cropHeight = Math.max(1, Math.round(width / targetRatio));
-  const originY = Math.max(0, Math.round((height - cropHeight) / 2));
-  return { originX: 0, originY, width, height: cropHeight };
 }
 
 function buildOutputName(
@@ -147,7 +117,17 @@ export class PickImagesCommand extends Command.Service<PickImagesCommand>()(
 export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesCommand>()(
   "workspace/InspectPdfPages",
   {
-    args: { uri: Schema.String },
+    args: {
+      uri: Schema.String,
+      sources: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            uri: Schema.String,
+            name: Schema.String,
+          }),
+        ),
+      ),
+    },
     success: WorkspaceMessage,
     mode: "switch",
   },
@@ -156,54 +136,80 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
       const engines = yield* EnginesService;
-      return ({ uri }) =>
+      return ({ uri, sources }) =>
         Effect.gen(function* () {
-          const docPageCount = yield* Effect.gen(function* () {
-            const bytes = yield* fs.readBytes(uri);
-            const doc = yield* Effect.tryPromise({
-              try: () => PDFDocument.load(bytes, { ignoreEncryption: true }),
-              catch: () => null,
-            });
-            return doc.getPageCount();
-          }).pipe(Effect.option);
+          const targets =
+            sources !== undefined && sources.length > 0
+              ? sources
+              : [{ uri, name: "" }];
 
-          const thumbResult = yield* engines
-            .getPdfPageThumbnails(uri, {
-              quality: 72,
-              maxWidth: 320,
-              maxHeight: 420,
-            })
-            .pipe(Effect.option);
+          const combinedThumbnails: PdfThumbnailItem[] = [];
+          let totalPages = 0;
 
-          const rawThumbs =
-            thumbResult._tag === "Some" ? thumbResult.value : [];
-          const resolvedCount =
-            docPageCount._tag === "Some" && docPageCount.value > 0
-              ? docPageCount.value
-              : rawThumbs.length > 0
-                ? rawThumbs.length
-                : null;
+          for (const target of targets) {
+            const docPageCount = yield* Effect.gen(function* () {
+              const bytes = yield* fs.readBytes(target.uri);
+              const doc = yield* Effect.tryPromise({
+                try: () =>
+                  PDFDocument.load(bytes, { ignoreEncryption: true }),
+                catch: () => null,
+              });
+              return doc.getPageCount();
+            }).pipe(Effect.option);
 
-          const thumbnails =
-            rawThumbs.length > 0
-              ? rawThumbs.map((thumb) => ({
-                  pageNumber: thumb.pageNumber,
+            const thumbResult = yield* engines
+              .getPdfPageThumbnails(target.uri, {
+                quality: 88,
+                maxWidth: 720,
+                maxHeight: 960,
+              })
+              .pipe(Effect.option);
+
+            const rawThumbs =
+              thumbResult._tag === "Some" ? thumbResult.value : [];
+            const pageCountForDoc =
+              docPageCount._tag === "Some" && docPageCount.value > 0
+                ? docPageCount.value
+                : rawThumbs.length;
+
+            if (rawThumbs.length > 0) {
+              for (const thumb of rawThumbs) {
+                totalPages += 1;
+                combinedThumbnails.push({
+                  pageNumber: totalPages,
                   uri: thumb.uri,
                   width: thumb.width,
                   height: thumb.height,
-                }))
-              : resolvedCount !== null
-                ? Array.from({ length: resolvedCount }, (_, index) => ({
-                    pageNumber: index + 1,
-                    uri: null,
-                    width: 120,
-                    height: 160,
-                  }))
-                : [];
+                  ...(target.name.length > 0
+                    ? {
+                        sourceName: target.name,
+                        sourcePageNumber: thumb.pageNumber,
+                      }
+                    : {}),
+                });
+              }
+            } else if (pageCountForDoc > 0) {
+              for (let idx = 0; idx < pageCountForDoc; idx += 1) {
+                totalPages += 1;
+                combinedThumbnails.push({
+                  pageNumber: totalPages,
+                  uri: null,
+                  width: 540,
+                  height: 720,
+                  ...(target.name.length > 0
+                    ? {
+                        sourceName: target.name,
+                        sourcePageNumber: idx + 1,
+                      }
+                    : {}),
+                });
+              }
+            }
+          }
 
           return WorkspaceMessage.LoadedPdfPreview({
-            pageCount: resolvedCount,
-            thumbnails,
+            pageCount: totalPages > 0 ? totalPages : null,
+            thumbnails: combinedThumbnails,
           });
         });
     }),
@@ -407,11 +413,21 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   Number.isFinite(parsedWidth) && parsedWidth > 0
                     ? { width: Math.round(parsedWidth) }
                     : undefined;
-                const crop = computeAspectCrop(
-                  first.width,
-                  first.height,
-                  params.cropAspect,
-                );
+                const customCrop =
+                  params.customCropRect !== null
+                    ? sanitizeCropRect(
+                        params.customCropRect,
+                        first.width,
+                        first.height,
+                      )
+                    : undefined;
+                const crop =
+                  customCrop ??
+                  computeAspectCropRect(
+                    first.width,
+                    first.height,
+                    params.cropAspect,
+                  );
                 const out = yield* engines.manipulateImage(first.uri, {
                   format: "jpeg",
                   quality: 90,

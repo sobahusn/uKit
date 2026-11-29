@@ -95,8 +95,18 @@ export const PdfThumbnailItemSchema = Schema.Struct({
   uri: Schema.NullOr(Schema.String),
   width: Schema.Number,
   height: Schema.Number,
+  sourceName: Schema.optional(Schema.String),
+  sourcePageNumber: Schema.optional(Schema.Number),
 });
 export type PdfThumbnailItem = typeof PdfThumbnailItemSchema.Type;
+
+export const ImageCropRectSchema = Schema.Struct({
+  originX: Schema.Number,
+  originY: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+});
+export type ImageCropRectType = typeof ImageCropRectSchema.Type;
 
 export const ActionParamsSchema = Schema.Struct({
   compressQuality: Schema.Number,
@@ -106,6 +116,7 @@ export const ActionParamsSchema = Schema.Struct({
   pdfPageSize: PdfPageSizeSchema,
   pdfToImagesFormat: PdfImageFormatSchema,
   cropAspect: CropAspectSchema,
+  customCropRect: Schema.NullOr(ImageCropRectSchema),
   resizeWidth: Schema.String,
   markupTitle: Schema.String,
   watermarkText: Schema.String,
@@ -137,6 +148,7 @@ export const WorkspaceModel = Schema.Struct({
   lockedToolMode: Schema.Boolean,
   pdfPageCount: Schema.NullOr(Schema.Number),
   pdfThumbnails: Schema.Array(PdfThumbnailItemSchema),
+  inspectedPdfPage: Schema.NullOr(Schema.Number),
   exifSummary: Schema.NullOr(ExifSummarySchema),
   zipSummary: Schema.NullOr(ZipSummarySchema),
   params: ActionParamsSchema,
@@ -167,6 +179,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
     pageCount: Schema.NullOr(Schema.Number),
     thumbnails: Schema.Array(PdfThumbnailItemSchema),
   },
+  InspectedPdfPage: { pageNumber: Schema.NullOr(Schema.Number) },
   ToggledPreviewPage: { pageNumber: Schema.Number },
   ClickedSelectAllPages: {},
   ClickedClearPageSelection: {},
@@ -182,6 +195,8 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   SelectedPdfPageSize: { pageSize: PdfPageSizeSchema },
   SelectedPdfToImagesFormat: { format: PdfImageFormatSchema },
   SelectedCropAspect: { aspect: CropAspectSchema },
+  UpdatedCropRect: { rect: Schema.NullOr(ImageCropRectSchema) },
+  ClickedResetCropRect: {},
   UpdatedResizeWidth: { width: Schema.String },
   UpdatedWatermarkText: { text: Schema.String },
   UpdatedWatermarkOpacity: { opacity: Schema.Number },
@@ -235,6 +250,7 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   pdfPageSize: "A4",
   pdfToImagesFormat: "jpeg",
   cropAspect: "free",
+  customCropRect: null,
   resizeWidth: "",
   markupTitle: "uKit Document",
   watermarkText: "CONFIDENTIAL",

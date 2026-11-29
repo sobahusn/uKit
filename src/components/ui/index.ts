@@ -3,6 +3,7 @@ export {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
   m3BottomDrawer,
+  m3ImageCropper,
   m3SavedStatusPill,
 } from "./AnimatedPrimitives";
 export {

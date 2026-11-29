@@ -373,7 +373,93 @@ describe("WorkspaceComponent story", () => {
         "pdf-b",
       ]);
 
+      s.expectExact(InspectPdfPagesCommand).resolve(
+        InspectPdfPagesCommand,
+        WorkspaceMessage.LoadedPdfPreview({
+          pageCount: 3,
+          thumbnails: [
+            {
+              pageNumber: 1,
+              uri: "file:///cache/a-1.jpg",
+              width: 720,
+              height: 960,
+              sourceName: "a.pdf",
+              sourcePageNumber: 1,
+            },
+            {
+              pageNumber: 2,
+              uri: "file:///cache/c-1.jpg",
+              width: 720,
+              height: 960,
+              sourceName: "c.pdf",
+              sourcePageNumber: 1,
+            },
+            {
+              pageNumber: 3,
+              uri: "file:///cache/b-1.jpg",
+              width: 720,
+              height: 960,
+              sourceName: "b.pdf",
+              sourcePageNumber: 1,
+            },
+          ],
+        }),
+      );
+
+      s.send(WorkspaceMessage.InspectedPdfPage({ pageNumber: 2 }));
+      expect(s.model.inspectedPdfPage).toBe(2);
+      s.send(WorkspaceMessage.InspectedPdfPage({ pageNumber: 2 }));
+      expect(s.model.inspectedPdfPage).toBeNull();
+
       s.send(WorkspaceMessage.ClosedDrawer()).emitted(WorkspaceEvents.Closed());
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("tracks interactive custom image crop rectangles and aspect-ratio locks", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(WorkspaceComponent, {
+        initialFiles: [
+          {
+            id: "crop-img-1",
+            uri: "file:///cache/landscape.jpg",
+            name: "landscape.jpg",
+            size: 320_000,
+            mimeType: "image/jpeg",
+            category: "image",
+            width: 1600,
+            height: 1200,
+          },
+        ],
+        preselectedAction: "image-resize-crop",
+      });
+
+      expect(s.model.params.cropAspect).toBe("free");
+      expect(s.model.params.customCropRect).toBeNull();
+
+      s.send(
+        WorkspaceMessage.UpdatedCropRect({
+          rect: { originX: 120, originY: 80, width: 900, height: 700 },
+        }),
+      );
+      expect(s.model.params.customCropRect).toEqual({
+        originX: 120,
+        originY: 80,
+        width: 900,
+        height: 700,
+      });
+
+      s.send(WorkspaceMessage.SelectedCropAspect({ aspect: "1:1" }));
+      expect(s.model.params.cropAspect).toBe("1:1");
+      expect(s.model.params.customCropRect).toEqual({
+        originX: 200,
+        originY: 0,
+        width: 1200,
+        height: 1200,
+      });
+
+      s.send(WorkspaceMessage.ClickedResetCropRect());
+      expect(s.model.params.cropAspect).toBe("free");
+      expect(s.model.params.customCropRect).toBeNull();
     }).pipe(Effect.scoped, Effect.runSync);
   });
 

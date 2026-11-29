@@ -1,6 +1,7 @@
 import { Command, UiStruct } from "@effect/ui";
 import { Native } from "@effect/ui-native";
 import {
+  computeAspectCropRect,
   formatPageRange,
   parseSelectedPages,
 } from "../../core/EnginesLayer";
@@ -35,6 +36,23 @@ import {
 
 function computeTotalBytes(files: readonly WorkspaceFile[]): number {
   return files.reduce((sum, file) => sum + file.size, 0);
+}
+
+function makeInspectPdfCommand(files: readonly WorkspaceFile[]) {
+  if (files.length === 0 || !files.every((file) => file.category === "pdf")) {
+    return null;
+  }
+  const first = files[0];
+  if (!first) {
+    return null;
+  }
+  if (files.length === 1) {
+    return InspectPdfPagesCommand.make({ uri: first.uri });
+  }
+  return InspectPdfPagesCommand.make({
+    uri: first.uri,
+    sources: files.map((file) => ({ uri: file.uri, name: file.name })),
+  });
 }
 
 function resolveNextSelection(
@@ -133,6 +151,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     lockedToolMode: false,
     pdfPageCount: null,
     pdfThumbnails: [],
+    inspectedPdfPage: null,
     exifSummary: null,
     zipSummary: null,
     params: DEFAULT_ACTION_PARAMS,
@@ -221,12 +240,11 @@ export const initWorkspace = WorkspaceDef.init(($) => {
         : null,
   };
 
-  const singleFile = initialFiles.length === 1 ? initialFiles[0] : undefined;
-  if (singleFile?.category === "pdf") {
-    return $.set(model).run(
-      InspectPdfPagesCommand.make({ uri: singleFile.uri }),
-    );
+  const inspectPdfCmd = makeInspectPdfCommand(initialFiles);
+  if (inspectPdfCmd !== null) {
+    return $.set(model).run(inspectPdfCmd);
   }
+  const singleFile = initialFiles.length === 1 ? initialFiles[0] : undefined;
   if (singleFile?.category === "image" && selectedAction === "image-strip-exif") {
     return $.set(model).run(
       InspectExifCommand.make({
@@ -273,25 +291,25 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         });
       }
 
+      const allPdf = merged.every((file) => file.category === "pdf");
       const nextStep = $.evolve({
         status: "configuring",
         files: merged,
         availableActions: [...availableActions],
         selectedAction,
-        pdfPageCount:
-          merged.length === 1 && merged[0]?.category === "pdf"
-            ? $.model.pdfPageCount
-            : null,
-        pdfThumbnails:
-          merged.length === 1 && merged[0]?.category === "pdf"
-            ? [...$.model.pdfThumbnails]
-            : [],
+        pdfPageCount: allPdf ? $.model.pdfPageCount : null,
+        pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
+        inspectedPdfPage: null,
         exifSummary: null,
         zipSummary: null,
         params: $.model.hasCustomOutputName
-          ? $.model.params
+          ? {
+              ...$.model.params,
+              customCropRect: null,
+            }
           : {
               ...$.model.params,
+              customCropRect: null,
               outputFileName: suggestDefaultOutputName(selectedAction, merged),
             },
         totalInputBytes: computeTotalBytes(merged),
@@ -301,12 +319,11 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         statusNotice: null,
       });
 
-      const singleFile = merged.length === 1 ? merged[0] : undefined;
-      if (singleFile?.category === "pdf") {
-        return nextStep.run(
-          InspectPdfPagesCommand.make({ uri: singleFile.uri }),
-        );
+      const inspectPdfCmd = makeInspectPdfCommand(merged);
+      if (inspectPdfCmd !== null) {
+        return nextStep.run(inspectPdfCmd);
       }
+      const singleFile = merged.length === 1 ? merged[0] : undefined;
       if (
         singleFile?.category === "image" &&
         selectedAction === "image-strip-exif"
@@ -349,6 +366,20 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({
         pdfPageCount: pageCount,
         pdfThumbnails: [...thumbnails],
+        inspectedPdfPage:
+          $.model.inspectedPdfPage !== null &&
+          pageCount !== null &&
+          $.model.inspectedPdfPage <= pageCount
+            ? $.model.inspectedPdfPage
+            : null,
+      }),
+
+    InspectedPdfPage: ({ pageNumber }) =>
+      $.evolve({
+        inspectedPdfPage:
+          pageNumber === null || $.model.inspectedPdfPage === pageNumber
+            ? null
+            : pageNumber,
       }),
 
     ToggledPreviewPage: ({ pageNumber }) => {
@@ -406,31 +437,27 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         remaining,
         $.model.selectedAction,
       );
+      const allPdf = remaining.every((file) => file.category === "pdf");
       const step = $.evolve({
         status: "configuring",
         files: remaining,
         availableActions: [...availableActions],
         selectedAction,
-        pdfPageCount:
-          remaining.length === 1 && remaining[0]?.category === "pdf"
-            ? $.model.pdfPageCount
-            : null,
-        pdfThumbnails:
-          remaining.length === 1 && remaining[0]?.category === "pdf"
-            ? [...$.model.pdfThumbnails]
-            : [],
+        pdfPageCount: allPdf ? $.model.pdfPageCount : null,
+        pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
+        inspectedPdfPage: null,
         exifSummary: null,
         zipSummary: null,
+        params: UiStruct.evolve({ customCropRect: null }),
         totalInputBytes: computeTotalBytes(remaining),
         errorMessage: null,
       });
 
-      const singleFile = remaining.length === 1 ? remaining[0] : undefined;
-      if (singleFile?.category === "pdf") {
-        return step.run(
-          InspectPdfPagesCommand.make({ uri: singleFile.uri }),
-        );
+      const inspectPdfCmd = makeInspectPdfCommand(remaining);
+      if (inspectPdfCmd !== null) {
+        return step.run(inspectPdfCmd);
       }
+      const singleFile = remaining.length === 1 ? remaining[0] : undefined;
       if (
         singleFile?.category === "image" &&
         selectedAction === "image-strip-exif"
@@ -450,7 +477,12 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     ReorderedFiles: ({ fromIndex, toIndex }) => {
       const reordered = moveItem($.model.files, fromIndex, toIndex);
-      return $.evolve({ files: [...reordered] });
+      const step = $.evolve({
+        files: [...reordered],
+        inspectedPdfPage: null,
+      });
+      const inspectPdfCmd = makeInspectPdfCommand(reordered);
+      return inspectPdfCmd !== null ? step.run(inspectPdfCmd) : step;
     },
 
     SelectedAction: ({ action }) => {
@@ -511,9 +543,32 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ pdfToImagesFormat: format }),
       }),
 
-    SelectedCropAspect: ({ aspect }) =>
+    SelectedCropAspect: ({ aspect }) => {
+      const firstImage = $.model.files.find((f) => f.category === "image");
+      const presetCrop = computeAspectCropRect(
+        firstImage?.width,
+        firstImage?.height,
+        aspect,
+      );
+      return $.evolve({
+        params: UiStruct.evolve({
+          cropAspect: aspect,
+          customCropRect: presetCrop ?? null,
+        }),
+      });
+    },
+
+    UpdatedCropRect: ({ rect }) =>
       $.evolve({
-        params: UiStruct.evolve({ cropAspect: aspect }),
+        params: UiStruct.evolve({ customCropRect: rect }),
+      }),
+
+    ClickedResetCropRect: () =>
+      $.evolve({
+        params: UiStruct.evolve({
+          cropAspect: "free",
+          customCropRect: null,
+        }),
       }),
 
     UpdatedResizeWidth: ({ width }) =>

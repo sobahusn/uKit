@@ -42,6 +42,7 @@ import {
   Wand2,
   WifiOff,
   X,
+  ZoomIn,
 } from "lucide-react-native";
 import React, {
   createContext,
@@ -75,7 +76,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
+import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
 import type { SortableFileItem } from "../components/ui/SortableList";
+import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
@@ -382,6 +385,7 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   ArrowDown,
   Plus,
   HardDrive,
+  ZoomIn,
 };
 
 function AnimatedSavedPillView({
@@ -681,6 +685,39 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
           onRemove={(id) => {
             if (removeHandler && dispatch) {
               dispatch("remove", removeHandler, { id });
+            }
+          }}
+        />
+      );
+    }
+
+    case "ukit-image-cropper": {
+      const cropChangeHandler = node.handlers.cropChange;
+      const uri = typeof rest.uri === "string" ? rest.uri : "";
+      if (!uri) return null;
+      const cropTheme = getTheme(
+        typeof rest.themeId === "string"
+          ? (rest.themeId as ThemeId)
+          : getCurrentThemeId(),
+      );
+      return (
+        <InteractiveImageCropperHost
+          key={node.id}
+          uri={uri}
+          imageWidth={
+            typeof rest.imageWidth === "number" ? rest.imageWidth : undefined
+          }
+          imageHeight={
+            typeof rest.imageHeight === "number" ? rest.imageHeight : undefined
+          }
+          aspect={
+            (rest.aspect as CropAspectOption | undefined) ?? "free"
+          }
+          cropRect={(rest.cropRect as ImageCropRect | null | undefined) ?? null}
+          theme={cropTheme}
+          onCropChange={(rect) => {
+            if (cropChangeHandler && dispatch) {
+              dispatch("cropChange", cropChangeHandler, { rect });
             }
           }}
         />

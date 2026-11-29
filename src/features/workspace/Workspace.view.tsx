@@ -7,6 +7,7 @@ import {
   m3Card,
   m3Chip,
   m3FileQueue,
+  m3ImageCropper,
   m3ProgressBar,
   m3QualityControl,
   ukitIcon,
@@ -37,6 +38,7 @@ import {
   ShareOutputCommand,
 } from "./Workspace.commands";
 import {
+  type PdfThumbnailItem,
   WorkspaceMessage,
   type WorkspaceMessageType,
   type WorkspaceModelType,
@@ -348,13 +350,31 @@ function renderToolControls(
       return h.view
         .style({ gap: 12 })
         .children(
-          h.text.style({ ...typo.tileLabel }).children("Aspect Ratio Crop"),
+          h.view
+            .style({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            })
+            .children(
+              h.text.style({ ...typo.tileLabel }).children("Aspect Ratio Lock"),
+              model.params.customCropRect !== null ||
+                model.params.cropAspect !== "free"
+                ? m3Chip(h, {
+                    label: "Reset Crop",
+                    compact: true,
+                    theme,
+                    onPress: WorkspaceMessage.ClickedResetCropRect(),
+                  })
+                : null,
+            ),
           h.view
             .style({ flexDirection: "row", flexWrap: "wrap", gap: 8 })
             .children(
               ...(
                 [
-                  { id: "free", label: "Original" },
+                  { id: "free", label: "Free" },
                   { id: "1:1", label: "1:1" },
                   { id: "4:3", label: "4:3" },
                   { id: "16:9", label: "16:9" },
@@ -371,6 +391,17 @@ function renderToolControls(
                 }),
               ),
             ),
+          model.params.customCropRect !== null
+            ? h.text
+                .style({ ...typo.monoMeta })
+                .children(
+                  `Crop box: (${model.params.customCropRect.originX}, ${model.params.customCropRect.originY}) · ${model.params.customCropRect.width} × ${model.params.customCropRect.height} px`,
+                )
+            : h.text
+                .style({ ...typo.bodyMuted, fontSize: 12 })
+                .children(
+                  "Drag corner or edge handles in the preview above to customize crop.",
+                ),
           h.text.style({ ...typo.tileLabel }).children("Target Width (px, optional)"),
           renderInputField(h, theme, {
             value: model.params.resizeWidth,
@@ -581,8 +612,11 @@ function renderPreConversionPreview(
     return null;
   }
 
-  // Single-PDF Preview (supports interactive page selection synced with Split PDF)
-  if (model.files.length === 1 && firstFile.category === "pdf") {
+  // Full Visual PDF Page Preview (single PDF tools & multi-PDF Merge)
+  const allPdfs =
+    model.files.length > 0 &&
+    model.files.every((file) => file.category === "pdf");
+  if (allPdfs) {
     const isInspecting = h.isRunning(InspectPdfPagesCommand);
     const isSplitMode = model.selectedAction === "pdf-split";
     const selectedPages = parseSelectedPages(
@@ -590,17 +624,23 @@ function renderPreConversionPreview(
       model.pdfPageCount,
     );
     const selectedSet = new Set(selectedPages);
-    const thumbnails =
+    const thumbnails: readonly PdfThumbnailItem[] =
       model.pdfThumbnails.length > 0
         ? model.pdfThumbnails
         : model.pdfPageCount !== null && model.pdfPageCount > 0
           ? Array.from({ length: model.pdfPageCount }, (_, idx) => ({
               pageNumber: idx + 1,
               uri: null,
-              width: 120,
-              height: 160,
+              width: 540,
+              height: 720,
             }))
           : [];
+
+    const inspectedThumb =
+      model.inspectedPdfPage !== null
+        ? (thumbnails.find((t) => t.pageNumber === model.inspectedPdfPage) ??
+          null)
+        : null;
 
     return m3Card(
       h,
@@ -613,7 +653,7 @@ function renderPreConversionPreview(
           gap: 8,
         })
         .children(
-          h.text.style({ ...typo.tileLabel }).children("Preview"),
+          h.text.style({ ...typo.tileLabel }).children("PDF Page Preview"),
           h.text
             .style({
               ...typo.monoMeta,
@@ -631,7 +671,7 @@ function renderPreConversionPreview(
             ),
         ),
 
-      isSplitMode && thumbnails.length > 0
+      thumbnails.length > 0
         ? h.view
             .style({
               flexDirection: "row",
@@ -642,26 +682,32 @@ function renderPreConversionPreview(
             .children(
               h.text
                 .style({ ...typo.bodyMuted, flex: 1 })
-                .children("Tap pages to toggle Split PDF range"),
-              h.view
-                .style({ flexDirection: "row", gap: 6 })
                 .children(
-                  m3Chip(h, {
-                    label: "All",
-                    compact: true,
-                    active:
-                      model.pdfPageCount !== null &&
-                      selectedPages.length === model.pdfPageCount,
-                    theme,
-                    onPress: WorkspaceMessage.ClickedSelectAllPages(),
-                  }),
-                  m3Chip(h, {
-                    label: "Clear",
-                    compact: true,
-                    theme,
-                    onPress: WorkspaceMessage.ClickedClearPageSelection(),
-                  }),
+                  isSplitMode
+                    ? "Tap a page to toggle Split range, or zoom to inspect"
+                    : "Tap any page thumbnail to zoom and inspect",
                 ),
+              isSplitMode
+                ? h.view
+                    .style({ flexDirection: "row", gap: 6 })
+                    .children(
+                      m3Chip(h, {
+                        label: "All",
+                        compact: true,
+                        active:
+                          model.pdfPageCount !== null &&
+                          selectedPages.length === model.pdfPageCount,
+                        theme,
+                        onPress: WorkspaceMessage.ClickedSelectAllPages(),
+                      }),
+                      m3Chip(h, {
+                        label: "Clear",
+                        compact: true,
+                        theme,
+                        onPress: WorkspaceMessage.ClickedClearPageSelection(),
+                      }),
+                    )
+                : null,
             )
         : null,
 
@@ -670,7 +716,7 @@ function renderPreConversionPreview(
             .style({ ...typo.bodyMuted })
             .children(
               isInspecting
-                ? "Preparing page thumbnails..."
+                ? "Preparing crisp page thumbnails..."
                 : "Page thumbnails unavailable for this file.",
             )
         : h.scroll
@@ -679,14 +725,18 @@ function renderPreConversionPreview(
             .prop("contentContainerStyle", { gap: 10 })
             .children(
               ...thumbnails.map((thumb) => {
-                const isSelected = isSplitMode && selectedSet.has(thumb.pageNumber);
-                const cardView = h.view
+                const isSelected =
+                  isSplitMode && selectedSet.has(thumb.pageNumber);
+                const isZoomed = model.inspectedPdfPage === thumb.pageNumber;
+                const highlighted = isSelected || isZoomed;
+
+                return h.view
                   .key(`pdf-page-${thumb.pageNumber}`)
                   .style({
-                    width: 96,
+                    width: 108,
                     borderRadius: layout.radiusMd,
-                    borderWidth: isSelected ? 2 : layout.borderWidth,
-                    borderColor: isSelected
+                    borderWidth: highlighted ? 2 : layout.borderWidth,
+                    borderColor: highlighted
                       ? theme.colors.accent.primary
                       : theme.colors.border.subtle,
                     backgroundColor: isSelected
@@ -695,90 +745,338 @@ function renderPreConversionPreview(
                     padding: 6,
                     gap: 6,
                     alignItems: "center",
-                  });
-
-                const interactiveCard = isSplitMode
-                  ? cardView
-                      .prop("role", "button")
-                      .prop(
-                        "accessibilityLabel",
-                        `Toggle page ${thumb.pageNumber}`,
-                      )
-                      .prop("accessibilityState", { selected: isSelected })
-                      .on(
-                        "press",
-                        WorkspaceMessage.ToggledPreviewPage({
+                  })
+                  .prop("role", "button")
+                  .prop(
+                    "accessibilityLabel",
+                    isSplitMode
+                      ? `Toggle page ${thumb.pageNumber}`
+                      : `Inspect page ${thumb.pageNumber}`,
+                  )
+                  .prop("accessibilityState", { selected: highlighted })
+                  .on(
+                    "press",
+                    isSplitMode
+                      ? WorkspaceMessage.ToggledPreviewPage({
+                          pageNumber: thumb.pageNumber,
+                        })
+                      : WorkspaceMessage.InspectedPdfPage({
                           pageNumber: thumb.pageNumber,
                         }),
-                      )
-                  : cardView;
-
-                return interactiveCard.children(
-                  thumb.uri !== null
-                    ? ukitImage(h, {
-                        uri: thumb.uri,
-                        width: 82,
-                        height: 110,
+                  )
+                  .children(
+                    h.view
+                      .style({
+                        width: 92,
+                        height: 122,
                         borderRadius: 8,
-                        resizeMode: "cover",
+                        overflow: "hidden",
+                        backgroundColor: theme.colors.bg.surface,
+                        alignItems: "center",
+                        justifyContent: "center",
                       })
-                    : h.view
-                        .style({
-                          width: 82,
-                          height: 110,
-                          borderRadius: 8,
-                          backgroundColor: theme.colors.bg.surface,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: 4,
-                        })
-                        .children(
-                          ukitIcon(h, {
-                            name: "FileImage",
-                            size: 20,
-                            color: isSelected
-                              ? theme.colors.accent.primary
-                              : theme.colors.ink.secondary,
-                          }),
-                          h.text
-                            .style({ ...typo.monoMeta, fontSize: 10 })
-                            .children(`PDF p.${thumb.pageNumber}`),
-                        ),
-                  h.view
-                    .style({
-                      width: "100%",
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      paddingHorizontal: 2,
-                    })
-                    .children(
-                      h.text
-                        .style({
-                          ...typo.monoMeta,
-                          fontSize: 11,
-                          fontWeight: isSelected ? "700" : "500",
-                          color: isSelected
-                            ? theme.colors.accent.primary
-                            : theme.colors.ink.primary,
-                        })
-                        .children(`Page ${thumb.pageNumber}`),
-                      isSelected
-                        ? ukitIcon(h, {
-                            name: "CheckCircle2",
-                            size: 14,
-                            color: theme.colors.accent.primary,
+                      .children(
+                        thumb.uri !== null
+                          ? ukitImage(h, {
+                              uri: thumb.uri,
+                              width: 92,
+                              height: 122,
+                              borderRadius: 8,
+                              resizeMode: "cover",
+                            })
+                          : h.view
+                              .style({
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 4,
+                              })
+                              .children(
+                                ukitIcon(h, {
+                                  name: "FileImage",
+                                  size: 20,
+                                  color: highlighted
+                                    ? theme.colors.accent.primary
+                                    : theme.colors.ink.secondary,
+                                }),
+                                h.text
+                                  .style({ ...typo.monoMeta, fontSize: 10 })
+                                  .children(`p.${thumb.pageNumber}`),
+                              ),
+                      ),
+                    h.view
+                      .style({
+                        width: "100%",
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 4,
+                      })
+                      .children(
+                        h.view
+                          .style({
+                            paddingHorizontal: 6,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                            backgroundColor: highlighted
+                              ? theme.colors.accent.soft
+                              : theme.colors.bg.tonal,
                           })
-                        : null,
-                    ),
-                );
+                          .children(
+                            h.text
+                              .style({
+                                ...typo.monoMeta,
+                                fontSize: 10.5,
+                                fontWeight: highlighted ? "700" : "600",
+                                color: highlighted
+                                  ? theme.colors.accent.primary
+                                  : theme.colors.ink.primary,
+                              })
+                              .children(`Page ${thumb.pageNumber}`),
+                          ),
+                        h.view
+                          .style({
+                            width: 24,
+                            height: 24,
+                            borderRadius: 8,
+                            backgroundColor: isZoomed
+                              ? theme.colors.accent.soft
+                              : theme.colors.bg.surface,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          })
+                          .prop("role", "button")
+                          .prop(
+                            "accessibilityLabel",
+                            `Zoom page ${thumb.pageNumber}`,
+                          )
+                          .on(
+                            "press",
+                            WorkspaceMessage.InspectedPdfPage({
+                              pageNumber: thumb.pageNumber,
+                            }),
+                          )
+                          .children(
+                            ukitIcon(h, {
+                              name: "ZoomIn",
+                              size: 13,
+                              color: isZoomed
+                                ? theme.colors.accent.primary
+                                : theme.colors.ink.secondary,
+                            }),
+                          ),
+                      ),
+                    thumb.sourceName !== undefined &&
+                      thumb.sourcePageNumber !== undefined
+                      ? h.text
+                          .style({
+                            ...typo.bodyMuted,
+                            fontSize: 10,
+                            width: "100%",
+                          })
+                          .prop("numberOfLines", 1)
+                          .prop("ellipsizeMode", "middle")
+                          .children(
+                            `${thumb.sourceName} · p.${thumb.sourcePageNumber}`,
+                          )
+                      : null,
+                  );
               }),
             ),
+
+      // Tap-to-Zoom Full-Page Inspection Card
+      inspectedThumb !== null
+        ? m3Card(
+            h,
+            {
+              theme,
+              tone: "elevated",
+              padding: 12,
+              style: { gap: 10 },
+            },
+            h.view
+              .style({
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              })
+              .children(
+                h.view
+                  .style({ flex: 1, gap: 2 })
+                  .children(
+                    h.text
+                      .style({ ...typo.tileLabel, fontSize: 14 })
+                      .children(
+                        `Page ${inspectedThumb.pageNumber} of ${thumbnails.length}`,
+                      ),
+                    inspectedThumb.sourceName !== undefined &&
+                      inspectedThumb.sourcePageNumber !== undefined
+                      ? h.text
+                          .style({ ...typo.bodyMuted, fontSize: 11.5 })
+                          .prop("numberOfLines", 1)
+                          .prop("ellipsizeMode", "middle")
+                          .children(
+                            `${inspectedThumb.sourceName} (page ${inspectedThumb.sourcePageNumber})`,
+                          )
+                      : null,
+                  ),
+                m3Chip(h, {
+                  label: "Close Zoom",
+                  compact: true,
+                  theme,
+                  onPress: WorkspaceMessage.InspectedPdfPage({
+                    pageNumber: null,
+                  }),
+                }),
+              ),
+            h.view
+              .style({
+                width: "100%",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: layout.radiusMd,
+                backgroundColor: theme.colors.bg.surface,
+                borderWidth: layout.borderWidth,
+                borderColor: theme.colors.border.subtle,
+                padding: 8,
+              })
+              .children(
+                inspectedThumb.uri !== null
+                  ? ukitImage(h, {
+                      uri: inspectedThumb.uri,
+                      width: 268,
+                      height: Math.max(
+                        200,
+                        Math.min(
+                          380,
+                          Math.round(
+                            268 *
+                              (inspectedThumb.height /
+                                Math.max(1, inspectedThumb.width)),
+                          ),
+                        ),
+                      ),
+                      borderRadius: 8,
+                      resizeMode: "contain",
+                    })
+                  : h.view
+                      .style({
+                        width: 268,
+                        height: 240,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                      })
+                      .children(
+                        ukitIcon(h, {
+                          name: "FileImage",
+                          size: 28,
+                          color: theme.colors.ink.secondary,
+                        }),
+                        h.text
+                          .style({ ...typo.bodyMuted })
+                          .children(
+                            `Preview image unavailable for Page ${inspectedThumb.pageNumber}`,
+                          ),
+                      ),
+              ),
+            h.view
+              .style({
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              })
+              .children(
+                m3Button(h, {
+                  label: "Prev",
+                  icon: "ChevronLeft",
+                  variant: "outlined",
+                  disabled: inspectedThumb.pageNumber <= 1,
+                  theme,
+                  onPress: WorkspaceMessage.InspectedPdfPage({
+                    pageNumber: Math.max(1, inspectedThumb.pageNumber - 1),
+                  }),
+                }),
+                isSplitMode
+                  ? m3Chip(h, {
+                      label: selectedSet.has(inspectedThumb.pageNumber)
+                        ? "Selected"
+                        : "Select Page",
+                      active: selectedSet.has(inspectedThumb.pageNumber),
+                      compact: true,
+                      theme,
+                      onPress: WorkspaceMessage.ToggledPreviewPage({
+                        pageNumber: inspectedThumb.pageNumber,
+                      }),
+                    })
+                  : h.text
+                      .style({ ...typo.monoMeta })
+                      .children(
+                        `${inspectedThumb.width} × ${inspectedThumb.height} px`,
+                      ),
+                m3Button(h, {
+                  label: "Next",
+                  icon: "ChevronRight",
+                  variant: "outlined",
+                  disabled: inspectedThumb.pageNumber >= thumbnails.length,
+                  theme,
+                  onPress: WorkspaceMessage.InspectedPdfPage({
+                    pageNumber: Math.min(
+                      thumbnails.length,
+                      inspectedThumb.pageNumber + 1,
+                    ),
+                  }),
+                }),
+              ),
+          )
+        : null,
+    );
+  }
+
+  // Interactive Custom Image Cropper for Resize & Crop tool
+  const imageFiles = model.files.filter((file) => file.category === "image");
+  if (model.selectedAction === "image-resize-crop" && imageFiles.length > 0) {
+    const primaryImage = imageFiles[0];
+    if (!primaryImage) return null;
+    return m3Card(
+      h,
+      { theme, tone: "surface", padding: 14, style: { gap: 10 } },
+      h.view
+        .style({
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        })
+        .children(
+          h.text.style({ ...typo.tileLabel }).children("Interactive Crop"),
+          h.text
+            .style({
+              ...typo.monoMeta,
+              color: theme.colors.accent.primary,
+              fontWeight: "700",
+            })
+            .children(
+              model.params.cropAspect === "free"
+                ? "Freeform"
+                : model.params.cropAspect,
+            ),
+        ),
+      m3ImageCropper(h, {
+        uri: primaryImage.uri,
+        imageWidth: primaryImage.width,
+        imageHeight: primaryImage.height,
+        aspect: model.params.cropAspect,
+        cropRect: model.params.customCropRect,
+        theme,
+        onCropChange: ({ rect }) =>
+          WorkspaceMessage.UpdatedCropRect({ rect }),
+      }),
     );
   }
 
   // Image Previews (all selected images with real thumbnails and dimensions)
-  const imageFiles = model.files.filter((file) => file.category === "image");
   if (imageFiles.length > 0) {
     return m3Card(
       h,
