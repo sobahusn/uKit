@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   type SharedValue,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -21,8 +22,8 @@ const ROW_GAP = 8;
 const DEFAULT_ROW_HEIGHT = 62;
 
 const ROW_SPRING = {
-  damping: 22,
-  stiffness: 260,
+  damping: 20,
+  stiffness: 300,
 } as const;
 
 interface DraggableFileRowProps {
@@ -34,6 +35,7 @@ interface DraggableFileRowProps {
   readonly activeIndex: SharedValue<number>;
   readonly dragTranslationY: SharedValue<number>;
   readonly rowHeight: SharedValue<number>;
+  readonly hasDispatchedDrop: SharedValue<number>;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onRemove: (id: string) => void;
 }
@@ -47,6 +49,7 @@ function DraggableFileRow({
   activeIndex,
   dragTranslationY,
   rowHeight,
+  hasDispatchedDrop,
   onReorder,
   onRemove,
 }: DraggableFileRowProps) {
@@ -59,8 +62,10 @@ function DraggableFileRow({
         .minDistance(3)
         .activeOffsetY([-4, 4])
         .onBegin(() => {
+          cancelAnimation(dragTranslationY);
           activeIndex.set(index);
           dragTranslationY.set(0);
+          hasDispatchedDrop.set(0);
         })
         .onUpdate((event) => {
           const stride = Math.max(48, rowHeight.get() + ROW_GAP);
@@ -70,27 +75,44 @@ function DraggableFileRow({
             Math.max(minOffset, Math.min(maxOffset, event.translationY)),
           );
         })
-        .onEnd(() => {
+        .onFinalize((_event, success) => {
+          if (hasDispatchedDrop.get() === 1) return;
           const stride = Math.max(48, rowHeight.get() + ROW_GAP);
           const stepDelta = Math.round(dragTranslationY.get() / stride);
-          const targetIndex = Math.max(
-            0,
-            Math.min(itemCount - 1, index + stepDelta),
-          );
+          const targetIndex = success
+            ? Math.max(0, Math.min(itemCount - 1, index + stepDelta))
+            : index;
+
           if (targetIndex !== index) {
-            scheduleOnRN(onReorder, index, targetIndex);
+            hasDispatchedDrop.set(1);
+            const snapTargetY = (targetIndex - index) * stride;
+            dragTranslationY.set(
+              withSpring(snapTargetY, ROW_SPRING, (finished) => {
+                if (finished) {
+                  scheduleOnRN(onReorder, index, targetIndex);
+                }
+              }),
+            );
           } else {
-            activeIndex.set(-1);
-            dragTranslationY.set(withSpring(0, ROW_SPRING));
-          }
-        })
-        .onFinalize((_event, success) => {
-          if (!success) {
-            activeIndex.set(-1);
-            dragTranslationY.set(withSpring(0, ROW_SPRING));
+            dragTranslationY.set(
+              withSpring(0, ROW_SPRING, (finished) => {
+                if (finished) {
+                  activeIndex.set(-1);
+                }
+              }),
+            );
           }
         }),
-    [activeIndex, dragTranslationY, index, itemCount, onReorder, rowHeight, showReorder],
+    [
+      activeIndex,
+      dragTranslationY,
+      hasDispatchedDrop,
+      index,
+      itemCount,
+      onReorder,
+      rowHeight,
+      showReorder,
+    ],
   );
 
   const animatedRowStyle = useAnimatedStyle(() => {
@@ -100,12 +122,12 @@ function DraggableFileRow({
     if (currentActive === index) {
       return {
         zIndex: 100,
-        elevation: 6,
+        elevation: 8,
         borderColor: theme.colors.accent.primary,
-        shadowOpacity: 0.24,
+        shadowOpacity: 0.28,
         transform: [
           { translateY: dragTranslationY.get() },
-          { scale: withSpring(1.02, ROW_SPRING) },
+          { scale: withSpring(1.03, ROW_SPRING) },
         ],
       };
     }
@@ -313,6 +335,7 @@ export function DraggableFileQueueHost({
   const activeIndex = useSharedValue(-1);
   const dragTranslationY = useSharedValue(0);
   const rowHeight = useSharedValue(DEFAULT_ROW_HEIGHT);
+  const hasDispatchedDrop = useSharedValue(0);
 
   const itemsOrderSignature = useMemo(
     () => items.map((item) => item.id).join("|"),
@@ -320,9 +343,11 @@ export function DraggableFileQueueHost({
   );
 
   useEffect(() => {
+    cancelAnimation(dragTranslationY);
     activeIndex.set(-1);
     dragTranslationY.set(0);
-  }, [activeIndex, dragTranslationY, itemsOrderSignature]);
+    hasDispatchedDrop.set(0);
+  }, [activeIndex, dragTranslationY, hasDispatchedDrop, itemsOrderSignature]);
 
   const showReorder = items.length > 1;
 
@@ -339,6 +364,7 @@ export function DraggableFileQueueHost({
           activeIndex={activeIndex}
           dragTranslationY={dragTranslationY}
           rowHeight={rowHeight}
+          hasDispatchedDrop={hasDispatchedDrop}
           onReorder={onReorder}
           onRemove={onRemove}
         />

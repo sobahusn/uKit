@@ -411,6 +411,12 @@ describe("WorkspaceComponent story", () => {
       s.send(WorkspaceMessage.InspectedPdfPage({ pageNumber: 2 }));
       expect(s.model.inspectedPdfPage).toBeNull();
 
+      expect(s.model.isDrawerFullscreen).toBe(false);
+      s.send(WorkspaceMessage.ToggledDrawerFullscreen({}));
+      expect(s.model.isDrawerFullscreen).toBe(true);
+      s.send(WorkspaceMessage.ToggledDrawerFullscreen({ fullscreen: false }));
+      expect(s.model.isDrawerFullscreen).toBe(false);
+
       s.send(WorkspaceMessage.ClosedDrawer()).emitted(WorkspaceEvents.Closed());
     }).pipe(Effect.scoped, Effect.runSync);
   });

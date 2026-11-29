@@ -1,3 +1,4 @@
+import { Maximize2, Minimize2 } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Modal as RNModal,
@@ -24,38 +25,45 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 export interface BottomDrawerHostProps {
+  readonly fullscreen: boolean;
   readonly backgroundColor: string;
   readonly handleColor: string;
+  readonly iconColor: string;
+  readonly buttonBgColor: string;
   readonly borderColor: string;
   readonly onDismiss?: (() => void) | undefined;
+  readonly onToggleFullscreen?: ((fullscreen: boolean) => void) | undefined;
   readonly children: React.ReactNode;
 }
 
-const SPRING_CONFIG = {
-  damping: 24,
-  stiffness: 230,
+const DRAWER_SPRING = {
+  damping: 22,
+  stiffness: 260,
   mass: 0.9,
 } as const;
 
+const HEADER_HANDLE_HEIGHT = 44;
+
 export function BottomDrawerHost({
+  fullscreen,
   backgroundColor,
   handleColor,
+  iconColor,
+  buttonBgColor,
   borderColor,
   onDismiss,
+  onToggleFullscreen,
   children,
 }: BottomDrawerHostProps) {
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const compactHeight = Math.max(320, Math.round(windowHeight * 0.65));
-  const expandedHeight = Math.max(
-    compactHeight + 60,
-    Math.round(windowHeight * 0.92),
-  );
+  const halfHeight = Math.max(360, Math.round(windowHeight * 0.72));
+  const fullHeight = Math.max(halfHeight + 40, Math.round(windowHeight));
 
-  const sheetHeight = useSharedValue(compactHeight);
-  const translateY = useSharedValue(compactHeight);
+  const sheetHeight = useSharedValue(fullscreen ? fullHeight : halfHeight);
+  const translateY = useSharedValue(halfHeight);
   const backdropProgress = useSharedValue(0);
-  const startHeight = useSharedValue(compactHeight);
+  const startHeight = useSharedValue(halfHeight);
   const startTranslateY = useSharedValue(0);
   const isClosing = useSharedValue(0);
   const hasAnimatedInRef = useRef(false);
@@ -64,160 +72,189 @@ export function BottomDrawerHost({
     onDismiss?.();
   }, [onDismiss]);
 
+  const syncFullscreen = useCallback(
+    (nextFullscreen: boolean) => {
+      onToggleFullscreen?.(nextFullscreen);
+    },
+    [onToggleFullscreen],
+  );
+
   const animateDismiss = useCallback(() => {
     if (isClosing.get() === 1) return;
     isClosing.set(1);
     cancelAnimation(translateY);
     cancelAnimation(sheetHeight);
     cancelAnimation(backdropProgress);
-    const targetDistance = Math.max(compactHeight, sheetHeight.get());
-    backdropProgress.set(withTiming(0, { duration: 190 }));
+    const targetDistance = Math.max(halfHeight, sheetHeight.get());
+    backdropProgress.set(withTiming(0, { duration: 180 }));
     translateY.set(
-      withTiming(targetDistance, { duration: 210 }, (finished) => {
+      withTiming(targetDistance, { duration: 200 }, (finished) => {
         if (finished) {
           scheduleOnRN(notifyDismiss);
         }
       }),
     );
-  }, [backdropProgress, compactHeight, isClosing, notifyDismiss, sheetHeight, translateY]);
+  }, [
+    backdropProgress,
+    halfHeight,
+    isClosing,
+    notifyDismiss,
+    sheetHeight,
+    translateY,
+  ]);
 
   useEffect(() => {
+    const targetHeight = fullscreen ? fullHeight : halfHeight;
     if (!hasAnimatedInRef.current) {
       hasAnimatedInRef.current = true;
       isClosing.set(0);
-      sheetHeight.set(compactHeight);
-      translateY.set(compactHeight);
+      sheetHeight.set(targetHeight);
+      translateY.set(targetHeight);
       backdropProgress.set(0);
 
-      translateY.set(withSpring(0, SPRING_CONFIG));
-      backdropProgress.set(withTiming(1, { duration: 220 }));
+      translateY.set(withSpring(0, DRAWER_SPRING));
+      backdropProgress.set(withTiming(1, { duration: 200 }));
     } else if (isClosing.get() === 0) {
-      if (sheetHeight.get() > expandedHeight) {
-        sheetHeight.set(withSpring(expandedHeight, SPRING_CONFIG));
-      } else if (sheetHeight.get() < compactHeight) {
-        sheetHeight.set(withSpring(compactHeight, SPRING_CONFIG));
-      }
+      translateY.set(withSpring(0, DRAWER_SPRING));
+      sheetHeight.set(withSpring(targetHeight, DRAWER_SPRING));
+      backdropProgress.set(withTiming(1, { duration: 180 }));
     }
+  }, [
+    backdropProgress,
+    fullHeight,
+    fullscreen,
+    halfHeight,
+    isClosing,
+    sheetHeight,
+    translateY,
+  ]);
 
+  useEffect(() => {
     return () => {
       cancelAnimation(translateY);
       cancelAnimation(sheetHeight);
       cancelAnimation(backdropProgress);
     };
-  }, [
-    backdropProgress,
-    compactHeight,
-    expandedHeight,
-    isClosing,
-    sheetHeight,
-    translateY,
-  ]);
+  }, [backdropProgress, sheetHeight, translateY]);
 
-  const toggleSnapPoint = useCallback(() => {
+  const handleToggleFullscreen = useCallback(() => {
     if (isClosing.get() === 1) return;
-    const midpoint = (compactHeight + expandedHeight) / 2;
-    const nextHeight =
-      sheetHeight.get() > midpoint ? compactHeight : expandedHeight;
-    translateY.set(withSpring(0, SPRING_CONFIG));
-    sheetHeight.set(withSpring(nextHeight, SPRING_CONFIG));
+    const nextFullscreen = !fullscreen;
+    const nextHeight = nextFullscreen ? fullHeight : halfHeight;
+    translateY.set(withSpring(0, DRAWER_SPRING));
+    sheetHeight.set(withSpring(nextHeight, DRAWER_SPRING));
     backdropProgress.set(withTiming(1, { duration: 180 }));
+    syncFullscreen(nextFullscreen);
   }, [
     backdropProgress,
-    compactHeight,
-    expandedHeight,
+    fullHeight,
+    fullscreen,
+    halfHeight,
     isClosing,
     sheetHeight,
+    syncFullscreen,
     translateY,
   ]);
 
-  const handleGesture = useMemo(() => {
-    const panGesture = Gesture.Pan()
-      .activeOffsetY([-4, 4])
-      .onBegin(() => {
-        if (isClosing.get() === 1) return;
-        cancelAnimation(translateY);
-        cancelAnimation(sheetHeight);
-        startHeight.set(sheetHeight.get());
-        startTranslateY.set(translateY.get());
-      })
-      .onUpdate((event) => {
-        if (isClosing.get() === 1) return;
-        const projectedHeight =
-          startHeight.get() - startTranslateY.get() - event.translationY;
+  const handlePanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(4)
+        .activeOffsetY([-4, 4])
+        .onBegin(() => {
+          if (isClosing.get() === 1) return;
+          cancelAnimation(translateY);
+          cancelAnimation(sheetHeight);
+          startHeight.set(sheetHeight.get());
+          startTranslateY.set(translateY.get());
+        })
+        .onUpdate((event) => {
+          if (isClosing.get() === 1) return;
+          const projectedHeight =
+            startHeight.get() - startTranslateY.get() - event.translationY;
 
-        if (projectedHeight >= compactHeight) {
-          translateY.set(0);
-          const clampedHeight =
-            projectedHeight > expandedHeight
-              ? expandedHeight + (projectedHeight - expandedHeight) * 0.18
-              : projectedHeight;
-          sheetHeight.set(clampedHeight);
-          backdropProgress.set(1);
-        } else {
-          sheetHeight.set(compactHeight);
-          const nextTranslateY = Math.max(0, compactHeight - projectedHeight);
-          translateY.set(nextTranslateY);
-          backdropProgress.set(
-            interpolate(
-              nextTranslateY,
-              [0, compactHeight],
-              [1, 0],
-              Extrapolation.CLAMP,
-            ),
-          );
-        }
-      })
-      .onEnd((event) => {
-        if (isClosing.get() === 1) return;
-        const dismissThreshold = compactHeight * 0.26;
-        const shouldDismiss =
-          translateY.get() > dismissThreshold ||
-          (event.velocityY > 700 && sheetHeight.get() <= compactHeight + 24) ||
-          event.velocityY > 1300;
+          if (projectedHeight >= halfHeight) {
+            translateY.set(0);
+            sheetHeight.set(
+              Math.max(halfHeight, Math.min(fullHeight, projectedHeight)),
+            );
+            backdropProgress.set(1);
+          } else {
+            sheetHeight.set(halfHeight);
+            const nextTranslateY = Math.max(0, halfHeight - projectedHeight);
+            translateY.set(nextTranslateY);
+            backdropProgress.set(
+              interpolate(
+                nextTranslateY,
+                [0, halfHeight],
+                [1, 0],
+                Extrapolation.CLAMP,
+              ),
+            );
+          }
+        })
+        .onEnd((event) => {
+          if (isClosing.get() === 1) return;
+          const currentTranslateY = translateY.get();
+          const currentHeight = sheetHeight.get();
+          const midpoint = (halfHeight + fullHeight) / 2;
 
-        if (shouldDismiss) {
-          isClosing.set(1);
-          const dropTarget = Math.max(compactHeight, sheetHeight.get());
-          backdropProgress.set(withTiming(0, { duration: 170 }));
-          translateY.set(
-            withTiming(dropTarget, { duration: 190 }, (finished) => {
-              if (finished) {
-                scheduleOnRN(notifyDismiss);
-              }
-            }),
-          );
-          return;
-        }
+          // If pulled down below 72% snap or fast downward flick from 72%, dismiss smoothly
+          const shouldDismiss =
+            currentTranslateY > halfHeight * 0.22 ||
+            (event.velocityY > 550 &&
+              (currentTranslateY > 0 || startHeight.get() <= halfHeight + 36)) ||
+            event.velocityY > 1250;
 
-        const midpoint = (compactHeight + expandedHeight) / 2;
-        const shouldExpand =
-          sheetHeight.get() > midpoint || event.velocityY < -500;
-        const snapHeight = shouldExpand ? expandedHeight : compactHeight;
+          if (shouldDismiss) {
+            isClosing.set(1);
+            const dropTarget = Math.max(halfHeight, currentHeight);
+            backdropProgress.set(withTiming(0, { duration: 170 }));
+            translateY.set(
+              withTiming(dropTarget, { duration: 190 }, (finished) => {
+                if (finished) {
+                  scheduleOnRN(notifyDismiss);
+                }
+              }),
+            );
+            return;
+          }
 
-        translateY.set(withSpring(0, SPRING_CONFIG));
-        sheetHeight.set(withSpring(snapHeight, SPRING_CONFIG));
-        backdropProgress.set(withTiming(1, { duration: 180 }));
-      });
+          // Responsive snap between 72% (half) and 100% (full-screen); never stops mid-screen
+          const shouldExpand =
+            event.velocityY < -450 ||
+            (event.velocityY <= 550 && currentHeight >= midpoint);
+          const snapHeight = shouldExpand ? fullHeight : halfHeight;
 
-    const tapHandleGesture = Gesture.Tap().onEnd((_event, success) => {
-      if (success) {
-        scheduleOnRN(toggleSnapPoint);
-      }
-    });
-
-    return Gesture.Exclusive(panGesture, tapHandleGesture);
-  }, [
-    backdropProgress,
-    compactHeight,
-    expandedHeight,
-    isClosing,
-    notifyDismiss,
-    sheetHeight,
-    startHeight,
-    startTranslateY,
-    toggleSnapPoint,
-    translateY,
-  ]);
+          translateY.set(withSpring(0, DRAWER_SPRING));
+          sheetHeight.set(withSpring(snapHeight, DRAWER_SPRING));
+          backdropProgress.set(withTiming(1, { duration: 180 }));
+          scheduleOnRN(syncFullscreen, shouldExpand);
+        })
+        .onFinalize((_event, success) => {
+          if (!success && isClosing.get() === 0) {
+            const midpoint = (halfHeight + fullHeight) / 2;
+            const snapFull = sheetHeight.get() >= midpoint;
+            translateY.set(withSpring(0, DRAWER_SPRING));
+            sheetHeight.set(
+              withSpring(snapFull ? fullHeight : halfHeight, DRAWER_SPRING),
+            );
+            backdropProgress.set(withTiming(1, { duration: 180 }));
+          }
+        }),
+    [
+      backdropProgress,
+      fullHeight,
+      halfHeight,
+      isClosing,
+      notifyDismiss,
+      sheetHeight,
+      startHeight,
+      startTranslateY,
+      syncFullscreen,
+      translateY,
+    ],
+  );
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
@@ -228,10 +265,28 @@ export function BottomDrawerHost({
     ),
   }));
 
-  const sheetStyle = useAnimatedStyle(() => ({
-    height: sheetHeight.get(),
-    transform: [{ translateY: translateY.get() }],
-  }));
+  const sheetStyle = useAnimatedStyle(() => {
+    const currentH = sheetHeight.get();
+    const topRadius = interpolate(
+      currentH,
+      [halfHeight, fullHeight],
+      [28, 0],
+      Extrapolation.CLAMP,
+    );
+    const safeTopPadding = interpolate(
+      currentH,
+      [halfHeight, fullHeight],
+      [0, insets.top],
+      Extrapolation.CLAMP,
+    );
+    return {
+      height: currentH,
+      borderTopLeftRadius: topRadius,
+      borderTopRightRadius: topRadius,
+      paddingTop: safeTopPadding,
+      transform: [{ translateY: translateY.get() }],
+    };
+  });
 
   return (
     <RNModal
@@ -264,16 +319,46 @@ export function BottomDrawerHost({
             sheetStyle,
           ]}
         >
-          <GestureDetector gesture={handleGesture}>
-            <View
-              accessibilityRole="adjustable"
-              accessibilityLabel="Workspace drawer drag handle"
-              accessibilityHint="Swipe up or down to resize or dismiss workspace"
-              style={styles.handleZone}
+          <View style={styles.headerHandleBar}>
+            <View style={styles.handleSpacer} />
+
+            <GestureDetector gesture={handlePanGesture}>
+              <View
+                accessibilityRole="adjustable"
+                accessibilityLabel="Workspace drawer drag handle"
+                accessibilityHint="Drag up for full screen or down to dismiss workspace"
+                style={styles.handleZone}
+              >
+                <View
+                  style={[styles.handlePill, { backgroundColor: handleColor }]}
+                />
+              </View>
+            </GestureDetector>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                fullscreen
+                  ? "Restore drawer height"
+                  : "Expand drawer to full screen"
+              }
+              onPress={handleToggleFullscreen}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.fullscreenButton,
+                {
+                  backgroundColor: buttonBgColor,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
             >
-              <View style={[styles.handlePill, { backgroundColor: handleColor }]} />
-            </View>
-          </GestureDetector>
+              {fullscreen ? (
+                <Minimize2 size={16} color={iconColor} strokeWidth={2} />
+              ) : (
+                <Maximize2 size={16} color={iconColor} strokeWidth={2} />
+              )}
+            </Pressable>
+          </View>
 
           <View style={styles.content}>{children}</View>
         </Animated.View>
@@ -300,8 +385,6 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: "100%",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -312,17 +395,35 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 16,
   },
-  handleZone: {
+  headerHandleBar: {
+    height: HEADER_HANDLE_HEIGHT,
     width: "100%",
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  handleSpacer: {
+    width: 34,
+    height: 34,
+  },
+  handleZone: {
+    flex: 1,
+    height: HEADER_HANDLE_HEIGHT,
     alignItems: "center",
     justifyContent: "center",
-    paddingTop: 10,
-    paddingBottom: 6,
   },
   handlePill: {
-    width: 42,
+    width: 44,
     height: 4,
     borderRadius: 999,
+  },
+  fullscreenButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
   },
   content: {
     flex: 1,

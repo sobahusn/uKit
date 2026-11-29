@@ -161,6 +161,7 @@ export const WorkspaceModel = Schema.Struct({
   totalOutputBytes: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   statusNotice: Schema.NullOr(Schema.String),
+  isDrawerFullscreen: Schema.Boolean,
 });
 export type WorkspaceModelType = typeof WorkspaceModel.Type;
 
@@ -233,6 +234,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedReset: {},
   ClickedClose: {},
   ClosedDrawer: {},
+  ToggledDrawerFullscreen: { fullscreen: Schema.optional(Schema.Boolean) },
   DismissedError: {},
 });
 export type WorkspaceMessageType = typeof WorkspaceMessage.Type;

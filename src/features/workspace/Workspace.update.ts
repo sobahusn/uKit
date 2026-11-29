@@ -164,6 +164,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     totalOutputBytes: 0,
     errorMessage: null,
     statusNotice: null,
+    isDrawerFullscreen: false,
   };
 }
 
@@ -739,6 +740,12 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     ClickedClose: () => $.emit(WorkspaceEvents.Closed()),
 
     ClosedDrawer: () => $.emit(WorkspaceEvents.Closed()),
+
+    ToggledDrawerFullscreen: ({ fullscreen }) =>
+      $.evolve({
+        isDrawerFullscreen:
+          fullscreen !== undefined ? fullscreen : !$.model.isDrawerFullscreen,
+      }),
 
     DismissedError: () =>
       $.evolve({ errorMessage: null, statusNotice: null }),

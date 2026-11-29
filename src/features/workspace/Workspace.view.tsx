@@ -1455,7 +1455,10 @@ export const WorkspaceComponent = WorkspaceDef.make({
       h,
       {
         theme,
+        fullscreen: model.isDrawerFullscreen,
         onDismiss: WorkspaceMessage.ClosedDrawer(),
+        onToggleFullscreen: ({ fullscreen }) =>
+          WorkspaceMessage.ToggledDrawerFullscreen({ fullscreen }),
       },
       h.view
         .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })

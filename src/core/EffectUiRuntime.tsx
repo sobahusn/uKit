@@ -636,9 +636,11 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
 
     case "ukit-bottom-drawer": {
       const dismissHandler = node.handlers.dismiss;
+      const toggleFullscreenHandler = node.handlers.toggleFullscreen;
       return (
         <BottomDrawerHost
           key={node.id}
+          fullscreen={Boolean(rest.fullscreen)}
           backgroundColor={
             typeof rest.backgroundColor === "string"
               ? rest.backgroundColor
@@ -647,12 +649,28 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
           handleColor={
             typeof rest.handleColor === "string" ? rest.handleColor : "#3E4145"
           }
+          iconColor={
+            typeof rest.iconColor === "string" ? rest.iconColor : "#F2EFE9"
+          }
+          buttonBgColor={
+            typeof rest.buttonBgColor === "string"
+              ? rest.buttonBgColor
+              : "#232528"
+          }
           borderColor={
             typeof rest.borderColor === "string" ? rest.borderColor : "#2C2E32"
           }
           onDismiss={
             dismissHandler && dispatch
               ? () => dispatch("dismiss", dismissHandler, {})
+              : undefined
+          }
+          onToggleFullscreen={
+            toggleFullscreenHandler && dispatch
+              ? (nextFullscreen) =>
+                  dispatch("toggleFullscreen", toggleFullscreenHandler, {
+                    fullscreen: nextFullscreen,
+                  })
               : undefined
           }
         >
