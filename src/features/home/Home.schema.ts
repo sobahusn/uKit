@@ -57,6 +57,11 @@ export const HomeMessage = UiSchema.TaggedEnum({
     files: Schema.Array(WorkspaceFileSchema),
     preselectedAction: Schema.NullOr(ActionIdSchema),
   },
+  ReceivedWorkspaceHandoff: {
+    id: Schema.String,
+    files: Schema.Array(WorkspaceFileSchema),
+    preselectedAction: Schema.NullOr(ActionIdSchema),
+  },
   CanceledPickForHome: {},
   FailedPickForHome: { reason: Schema.String },
   ClosedWorkspace: {},

@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { History, LayoutGrid, Settings } from "lucide-react-native";
+import { History, LayoutGrid, ScanLine, Settings } from "lucide-react-native";
 import { View } from "react-native";
 import { useActiveTheme } from "../../core/EffectUiRuntime";
 import { layout } from "../../theme/themes";
@@ -65,6 +65,24 @@ export default function TabsLayout() {
               accentSoft={theme.colors.accent.soft}
             >
               <LayoutGrid
+                size={Math.max(20, size - 2)}
+                color={color}
+                strokeWidth={focused ? 2.2 : 1.8}
+              />
+            </TabBarIconContainer>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="ucam"
+        options={{
+          title: "UCam",
+          tabBarIcon: ({ color, size, focused }) => (
+            <TabBarIconContainer
+              focused={focused}
+              accentSoft={theme.colors.accent.soft}
+            >
+              <ScanLine
                 size={Math.max(20, size - 2)}
                 color={color}
                 strokeWidth={focused ? 2.2 : 1.8}

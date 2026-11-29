@@ -3,6 +3,12 @@ import { THEMES } from "../../theme/themes";
 
 export type UkitIconName =
   | "LayoutGrid"
+  | "ScanLine"
+  | "Camera"
+  | "Wand2"
+  | "ChevronLeft"
+  | "ChevronRight"
+  | "ArrowRight"
   | "History"
   | "Settings"
   | "WifiOff"

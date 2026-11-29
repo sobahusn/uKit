@@ -57,6 +57,11 @@ export interface EngineOutput {
 }
 
 export type ImageOutputFormat = "jpeg" | "png" | "webp";
+export type DocumentEnhancePreset =
+  | "original"
+  | "magic-color"
+  | "bw-document"
+  | "grayscale";
 export type PdfPagePreset = "A4" | "Letter" | "Fit";
 export type RotationDegrees = 90 | 180 | 270;
 
@@ -214,6 +219,12 @@ export interface EnginesServiceShape {
   readonly manipulateImage: (
     uri: string,
     options: ImageManipulationOptions,
+  ) => Effect.Effect<EngineOutput, ImageEngineError>;
+
+  readonly enhanceDocumentImage: (
+    uri: string,
+    preset: DocumentEnhancePreset,
+    cropRect?: ImageCropRect | undefined,
   ) => Effect.Effect<EngineOutput, ImageEngineError>;
 
   readonly inspectImageMetadata: (
@@ -1443,6 +1454,49 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
           }),
 
         manipulateImage: manipulateImageImpl,
+
+        enhanceDocumentImage: (uri, preset, cropRect) =>
+          Effect.gen(function* () {
+            const presetConfig = (() => {
+              switch (preset) {
+                case "original":
+                  return {
+                    format: "jpeg" as const,
+                    quality: 94,
+                    prefix: "scan-original",
+                    ext: "jpg",
+                  };
+                case "magic-color":
+                  return {
+                    format: "png" as const,
+                    quality: 100,
+                    prefix: "scan-magic",
+                    ext: "png",
+                  };
+                case "bw-document":
+                  return {
+                    format: "jpeg" as const,
+                    quality: 68,
+                    prefix: "scan-bw",
+                    ext: "jpg",
+                  };
+                case "grayscale":
+                  return {
+                    format: "jpeg" as const,
+                    quality: 80,
+                    prefix: "scan-gray",
+                    ext: "jpg",
+                  };
+              }
+            })();
+
+            return yield* manipulateImageImpl(uri, {
+              ...(cropRect !== undefined ? { crop: cropRect } : {}),
+              format: presetConfig.format,
+              quality: presetConfig.quality,
+              outputName: `${presetConfig.prefix}-${Date.now()}.${presetConfig.ext}`,
+            });
+          }),
 
         watermarkPdf: (uri, options) =>
           Effect.gen(function* () {

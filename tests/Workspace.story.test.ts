@@ -48,6 +48,8 @@ vi.mock("expo-document-picker", () => ({
 vi.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: vi.fn(),
   launchImageLibraryAsync: vi.fn(),
+  requestCameraPermissionsAsync: vi.fn(),
+  launchCameraAsync: vi.fn(),
 }));
 
 vi.mock("expo-web-browser", () => ({
@@ -95,6 +97,15 @@ import {
 } from "../src/features/settings/Settings.commands";
 import { SettingsMessage } from "../src/features/settings/Settings.schema";
 import { SettingsComponent } from "../src/features/settings/Settings.view";
+import {
+  CaptureCameraScanCommand,
+  EnhanceScanPageCommand,
+  ExportScannedPdfCommand,
+  LoadUCamDefaultsCommand,
+  OpenScansInWorkspaceCommand,
+} from "../src/features/ucam/UCam.commands";
+import { UCamEvents, UCamMessage } from "../src/features/ucam/UCam.schema";
+import { UCamComponent } from "../src/features/ucam/UCam.view";
 import {
   InspectExifCommand,
   InspectPdfPagesCommand,
@@ -647,6 +658,92 @@ describe("SettingsComponent story", () => {
 
       expect(s.model.autoDeleteTempAfterShare).toBe(true);
       expect(s.model.noticeMessage).toBe("Preferences saved locally.");
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+});
+
+describe("UCamComponent story", () => {
+  it("captures scan batch, switches enhancement preset, exports PDF, and hands off to Workspace", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(UCamComponent, {});
+      s.expectExact(LoadUCamDefaultsCommand).resolve(
+        LoadUCamDefaultsCommand,
+        UCamMessage.LoadedDefaults({
+          themeId: "charcoal",
+          pdfPageSize: "A4",
+          saveDirectoryUri: null,
+          saveDirectoryLabel: null,
+        }),
+      );
+
+      s.send(UCamMessage.ClickedScanCamera({ preset: "magic-color" }))
+        .expectExact(CaptureCameraScanCommand)
+        .resolve(
+          CaptureCameraScanCommand,
+          UCamMessage.SucceededAddScannedPages({
+            pages: [
+              {
+                id: "scan-1",
+                originalUri: "file:///cache/raw-1.jpg",
+                enhancedUri: "file:///cache/scan-magic-1.png",
+                name: "receipt-1.jpg",
+                size: 420_000,
+                mimeType: "image/png",
+                preset: "magic-color",
+                cropMode: "full",
+                width: 1200,
+                height: 1600,
+              },
+            ],
+          }),
+        );
+
+      expect(s.model.pages).toHaveLength(1);
+      expect(s.model.activePreset).toBe("magic-color");
+
+      s.send(UCamMessage.SelectedPreset({ preset: "bw-document" }))
+        .expectExact(EnhanceScanPageCommand)
+        .resolve(
+          EnhanceScanPageCommand,
+          UCamMessage.SucceededEnhancePage({
+            pageId: "scan-1",
+            enhancedUri: "file:///cache/scan-bw-1.jpg",
+            size: 185_000,
+            mimeType: "image/jpeg",
+            preset: "bw-document",
+            cropMode: "full",
+            width: 1200,
+            height: 1600,
+          }),
+        );
+
+      expect(s.model.pages[0]?.preset).toBe("bw-document");
+      expect(s.model.pages[0]?.enhancedUri).toBe("file:///cache/scan-bw-1.jpg");
+
+      s.send(UCamMessage.UpdatedOutputFileName({ name: "tax-receipt" }));
+      s.send(UCamMessage.ClickedExportPdf())
+        .expectExact(ExportScannedPdfCommand)
+        .resolve(
+          ExportScannedPdfCommand,
+          UCamMessage.SucceededExportPdf({
+            pdf: {
+              id: "ucam-pdf-1",
+              uri: "file:///cache/ukit/tax-receipt.pdf",
+              name: "tax-receipt.pdf",
+              size: 210_000,
+              savedUri: "file:///docs/ukit-exports/tax-receipt.pdf",
+            },
+          }),
+        );
+      expect(s.model.exportedPdf?.name).toBe("tax-receipt.pdf");
+
+      s.send(UCamMessage.ClickedOpenInWorkspace())
+        .expectExact(OpenScansInWorkspaceCommand)
+        .resolve(
+          OpenScansInWorkspaceCommand,
+          UCamMessage.SucceededOpenInWorkspace(),
+        )
+        .emitted(UCamEvents.RequestedOpenWorkspace());
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

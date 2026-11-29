@@ -2,6 +2,7 @@ import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { getCurrentAuthSession } from "../../core/AuthLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
+import { consumePendingWorkspaceHandoff } from "../../core/WorkspaceHandoff";
 import { getAvailableActions } from "../../utils/mimeDetector";
 import {
   LoadHomeDefaultsCommand,
@@ -39,9 +40,13 @@ export const HomeDef = Native.component({
   events: HomeEvents,
 });
 
-export const initHome = HomeDef.init(($) =>
-  $.set(makeInitialHomeModel()).run(LoadHomeDefaultsCommand.make()),
-);
+export const initHome = HomeDef.init(($) => {
+  const handoff = consumePendingWorkspaceHandoff();
+  const base = makeInitialHomeModel();
+  return $.set(
+    handoff !== null ? { ...base, workspaceSession: handoff } : base,
+  ).run(LoadHomeDefaultsCommand.make());
+});
 
 export const updateHome = HomeDef.update(($, message) =>
   HomeMessage.match(message, {
@@ -119,6 +124,16 @@ export const updateHome = HomeDef.update(($, message) =>
         errorMessage: null,
       });
     },
+
+    ReceivedWorkspaceHandoff: ({ id, files, preselectedAction }) =>
+      $.evolve({
+        workspaceSession: {
+          id,
+          files: [...files],
+          preselectedAction,
+        },
+        errorMessage: null,
+      }),
 
     CanceledPickForHome: () => $.model,
 

@@ -3,9 +3,13 @@ import { Native } from "@effect/ui-native";
 import { Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
+  Camera,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Crop,
   Download,
   FileArchive,
@@ -27,6 +31,7 @@ import {
   QrCode,
   RefreshCw,
   RotateCw,
+  ScanLine,
   Scissors,
   Settings,
   Share2,
@@ -34,6 +39,7 @@ import {
   Stamp,
   Trash2,
   User,
+  Wand2,
   WifiOff,
   X,
 } from "lucide-react-native";
@@ -80,6 +86,18 @@ import {
   SignInGoogleCommand,
   SignOutCommand,
 } from "../features/settings/Settings.commands";
+import {
+  ApplyPresetToAllPagesCommand,
+  CaptureCameraScanCommand,
+  EnhanceScanPageCommand,
+  ExportScannedPdfCommand,
+  ImportScanPhotosCommand,
+  LoadUCamDefaultsCommand,
+  OpenScansInWorkspaceCommand,
+  PickUCamSaveDirectoryCommand,
+  ResetUCamSaveDirectoryCommand,
+  ShareExportedPdfCommand,
+} from "../features/ucam/UCam.commands";
 import {
   InspectExifCommand,
   InspectPdfPagesCommand,
@@ -312,6 +330,12 @@ function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
 
 const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   LayoutGrid,
+  ScanLine,
+  Camera,
+  Wand2,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
   History,
   Settings,
   WifiOff,
@@ -596,6 +620,16 @@ const CommandsLayer = Layer.mergeAll(
   SignInGithubCommand.layer,
   SignOutCommand.layer,
   PurgeAllDataCommand.layer,
+  LoadUCamDefaultsCommand.layer,
+  CaptureCameraScanCommand.layer,
+  ImportScanPhotosCommand.layer,
+  EnhanceScanPageCommand.layer,
+  ApplyPresetToAllPagesCommand.layer,
+  ExportScannedPdfCommand.layer,
+  ShareExportedPdfCommand.layer,
+  PickUCamSaveDirectoryCommand.layer,
+  ResetUCamSaveDirectoryCommand.layer,
+  OpenScansInWorkspaceCommand.layer,
 ).pipe(Layer.provide(BaseServicesLayer));
 
 export function useActiveTheme(): AppTheme {

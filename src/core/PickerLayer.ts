@@ -49,6 +49,12 @@ export interface PickerServiceShape {
     readonly PickedFile[],
     PickerCanceledError | PickerFailedError
   >;
+  readonly pickCameraPhoto: (
+    options?: PickImagesOptions | undefined,
+  ) => Effect.Effect<
+    readonly PickedFile[],
+    PickerCanceledError | PickerFailedError
+  >;
 }
 
 export class PickerService extends Context.Service<
@@ -277,6 +283,81 @@ export const PickerLive: Layer.Layer<PickerService> = Layer.succeed(
             new PickerFailedError({
               source: "image",
               message: "Failed to prepare selected image",
+              cause,
+            }),
+        });
+      }),
+
+    pickCameraPhoto: (options) =>
+      Effect.gen(function* () {
+        const permission = yield* Effect.tryPromise({
+          try: () => ImagePicker.requestCameraPermissionsAsync(),
+          catch: (cause) =>
+            new PickerFailedError({
+              source: "image",
+              message: "Failed to request camera permission",
+              cause,
+            }),
+        });
+
+        if (!permission.granted) {
+          return yield* new PickerFailedError({
+            source: "image",
+            message: "Camera permission was denied",
+          });
+        }
+
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            ImagePicker.launchCameraAsync({
+              mediaTypes: ["images"],
+              quality: options?.quality ?? 1,
+            }),
+          catch: (cause) =>
+            new PickerFailedError({
+              source: "image",
+              message: "Failed to open camera",
+              cause,
+            }),
+        });
+
+        if (result.canceled) {
+          return yield* new PickerCanceledError({
+            source: "image",
+            message: "Camera capture canceled",
+          });
+        }
+
+        return yield* Effect.tryPromise({
+          try: () =>
+            Promise.all(
+              result.assets.map(async (asset, index) => {
+                const name =
+                  asset.fileName ??
+                  extractFileNameFromUri(asset.uri, `scan-${index + 1}.jpg`);
+                const stabilizedUri = await stabilizePickedUri(
+                  asset.uri,
+                  name,
+                  index,
+                );
+                const size = await resolveFileSize(
+                  stabilizedUri,
+                  asset.fileSize,
+                );
+                return {
+                  uri: stabilizedUri,
+                  name,
+                  size,
+                  mimeType: asset.mimeType ?? "image/jpeg",
+                  width: asset.width,
+                  height: asset.height,
+                };
+              }),
+            ),
+          catch: (cause) =>
+            new PickerFailedError({
+              source: "image",
+              message: "Failed to prepare captured photo",
               cause,
             }),
         });

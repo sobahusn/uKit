@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import { workspaceHandoffStream } from "../../core/WorkspaceHandoff";
 import {
   type AppTheme,
   getTheme,
@@ -182,6 +183,13 @@ const HomeAuthSub = Subscription.make(
   ),
 );
 
+const HomeWorkspaceHandoffSub = Subscription.make(
+  "home/workspaceHandoff",
+  workspaceHandoffStream.pipe(
+    Stream.map((payload) => HomeMessage.ReceivedWorkspaceHandoff(payload)),
+  ),
+);
+
 function renderToolCard(
   h: HomeH,
   tool: ToolSpec,
@@ -271,7 +279,7 @@ function renderToolCard(
 export const HomeComponent = HomeDef.make({
   init: initHome,
   update: updateHome,
-  subscriptions: () => [HomeThemeSub, HomeAuthSub],
+  subscriptions: () => [HomeThemeSub, HomeAuthSub, HomeWorkspaceHandoffSub],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);

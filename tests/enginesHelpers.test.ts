@@ -56,6 +56,17 @@ vi.mock("expo-sharing", () => ({
   shareAsync: vi.fn(),
 }));
 
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: vi.fn(),
+}));
+
+vi.mock("expo-image-picker", () => ({
+  requestMediaLibraryPermissionsAsync: vi.fn(),
+  launchImageLibraryAsync: vi.fn(),
+  requestCameraPermissionsAsync: vi.fn(),
+  launchCameraAsync: vi.fn(),
+}));
+
 import {
   deduplicateArchiveName,
   encodeQrMatrixToPng,
@@ -77,6 +88,7 @@ import {
   formatSaveDirectoryLabel,
   resolveOutputFileName,
 } from "../src/core/FileSystemLayer";
+import { computeDocumentCropRect } from "../src/features/ucam/UCam.commands";
 
 describe("EnginesLayer helpers", () => {
   it("parses valid 1-based page ranges into deduplicated 0-based indices", () => {
@@ -239,5 +251,14 @@ describe("EnginesLayer helpers", () => {
         "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FuKit",
       ),
     ).toBe("Download/uKit");
+  });
+
+  it("computes portrait A4 crop rectangles for UCam document framing", () => {
+    expect(computeDocumentCropRect(2000, 1500, "full")).toBeUndefined();
+    const cropped = computeDocumentCropRect(2000, 1500, "a4-crop");
+    expect(cropped).toBeDefined();
+    expect(cropped?.height).toBe(1500);
+    expect(cropped?.width).toBeLessThan(2000);
+    expect(cropped?.originX).toBeGreaterThan(0);
   });
 });
