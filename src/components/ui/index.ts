@@ -3,6 +3,7 @@ export {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
   m3BottomDrawer,
+  m3Collapsible,
   m3ImageCropper,
   m3PreviewViewer,
   m3SavedStatusPill,
@@ -26,6 +27,13 @@ export {
   type M3QualityControlOptions,
   type QualityPreset,
 } from "./Slider";
+export {
+  m3SettingsDivider,
+  m3SettingsGroup,
+  m3SettingsInlineOptions,
+  m3SettingsRow,
+  type M3SettingsRowOptions,
+} from "./SettingsRow";
 export {
   m3FileQueue,
   type M3FileQueueOptions,

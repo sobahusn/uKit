@@ -44,6 +44,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
     exportDirectoryUri: "documents/ukit-exports",
+    expandedSection: null,
     savedRevision: 0,
     errorMessage: null,
     noticeMessage: null,
@@ -207,6 +208,11 @@ export const updateSettings = SettingsDef.update(($, message) =>
         noticeMessage: null,
       }).run(makeSaveSettingsCommand($.model, { hapticsEnabled: checked }));
     },
+
+    ToggledSettingsSection: ({ section }) =>
+      $.evolve({
+        expandedSection: $.model.expandedSection === section ? null : section,
+      }),
 
     ClickedRefreshStorage: () =>
       $.evolve({ errorMessage: null }).run(LoadSettingsCommand.make()),

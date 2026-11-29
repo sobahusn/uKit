@@ -335,3 +335,35 @@ export function m3PreviewViewer<Msg>(
   }
   return builder;
 }
+
+const collapsibleElement = Native.defineView(
+  () =>
+    new Native.ViewElement<
+      any,
+      never,
+      Record<string, never>,
+      "ukit-collapsible"
+    >("ukit-collapsible"),
+  { viewName: "RCTView" },
+);
+
+export function m3Collapsible<Msg, R = never>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly expanded: boolean;
+    readonly fallbackHeight?: number | undefined;
+  },
+  ...children: readonly Native.NoTextInput<Msg, R>[]
+) {
+  return (
+    collapsibleElement as Native.ViewElement<
+      Msg,
+      R,
+      Record<string, never>,
+      "ukit-collapsible"
+    >
+  )
+    .prop("expanded", options.expanded)
+    .prop("fallbackHeight", options.fallbackHeight ?? 56)
+    .children(...children);
+}

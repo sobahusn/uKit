@@ -923,6 +923,14 @@ describe("SettingsComponent story", () => {
         );
       expect(s.model.savedOutputsBytes).toBe(0);
       expect(s.model.noticeMessage).toContain("Outputs Cleared");
+
+      expect(s.model.expandedSection).toBeNull();
+      s.send(SettingsMessage.ToggledSettingsSection({ section: "theme" }));
+      expect(s.model.expandedSection).toBe("theme");
+      s.send(SettingsMessage.ToggledSettingsSection({ section: "quality" }));
+      expect(s.model.expandedSection).toBe("quality");
+      s.send(SettingsMessage.ToggledSettingsSection({ section: "quality" }));
+      expect(s.model.expandedSection).toBeNull();
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

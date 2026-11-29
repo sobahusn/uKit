@@ -18,6 +18,16 @@ export const FilenamePatternSchema = Schema.Literals([
 ]);
 export type FilenamePatternType = typeof FilenamePatternSchema.Type;
 
+export const SettingsExpandableSectionSchema = Schema.Literals([
+  "theme",
+  "quality",
+  "resolution",
+  "paper",
+  "filename",
+]);
+export type SettingsExpandableSectionType =
+  typeof SettingsExpandableSectionSchema.Type;
+
 export const SettingsModel = Schema.Struct({
   themeId: ThemeIdSchema,
   authUser: Schema.NullOr(AuthUserSchema),
@@ -34,6 +44,7 @@ export const SettingsModel = Schema.Struct({
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
   exportDirectoryUri: Schema.String,
+  expandedSection: Schema.NullOr(SettingsExpandableSectionSchema),
   savedRevision: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
@@ -70,6 +81,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   SelectedFilenamePattern: { pattern: FilenamePatternSchema },
   ToggledAutoDeleteTemp: { checked: Schema.Boolean },
   ToggledHaptics: { checked: Schema.Boolean },
+  ToggledSettingsSection: { section: SettingsExpandableSectionSchema },
   ClickedRefreshStorage: {},
   ClickedClearTempCache: {},
   SucceededClearTempCache: { freedBytes: Schema.Number },

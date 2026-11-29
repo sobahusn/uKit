@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Crop,
@@ -16,6 +17,7 @@ import {
   FileCode2,
   FileImage,
   FilePlus2,
+  FileText,
   FolderOpen,
   FolderUp,
   GripVertical,
@@ -23,8 +25,10 @@ import {
   History,
   ImagePlus,
   Images,
+  Info,
   LayoutGrid,
   LogOut,
+  Maximize2,
   Minimize2,
   Palette,
   Plus,
@@ -36,7 +40,10 @@ import {
   Settings,
   Share2,
   ShieldAlert,
+  SlidersHorizontal,
+  Smartphone,
   Stamp,
+  Tag,
   Trash2,
   User,
   Wand2,
@@ -68,6 +75,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
+import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
@@ -362,6 +370,7 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   Wand2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ArrowRight,
   History,
   Settings,
@@ -371,7 +380,9 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   RotateCw,
   Stamp,
   FileImage,
+  FileText,
   Images,
+  Maximize2,
   Minimize2,
   RefreshCw,
   Crop,
@@ -389,6 +400,10 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   User: User,
   LogOut,
   Palette,
+  SlidersHorizontal,
+  Smartphone,
+  Tag,
+  Info,
   X,
   Check,
   CheckCircle2,
@@ -877,6 +892,20 @@ function renderBridgeNode(
         >
           {children}
         </BottomDrawerHost>
+      );
+    }
+
+    case "ukit-collapsible": {
+      return (
+        <CollapsibleSectionHost
+          key={node.id}
+          expanded={Boolean(rest.expanded)}
+          fallbackHeight={
+            typeof rest.fallbackHeight === "number" ? rest.fallbackHeight : 56
+          }
+        >
+          {children}
+        </CollapsibleSectionHost>
       );
     }
 
