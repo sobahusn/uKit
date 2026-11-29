@@ -35,6 +35,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
     exportDirectoryUri: "documents/ukit-exports",
+    savedRevision: 0,
     errorMessage: null,
     noticeMessage: null,
   };
@@ -90,9 +91,39 @@ export const updateSettings = SettingsDef.update(($, message) =>
         noticeMessage: null,
       }).run(SetThemeCommand.make({ themeId })),
 
-    UpdatedDisplayName: ({ value }) => $.evolve({ displayName: value }),
+    UpdatedDisplayName: ({ value }) =>
+      $.evolve({
+        displayName: value,
+        errorMessage: null,
+      }).run(
+        SaveSettingsCommand.make({
+          themeId: $.model.themeId,
+          displayName: value,
+          workspaceLabel: $.model.workspaceLabel,
+          defaultCompressQuality: $.model.defaultCompressQuality,
+          defaultPdfPageSize: $.model.defaultPdfPageSize,
+          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
+        }),
+      ),
 
-    UpdatedWorkspaceLabel: ({ value }) => $.evolve({ workspaceLabel: value }),
+    UpdatedWorkspaceLabel: ({ value }) =>
+      $.evolve({
+        workspaceLabel: value,
+        errorMessage: null,
+      }).run(
+        SaveSettingsCommand.make({
+          themeId: $.model.themeId,
+          displayName: $.model.displayName,
+          workspaceLabel: value,
+          defaultCompressQuality: $.model.defaultCompressQuality,
+          defaultPdfPageSize: $.model.defaultPdfPageSize,
+          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
+          saveDirectoryUri: $.model.saveDirectoryUri,
+          saveDirectoryLabel: $.model.saveDirectoryLabel,
+        }),
+      ),
 
     SelectedDefaultQuality: ({ quality }) =>
       $.evolve({
@@ -167,30 +198,13 @@ export const updateSettings = SettingsDef.update(($, message) =>
         saveDirectoryUri,
         saveDirectoryLabel,
         exportDirectoryUri,
-        noticeMessage:
-          saveDirectoryLabel !== null
-            ? `Default save folder updated: ${saveDirectoryLabel}`
-            : "Reset to Default Downloads folder.",
+        savedRevision: $.model.savedRevision + 1,
         errorMessage: null,
       }),
 
-    ClickedSaveProfile: () =>
-      $.evolve({ errorMessage: null, noticeMessage: null }).run(
-        SaveSettingsCommand.make({
-          themeId: $.model.themeId,
-          displayName: $.model.displayName,
-          workspaceLabel: $.model.workspaceLabel,
-          defaultCompressQuality: $.model.defaultCompressQuality,
-          defaultPdfPageSize: $.model.defaultPdfPageSize,
-          autoDeleteTempAfterShare: $.model.autoDeleteTempAfterShare,
-          saveDirectoryUri: $.model.saveDirectoryUri,
-          saveDirectoryLabel: $.model.saveDirectoryLabel,
-        }),
-      ),
-
     SucceededSaveSettings: () =>
       $.evolve({
-        noticeMessage: "Preferences saved locally.",
+        savedRevision: $.model.savedRevision + 1,
         errorMessage: null,
       }),
 

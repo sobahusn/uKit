@@ -1,10 +1,13 @@
 import { Subscription } from "@effect/ui";
-import { SafeArea, Switch } from "@effect/ui-native/kit";
+import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {
+  m3AnimatedSwitch,
+  m3AnimatedThemeCard,
   m3Button,
   m3Card,
   m3Chip,
+  m3SavedStatusPill,
   ukitIcon,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
@@ -22,6 +25,7 @@ import {
   PurgeAllDataCommand,
   ResetSaveDirectoryCommand,
   SaveSettingsCommand,
+  SetThemeCommand,
   SignInGithubCommand,
   SignInGoogleCommand,
   SignOutCommand,
@@ -55,7 +59,11 @@ export const SettingsComponent = SettingsDef.make({
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
     const isLoading = h.isRunning(LoadSettingsCommand);
-    const isSaving = h.isRunning(SaveSettingsCommand);
+    const isSaving =
+      h.isRunning(SaveSettingsCommand) ||
+      h.isRunning(SetThemeCommand) ||
+      h.isRunning(PickSaveDirectoryCommand) ||
+      h.isRunning(ResetSaveDirectoryCommand);
     const isPurging = h.isRunning(PurgeAllDataCommand);
     const isAuthBusy =
       h.isRunning(SignInGoogleCommand) ||
@@ -68,7 +76,7 @@ export const SettingsComponent = SettingsDef.make({
         h.view
           .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
           .children(
-            // Header
+            // Header with subtle inline animated Saved status pill
             h.view
               .style({
                 paddingHorizontal: layout.screenPaddingH,
@@ -76,12 +84,23 @@ export const SettingsComponent = SettingsDef.make({
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 10,
               })
               .children(
-                h.text.style({ ...typo.screenTitle }).children("Settings"),
-                h.text
-                  .style({ ...typo.monoMeta })
-                  .children(isLoading ? "Loading..." : "Offline Core v1.1"),
+                h.view
+                  .style({ gap: 2 })
+                  .children(
+                    h.text.style({ ...typo.screenTitle }).children("Settings"),
+                    h.text
+                      .style({ ...typo.monoMeta, fontSize: 11 })
+                      .children(isLoading ? "Loading..." : "Auto-save enabled"),
+                  ),
+                m3SavedStatusPill(h, {
+                  savedRevision: model.savedRevision,
+                  isSaving,
+                  label: isSaving ? "Saving..." : "Saved",
+                  theme,
+                }),
               ),
 
             // Banners
@@ -330,97 +349,92 @@ export const SettingsComponent = SettingsDef.make({
                     .children(
                       ...THEME_LIST.map((candidate) => {
                         const selected = model.themeId === candidate.id;
-                        return h.view
-                          .key(candidate.id)
-                          .style({
-                            width: 132,
-                            borderRadius: layout.radiusLg,
-                            borderWidth: selected ? 2 : layout.borderWidth,
+                        return m3AnimatedThemeCard(
+                          h,
+                          {
+                            key: candidate.id,
+                            selected,
                             borderColor: selected
                               ? theme.colors.accent.primary
                               : theme.colors.border.subtle,
                             backgroundColor: candidate.colors.bg.surface,
-                            padding: 10,
-                            gap: 10,
-                            ...m3Elevation(theme, 1),
-                          })
-                          .prop("role", "button")
-                          .prop(
-                            "accessibilityLabel",
-                            `Switch theme to ${candidate.name}`,
-                          )
-                          .prop("accessibilityState", { selected })
-                          .on(
-                            "press",
-                            SettingsMessage.SelectedTheme({
+                            accessibilityLabel: `Switch theme to ${candidate.name}`,
+                            style: {
+                              width: 132,
+                              borderRadius: layout.radiusLg,
+                              borderWidth: selected ? 2 : layout.borderWidth,
+                              padding: 10,
+                              gap: 10,
+                              ...m3Elevation(theme, 1),
+                            },
+                            onPress: SettingsMessage.SelectedTheme({
                               themeId: candidate.id,
                             }),
-                          )
-                          .children(
-                            // Color Preview Bar
-                            h.view
-                              .style({
-                                height: 34,
-                                borderRadius: 10,
-                                backgroundColor: candidate.colors.bg.canvas,
-                                padding: 6,
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                borderWidth: 1,
-                                borderColor: candidate.colors.border.subtle,
-                              })
-                              .children(
-                                h.view
-                                  .style({
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 5,
+                          },
+                          // Color Preview Bar
+                          h.view
+                            .style({
+                              height: 34,
+                              borderRadius: 10,
+                              backgroundColor: candidate.colors.bg.canvas,
+                              padding: 6,
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              borderWidth: 1,
+                              borderColor: candidate.colors.border.subtle,
+                            })
+                            .children(
+                              h.view
+                                .style({
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 5,
+                                })
+                                .children(
+                                  h.view.style({
+                                    width: 14,
+                                    height: 14,
+                                    borderRadius: 99,
+                                    backgroundColor:
+                                      candidate.colors.accent.primary,
+                                  }),
+                                  h.view.style({
+                                    width: 14,
+                                    height: 14,
+                                    borderRadius: 99,
+                                    backgroundColor:
+                                      candidate.colors.ink.primary,
+                                  }),
+                                ),
+                              selected
+                                ? ukitIcon(h, {
+                                    name: "CheckCircle2",
+                                    size: 16,
+                                    color: candidate.colors.accent.primary,
                                   })
-                                  .children(
-                                    h.view.style({
-                                      width: 14,
-                                      height: 14,
-                                      borderRadius: 99,
-                                      backgroundColor:
-                                        candidate.colors.accent.primary,
-                                    }),
-                                    h.view.style({
-                                      width: 14,
-                                      height: 14,
-                                      borderRadius: 99,
-                                      backgroundColor:
-                                        candidate.colors.ink.primary,
-                                    }),
-                                  ),
-                                selected
-                                  ? ukitIcon(h, {
-                                      name: "CheckCircle2",
-                                      size: 16,
-                                      color: candidate.colors.accent.primary,
-                                    })
-                                  : null,
-                              ),
-                            h.view
-                              .style({ gap: 2 })
-                              .children(
-                                h.text
-                                  .style({
-                                    fontSize: 13,
-                                    fontWeight: "600",
-                                    color: candidate.colors.ink.primary,
-                                  })
-                                  .prop("numberOfLines", 1)
-                                  .children(candidate.name),
-                                h.text
-                                  .style({
-                                    fontSize: 11,
-                                    color: candidate.colors.ink.secondary,
-                                  })
-                                  .prop("numberOfLines", 1)
-                                  .children(candidate.subtitle),
-                              ),
-                          );
+                                : null,
+                            ),
+                          h.view
+                            .style({ gap: 2 })
+                            .children(
+                              h.text
+                                .style({
+                                  fontSize: 13,
+                                  fontWeight: "600",
+                                  color: candidate.colors.ink.primary,
+                                })
+                                .prop("numberOfLines", 1)
+                                .children(candidate.name),
+                              h.text
+                                .style({
+                                  fontSize: 11,
+                                  color: candidate.colors.ink.secondary,
+                                })
+                                .prop("numberOfLines", 1)
+                                .children(candidate.subtitle),
+                            ),
+                        );
                       }),
                     ),
                 ),
@@ -521,15 +535,10 @@ export const SettingsComponent = SettingsDef.make({
                               "Remove temporary cache file right after sharing",
                             ),
                         ),
-                      Switch(h, {
-                        props: {
-                          checked: model.autoDeleteTempAfterShare,
-                          thumbColor: theme.colors.ink.primary,
-                          trackColor: {
-                            false: theme.colors.bg.elevated,
-                            true: theme.colors.accent.primary,
-                          },
-                        },
+                      m3AnimatedSwitch(h, {
+                        checked: model.autoDeleteTempAfterShare,
+                        theme,
+                        accessibilityLabel: "Auto-clean temporary cache",
                         onToggle: ({ checked }) =>
                           SettingsMessage.ToggledAutoDeleteTemp({ checked }),
                       }),
@@ -567,15 +576,6 @@ export const SettingsComponent = SettingsDef.make({
                           SettingsMessage.UpdatedWorkspaceLabel({ value }),
                         ),
                     ),
-                  m3Button(h, {
-                    label: isSaving ? "Saving..." : "Save Workspace Label",
-                    icon: "Check",
-                    variant: "tonal",
-                    fullWidth: true,
-                    disabled: isSaving,
-                    theme,
-                    onPress: SettingsMessage.ClickedSaveProfile(),
-                  }),
                   h.view
                     .style({
                       backgroundColor: theme.colors.bg.elevated,

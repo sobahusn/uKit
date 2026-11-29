@@ -597,6 +597,8 @@ describe("SettingsComponent story", () => {
         }),
       );
 
+      expect(s.model.savedRevision).toBe(0);
+
       s.send(SettingsMessage.ClickedPickSaveDirectory())
         .expectExact(PickSaveDirectoryCommand)
         .resolve(
@@ -608,6 +610,7 @@ describe("SettingsComponent story", () => {
           }),
         );
       expect(s.model.saveDirectoryLabel).toBe("Download/uKit");
+      expect(s.model.savedRevision).toBe(1);
 
       s.send(SettingsMessage.ClickedResetSaveDirectory())
         .expectExact(ResetSaveDirectoryCommand)
@@ -620,11 +623,22 @@ describe("SettingsComponent story", () => {
           }),
         );
       expect(s.model.saveDirectoryUri).toBeNull();
+      expect(s.model.savedRevision).toBe(2);
 
       s.send(SettingsMessage.SelectedTheme({ themeId: "sage-forest" }))
         .expectExact(SetThemeCommand)
         .resolve(SetThemeCommand, SettingsMessage.SucceededSaveSettings());
       expect(s.model.themeId).toBe("sage-forest");
+      expect(s.model.savedRevision).toBe(3);
+
+      s.send(SettingsMessage.UpdatedWorkspaceLabel({ value: "Studio Tablet" }))
+        .expectExact(SaveSettingsCommand)
+        .resolve(
+          SaveSettingsCommand,
+          SettingsMessage.SucceededSaveSettings(),
+        );
+      expect(s.model.workspaceLabel).toBe("Studio Tablet");
+      expect(s.model.savedRevision).toBe(4);
 
       s.send(SettingsMessage.ClickedSignInGoogle())
         .expectExact(SignInGoogleCommand)
@@ -657,7 +671,8 @@ describe("SettingsComponent story", () => {
         );
 
       expect(s.model.autoDeleteTempAfterShare).toBe(true);
-      expect(s.model.noticeMessage).toBe("Preferences saved locally.");
+      expect(s.model.savedRevision).toBe(5);
+      expect(s.model.noticeMessage).toBeNull();
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

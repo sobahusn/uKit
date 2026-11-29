@@ -15,6 +15,7 @@ export const SettingsModel = Schema.Struct({
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
   exportDirectoryUri: Schema.String,
+  savedRevision: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
 });
@@ -48,7 +49,6 @@ export const SettingsMessage = UiSchema.TaggedEnum({
     saveDirectoryLabel: Schema.NullOr(Schema.String),
     exportDirectoryUri: Schema.String,
   },
-  ClickedSaveProfile: {},
   SucceededSaveSettings: {},
   ClickedSignInGoogle: {},
   ClickedSignInGithub: {},

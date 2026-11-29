@@ -1,0 +1,106 @@
+import { Native } from "@effect/ui-native";
+import type * as View from "@effect/ui/View";
+import { type AppTheme, THEMES } from "../../theme/themes";
+
+const savedPillElement = Native.defineView(
+  () =>
+    new Native.Element<any, never, { press: never }, "ukit-saved-pill">(
+      "ukit-saved-pill",
+    ),
+  { viewName: "RCTView" },
+);
+
+const animatedSwitchElement = Native.defineView(
+  () =>
+    new Native.Element<any, never, { toggle: { readonly checked: boolean } }, "ukit-animated-switch">(
+      "ukit-animated-switch",
+    ),
+  { viewName: "RCTView" },
+);
+
+export function m3SavedStatusPill<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly savedRevision: number;
+    readonly isSaving?: boolean | undefined;
+    readonly label?: string | undefined;
+    readonly theme?: AppTheme | undefined;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  return (
+    savedPillElement as Native.Element<
+      Msg,
+      never,
+      { press: never },
+      "ukit-saved-pill"
+    >
+  )
+    .prop("savedRevision", options.savedRevision)
+    .prop("isSaving", options.isSaving ?? false)
+    .prop("label", options.label ?? "Saved")
+    .prop("backgroundColor", theme.colors.status.successSoft)
+    .prop("foregroundColor", theme.colors.status.success);
+}
+
+export function m3AnimatedThemeCard<Msg, R = never>(
+  h: Native.H<Msg>,
+  options: {
+    readonly key: string;
+    readonly selected: boolean;
+    readonly borderColor: string;
+    readonly backgroundColor: string;
+    readonly accessibilityLabel: string;
+    readonly onPress: View.Handler<Msg, Native.PressPayload>;
+    readonly style?: Native.ViewStyle | undefined;
+  },
+  ...children: readonly Native.NoTextInput<Msg, R>[]
+) {
+  return h.view
+    .key(options.key)
+    .prop("role", "button")
+    .prop("accessibilityHint", "ukit-animated-theme-card")
+    .prop("accessibilityLabel", options.accessibilityLabel)
+    .prop("accessibilityState", { selected: options.selected })
+    .style({
+      borderColor: options.borderColor,
+      backgroundColor: options.backgroundColor,
+      ...options.style,
+    })
+    .on("press", options.onPress)
+    .children(...children);
+}
+
+export function m3AnimatedSwitch<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly checked: boolean;
+    readonly onToggle: View.Handler<
+      Msg,
+      { readonly checked: boolean }
+    >;
+    readonly theme?: AppTheme | undefined;
+    readonly accessibilityLabel?: string | undefined;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  return (
+    animatedSwitchElement as Native.Element<
+      Msg,
+      never,
+      { toggle: { readonly checked: boolean } },
+      "ukit-animated-switch"
+    >
+  )
+    .prop("checked", options.checked)
+    .prop("activeColor", theme.colors.accent.primary)
+    .prop("inactiveColor", theme.colors.bg.elevated)
+    .prop("borderColor", theme.colors.border.subtle)
+    .prop("thumbColor", theme.colors.ink.primary)
+    .prop("thumbActiveColor", theme.colors.accent.ink)
+    .prop(
+      "accessibilityLabel",
+      options.accessibilityLabel ?? "Toggle setting",
+    )
+    .on("toggle", options.onToggle);
+}

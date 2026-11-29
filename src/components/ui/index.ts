@@ -1,5 +1,10 @@
 export { m3Chip, type M3ChipOptions } from "./ActionPill";
 export {
+  m3AnimatedSwitch,
+  m3AnimatedThemeCard,
+  m3SavedStatusPill,
+} from "./AnimatedPrimitives";
+export {
   type ButtonVariant,
   m3Button,
   type M3ButtonOptions,

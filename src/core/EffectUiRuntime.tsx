@@ -61,6 +61,16 @@ import {
   TextInput as RNTextInput,
   View as RNView,
 } from "react-native";
+import Animated, {
+  cancelAnimation,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { UkitIconName } from "../components/ui/Icon";
 import {
@@ -371,6 +381,211 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   HardDrive,
 };
 
+function AnimatedSavedPillView({
+  savedRevision,
+  isSaving,
+  label,
+  backgroundColor,
+  foregroundColor,
+}: {
+  readonly savedRevision: number;
+  readonly isSaving: boolean;
+  readonly label: string;
+  readonly backgroundColor: string;
+  readonly foregroundColor: string;
+}) {
+  const opacity = useSharedValue(0);
+  const translateY = useSharedValue(-6);
+
+  useEffect(() => {
+    cancelAnimation(opacity);
+    cancelAnimation(translateY);
+
+    if (isSaving) {
+      opacity.value = withTiming(1, { duration: 140 });
+      translateY.value = withSpring(0, { damping: 18, stiffness: 240 });
+      return;
+    }
+
+    if (savedRevision > 0) {
+      opacity.value = withSequence(
+        withTiming(1, { duration: 180 }),
+        withDelay(1500, withTiming(0, { duration: 280 })),
+      );
+      translateY.value = withSequence(
+        withSpring(0, { damping: 16, stiffness: 220 }),
+        withDelay(1500, withTiming(-6, { duration: 280 })),
+      );
+    } else {
+      opacity.value = 0;
+      translateY.value = -6;
+    }
+  }, [savedRevision, isSaving, opacity, translateY]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          borderRadius: 999,
+          backgroundColor,
+        },
+        animatedStyle,
+      ]}
+    >
+      <Check size={13} color={foregroundColor} strokeWidth={2.5} />
+      <RNText
+        style={{
+          fontSize: 12,
+          fontWeight: "600",
+          color: foregroundColor,
+        }}
+      >
+        {label}
+      </RNText>
+    </Animated.View>
+  );
+}
+
+function AnimatedThemeCardView({
+  selected,
+  style,
+  accessibilityLabel,
+  onPress,
+  children,
+}: {
+  readonly selected: boolean;
+  readonly style: Record<string, unknown>;
+  readonly accessibilityLabel?: string | undefined;
+  readonly onPress?: (() => void) | undefined;
+  readonly children: React.ReactNode;
+}) {
+  const scale = useSharedValue(selected ? 1.02 : 1);
+
+  useEffect(() => {
+    scale.value = withSpring(selected ? 1.02 : 1, {
+      damping: 16,
+      stiffness: 240,
+    });
+  }, [selected, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ selected }}
+        onPress={onPress}
+        style={({ pressed }) => [
+          style as any,
+          pressed ? { opacity: 0.85 } : null,
+        ]}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function AnimatedSwitchView({
+  checked,
+  activeColor,
+  inactiveColor,
+  borderColor,
+  thumbColor,
+  thumbActiveColor,
+  accessibilityLabel,
+  onToggle,
+}: {
+  readonly checked: boolean;
+  readonly activeColor: string;
+  readonly inactiveColor: string;
+  readonly borderColor: string;
+  readonly thumbColor: string;
+  readonly thumbActiveColor: string;
+  readonly accessibilityLabel?: string | undefined;
+  readonly onToggle?: ((nextChecked: boolean) => void) | undefined;
+}) {
+  const progress = useSharedValue(checked ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withSpring(checked ? 1 : 0, {
+      damping: 17,
+      stiffness: 260,
+    });
+  }, [checked, progress]);
+
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      progress.value,
+      [0, 1],
+      [inactiveColor, activeColor],
+    ),
+    borderColor: interpolateColor(
+      progress.value,
+      [0, 1],
+      [borderColor, activeColor],
+    ),
+  }));
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: 2 + progress.value * 20 }],
+    backgroundColor: interpolateColor(
+      progress.value,
+      [0, 1],
+      [thumbColor, thumbActiveColor],
+    ),
+  }));
+
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked }}
+      onPress={() => onToggle?.(!checked)}
+      hitSlop={8}
+    >
+      <Animated.View
+        style={[
+          {
+            width: 52,
+            height: 32,
+            borderRadius: 999,
+            borderWidth: 1,
+            justifyContent: "center",
+          },
+          trackStyle,
+        ]}
+      >
+        <Animated.View
+          style={[
+            {
+              width: 24,
+              height: 24,
+              borderRadius: 999,
+            },
+            thumbStyle,
+          ]}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 function renderBridgeNode(node: BridgeNode): React.ReactNode {
   if (node._tag === "Text") {
     return node.text;
@@ -408,6 +623,84 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
             (rest.resizeMode as "cover" | "contain" | undefined) ?? "cover"
           }
           style={style as any}
+        />
+      );
+    }
+
+    case "ukit-saved-pill": {
+      return (
+        <AnimatedSavedPillView
+          key={node.id}
+          savedRevision={
+            typeof rest.savedRevision === "number" ? rest.savedRevision : 0
+          }
+          isSaving={Boolean(rest.isSaving)}
+          label={typeof rest.label === "string" ? rest.label : "Saved"}
+          backgroundColor={
+            typeof rest.backgroundColor === "string"
+              ? rest.backgroundColor
+              : "rgba(74, 222, 128, 0.14)"
+          }
+          foregroundColor={
+            typeof rest.foregroundColor === "string"
+              ? rest.foregroundColor
+              : "#4ADE80"
+          }
+        />
+      );
+    }
+
+    case "ukit-animated-theme-card": {
+      const pressHandler = node.handlers.press;
+      return (
+        <AnimatedThemeCardView
+          key={node.id}
+          selected={Boolean(rest.selected)}
+          style={style}
+          accessibilityLabel={rest.accessibilityLabel as string | undefined}
+          onPress={
+            pressHandler && dispatch
+              ? () => dispatch("press", pressHandler, {})
+              : undefined
+          }
+        >
+          {children}
+        </AnimatedThemeCardView>
+      );
+    }
+
+    case "ukit-animated-switch": {
+      const toggleHandler = node.handlers.toggle;
+      return (
+        <AnimatedSwitchView
+          key={node.id}
+          checked={Boolean(rest.checked)}
+          activeColor={
+            typeof rest.activeColor === "string" ? rest.activeColor : "#E5A93C"
+          }
+          inactiveColor={
+            typeof rest.inactiveColor === "string"
+              ? rest.inactiveColor
+              : "#383A3D"
+          }
+          borderColor={
+            typeof rest.borderColor === "string" ? rest.borderColor : "#3E4145"
+          }
+          thumbColor={
+            typeof rest.thumbColor === "string" ? rest.thumbColor : "#F2EFE9"
+          }
+          thumbActiveColor={
+            typeof rest.thumbActiveColor === "string"
+              ? rest.thumbActiveColor
+              : "#18181B"
+          }
+          accessibilityLabel={rest.accessibilityLabel as string | undefined}
+          onToggle={
+            toggleHandler && dispatch
+              ? (nextChecked) =>
+                  dispatch("toggle", toggleHandler, { checked: nextChecked })
+              : undefined
+          }
         />
       );
     }
@@ -536,6 +829,27 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
 
     default: {
       const pressHandler = node.handlers.press;
+      if (rest.accessibilityHint === "ukit-animated-theme-card") {
+        const selected = Boolean(
+          (rest.accessibilityState as { readonly selected?: boolean } | undefined)
+            ?.selected,
+        );
+        return (
+          <AnimatedThemeCardView
+            key={node.id}
+            selected={selected}
+            style={style}
+            accessibilityLabel={rest.accessibilityLabel as string | undefined}
+            onPress={
+              pressHandler && dispatch
+                ? () => dispatch("press", pressHandler, {})
+                : undefined
+            }
+          >
+            {children}
+          </AnimatedThemeCardView>
+        );
+      }
       if (pressHandler && dispatch) {
         const hasHardShadow =
           typeof style.shadowOffset === "object" && style.shadowOffset !== null;
