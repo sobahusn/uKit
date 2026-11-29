@@ -538,11 +538,6 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ watermarkPosition: position }),
       }),
 
-    UpdatedZipOutputName: ({ name }) =>
-      $.evolve({
-        params: UiStruct.evolve({ zipOutputName: name }),
-      }),
-
     UpdatedQrContent: ({ content }) =>
       $.evolve({
         params: UiStruct.evolve({ qrContent: content }),

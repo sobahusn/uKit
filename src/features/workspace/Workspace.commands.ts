@@ -452,12 +452,13 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                 break;
               }
               case "zip-compress": {
-                const stem =
-                  params.zipOutputName.trim().replace(/\.zip$/i, "") ||
-                  "ukit-archive";
+                const archiveName = resolveOutputFileName(
+                  params.outputFileName,
+                  "ukit-archive.zip",
+                );
                 const out = yield* engines.createZipArchive(
                   files.map((f) => ({ uri: f.uri, name: f.name })),
-                  `${stem}.zip`,
+                  archiveName,
                 );
                 rawOutputs = [out];
                 break;

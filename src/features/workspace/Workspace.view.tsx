@@ -13,6 +13,7 @@ import {
   ukitImage,
 } from "../../components/ui";
 import { parseSelectedPages } from "../../core/EnginesLayer";
+import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import {
   type AppTheme,
@@ -448,23 +449,17 @@ function renderToolControls(
         );
     }
 
-    case "zip-compress":
-      return h.view
-        .style({ gap: 10 })
+    case "zip-compress": {
+      const archiveName = resolveOutputFileName(
+        model.params.outputFileName,
+        "ukit-archive.zip",
+      );
+      return h.text
+        .style({ ...typo.bodyMuted })
         .children(
-          h.text.style({ ...typo.tileLabel }).children("Archive Filename"),
-          renderInputField(h, theme, {
-            value: model.params.zipOutputName,
-            placeholder: "e.g. ukit-archive",
-            onChange: (name) =>
-              WorkspaceMessage.UpdatedZipOutputName({ name }),
-          }),
-          h.text
-            .style({ ...typo.bodyMuted })
-            .children(
-              `${model.files.length} file(s) will be compressed into ${model.params.zipOutputName.trim().replace(/\.zip$/i, "") || "ukit-archive"}.zip.`,
-            ),
+          `${model.files.length} file(s) will be bundled with DEFLATE compression into ${archiveName}.`,
         );
+    }
 
     case "zip-extract": {
       const inspecting = h.isRunning(InspectZipCommand);
