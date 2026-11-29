@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { EffectUiProvider, useActiveTheme } from "../core/EffectUiRuntime";
 
@@ -23,10 +24,12 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <EffectUiProvider>
-        <RootNavigator />
-      </EffectUiProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <EffectUiProvider>
+          <RootNavigator />
+        </EffectUiProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

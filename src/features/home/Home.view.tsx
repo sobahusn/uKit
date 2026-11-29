@@ -1,6 +1,6 @@
 import { Subscription } from "@effect/ui";
 import type { Native } from "@effect/ui-native";
-import { Modal, SafeArea } from "@effect/ui-native/kit";
+import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {
   m3Button,
@@ -536,28 +536,23 @@ export const HomeComponent = HomeDef.make({
               ),
           ),
 
-        // Active Workspace Modal
+        // Active Workspace Bottom Sheet Drawer
         model.workspaceSession !== null &&
-          Modal(h, {
-            animationType: "slide",
-            onRequestClose: HomeMessage.ClosedWorkspace(),
-          }).children(
-            WorkspaceComponent(h, {
-              key: model.workspaceSession.id,
-              props: {
-                initialFiles: model.workspaceSession.files,
-                preselectedAction: model.workspaceSession.preselectedAction,
-                defaultQuality: model.defaultQuality,
-                defaultPageSize: model.defaultPageSize,
-                defaultSaveDirectoryUri: model.saveDirectoryUri,
-                defaultSaveDirectoryLabel: model.saveDirectoryLabel,
-                themeId: model.themeId,
-              },
-              onEmit: {
-                Closed: () => HomeMessage.ClosedWorkspace(),
-              },
-            }),
-          ),
+          WorkspaceComponent(h, {
+            key: model.workspaceSession.id,
+            props: {
+              initialFiles: model.workspaceSession.files,
+              preselectedAction: model.workspaceSession.preselectedAction,
+              defaultQuality: model.defaultQuality,
+              defaultPageSize: model.defaultPageSize,
+              defaultSaveDirectoryUri: model.saveDirectoryUri,
+              defaultSaveDirectoryLabel: model.saveDirectoryLabel,
+              themeId: model.themeId,
+            },
+            onEmit: {
+              Closed: () => HomeMessage.ClosedWorkspace(),
+            },
+          }),
       );
   },
 });

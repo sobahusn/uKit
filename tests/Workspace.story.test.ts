@@ -321,6 +321,62 @@ describe("WorkspaceComponent story", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
+  it("reorders files via ReorderedFiles and closes cleanly on ClosedDrawer", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(WorkspaceComponent, {
+        initialFiles: [
+          {
+            id: "pdf-a",
+            uri: "file:///a.pdf",
+            name: "a.pdf",
+            size: 1000,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+          {
+            id: "pdf-b",
+            uri: "file:///b.pdf",
+            name: "b.pdf",
+            size: 1000,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+          {
+            id: "pdf-c",
+            uri: "file:///c.pdf",
+            name: "c.pdf",
+            size: 1000,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+        ],
+        preselectedAction: "pdf-merge",
+      });
+
+      expect(s.model.files.map((f) => f.id)).toEqual([
+        "pdf-a",
+        "pdf-b",
+        "pdf-c",
+      ]);
+
+      s.send(WorkspaceMessage.ReorderedFiles({ fromIndex: 2, toIndex: 0 }));
+      expect(s.model.files.map((f) => f.id)).toEqual([
+        "pdf-c",
+        "pdf-a",
+        "pdf-b",
+      ]);
+
+      s.send(WorkspaceMessage.ReorderedFiles({ fromIndex: 0, toIndex: 1 }));
+      expect(s.model.files.map((f) => f.id)).toEqual([
+        "pdf-a",
+        "pdf-c",
+        "pdf-b",
+      ]);
+
+      s.send(WorkspaceMessage.ClosedDrawer()).emitted(WorkspaceEvents.Closed());
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
   it("supports mixed PDF+image files for ZIP compression, EXIF inspection, ZIP inspection, and zero-file QR generation", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(WorkspaceComponent, {});

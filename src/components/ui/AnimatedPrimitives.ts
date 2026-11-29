@@ -104,3 +104,41 @@ export function m3AnimatedSwitch<Msg>(
     )
     .on("toggle", options.onToggle);
 }
+
+const bottomDrawerElement = Native.defineView(
+  () =>
+    new Native.ViewElement<
+      any,
+      never,
+      { dismiss: Record<string, never> },
+      "ukit-bottom-drawer"
+    >("ukit-bottom-drawer"),
+  { viewName: "RCTView" },
+);
+
+export function m3BottomDrawer<
+  Msg,
+  const C extends readonly Native.NoTextInput<Msg, unknown>[],
+>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly onDismiss: View.Handler<Msg, Record<string, never>>;
+    readonly theme?: AppTheme | undefined;
+  },
+  ...children: C
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  return (
+    bottomDrawerElement as Native.ViewElement<
+      Msg,
+      never,
+      { dismiss: Record<string, never> },
+      "ukit-bottom-drawer"
+    >
+  )
+    .prop("backgroundColor", theme.colors.bg.canvas)
+    .prop("handleColor", theme.colors.ink.muted)
+    .prop("borderColor", theme.colors.border.subtle)
+    .on("dismiss", options.onDismiss)
+    .children(...children);
+}

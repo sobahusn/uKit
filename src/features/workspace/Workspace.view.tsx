@@ -1,8 +1,8 @@
 import { Subscription } from "@effect/ui";
 import type { Native } from "@effect/ui-native";
-import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {
+  m3BottomDrawer,
   m3Button,
   m3Card,
   m3Chip,
@@ -1153,23 +1153,27 @@ export const WorkspaceComponent = WorkspaceDef.make({
         ? ACTION_LABELS[model.selectedAction]
         : "Active Workspace";
 
-    return SafeArea(h)
-      .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
-      .children(
-        h.view
-          .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
-          .children(
-            // Material Top App Bar
-            h.view
-              .style({
-                paddingHorizontal: layout.screenPaddingH,
-                paddingVertical: 14,
-                borderBottomWidth: layout.borderWidth,
-                borderBottomColor: theme.colors.border.subtle,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              })
+    return m3BottomDrawer(
+      h,
+      {
+        theme,
+        onDismiss: WorkspaceMessage.ClosedDrawer(),
+      },
+      h.view
+        .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
+        .children(
+          // Material Top App Bar
+          h.view
+            .style({
+              paddingHorizontal: layout.screenPaddingH,
+              paddingTop: 6,
+              paddingBottom: 14,
+              borderBottomWidth: layout.borderWidth,
+              borderBottomColor: theme.colors.border.subtle,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            })
               .children(
                 h.text.style({ ...typo.screenTitle }).children(headerTitle),
                 h.view
@@ -1448,7 +1452,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     }),
                   )
               : null,
-          ),
-      );
+        ),
+    );
   },
 });

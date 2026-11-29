@@ -217,6 +217,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   FailedSaveOutput: { reason: Schema.String },
   ClickedReset: {},
   ClickedClose: {},
+  ClosedDrawer: {},
   DismissedError: {},
 });
 export type WorkspaceMessageType = typeof WorkspaceMessage.Type;

@@ -72,7 +72,10 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BottomDrawerHost } from "../components/ui/BottomDrawer";
+import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
+import type { SortableFileItem } from "../components/ui/SortableList";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
@@ -120,7 +123,7 @@ import {
   SaveOutputCommand,
   ShareOutputCommand,
 } from "../features/workspace/Workspace.commands";
-import { type AppTheme, getTheme } from "../theme/themes";
+import { type AppTheme, getTheme, type ThemeId } from "../theme/themes";
 import { AuthLive } from "./AuthLayer";
 import { EnginesLive } from "./EnginesLayer";
 import { FileSystemLive } from "./FileSystemLayer";
@@ -623,6 +626,63 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
             (rest.resizeMode as "cover" | "contain" | undefined) ?? "cover"
           }
           style={style as any}
+        />
+      );
+    }
+
+    case "ukit-bottom-drawer": {
+      const dismissHandler = node.handlers.dismiss;
+      return (
+        <BottomDrawerHost
+          key={node.id}
+          backgroundColor={
+            typeof rest.backgroundColor === "string"
+              ? rest.backgroundColor
+              : "#18181B"
+          }
+          handleColor={
+            typeof rest.handleColor === "string" ? rest.handleColor : "#3E4145"
+          }
+          borderColor={
+            typeof rest.borderColor === "string" ? rest.borderColor : "#2C2E32"
+          }
+          onDismiss={
+            dismissHandler && dispatch
+              ? () => dispatch("dismiss", dismissHandler, {})
+              : undefined
+          }
+        >
+          {children}
+        </BottomDrawerHost>
+      );
+    }
+
+    case "ukit-draggable-queue": {
+      const reorderHandler = node.handlers.reorder;
+      const removeHandler = node.handlers.remove;
+      const items = Array.isArray(rest.items)
+        ? (rest.items as readonly SortableFileItem[])
+        : [];
+      const queueTheme = getTheme(
+        typeof rest.themeId === "string"
+          ? (rest.themeId as ThemeId)
+          : getCurrentThemeId(),
+      );
+      return (
+        <DraggableFileQueueHost
+          key={node.id}
+          items={items}
+          theme={queueTheme}
+          onReorder={(fromIndex, toIndex) => {
+            if (reorderHandler && dispatch) {
+              dispatch("reorder", reorderHandler, { fromIndex, toIndex });
+            }
+          }}
+          onRemove={(id) => {
+            if (removeHandler && dispatch) {
+              dispatch("remove", removeHandler, { id });
+            }
+          }}
         />
       );
     }

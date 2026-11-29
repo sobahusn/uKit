@@ -683,6 +683,8 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     ClickedClose: () => $.emit(WorkspaceEvents.Closed()),
 
+    ClosedDrawer: () => $.emit(WorkspaceEvents.Closed()),
+
     DismissedError: () =>
       $.evolve({ errorMessage: null, statusNotice: null }),
   }),

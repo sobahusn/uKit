@@ -2,6 +2,7 @@ export { m3Chip, type M3ChipOptions } from "./ActionPill";
 export {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
+  m3BottomDrawer,
   m3SavedStatusPill,
 } from "./AnimatedPrimitives";
 export {
