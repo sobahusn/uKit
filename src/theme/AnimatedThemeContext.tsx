@@ -1,4 +1,9 @@
-import React, { createContext, useContext, useEffect, useMemo } from "react";
+import React, {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+} from "react";
 import {
   cancelAnimation,
   interpolateColor,
@@ -114,7 +119,7 @@ export function AnimatedThemeProvider({
   const targetThemeId = useSharedValue<string>(theme.id);
   const progress = useSharedValue(1);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (targetThemeId.get() === theme.id) {
       return;
     }

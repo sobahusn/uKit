@@ -58,9 +58,7 @@ import {
   Pressable,
   ScrollView,
   Switch as RNSwitch,
-  Text as RNText,
   TextInput as RNTextInput,
-  View as RNView,
 } from "react-native";
 import Animated, {
   interpolateColor,
@@ -134,7 +132,7 @@ import { useAnimatedTheme } from "../theme/AnimatedThemeContext";
 import {
   type AppTheme,
   getTheme,
-  resolveThemeTokenForColor,
+  resolveThemeTokenForRole,
   type ThemeColorToken,
   type ThemeId,
 } from "../theme/themes";
@@ -146,6 +144,7 @@ import { HistoryLive } from "./HistoryLayer";
 import { PickerLive } from "./PickerLayer";
 import {
   getCurrentThemeId,
+  getPreviousThemeId,
   SettingsLive,
   subscribeTheme,
 } from "./SettingsLayer";
@@ -791,6 +790,7 @@ function AnimatedSwitchView({
 function renderBridgeNode(
   node: BridgeNode,
   activeTheme: AppTheme,
+  prevTheme: AppTheme,
 ): React.ReactNode {
   if (node._tag === "Text") {
     return node.text;
@@ -798,7 +798,7 @@ function renderBridgeNode(
 
   const { style, rest } = splitNativeProps(node.props);
   const children = node.children.map((child) =>
-    renderBridgeNode(child, activeTheme),
+    renderBridgeNode(child, activeTheme, prevTheme),
   );
   const dispatch = node.dispatch;
   const skipTheme = Boolean(rest.skipThemeTransition);
@@ -1088,32 +1088,12 @@ function renderBridgeNode(
     case "text": {
       const colorToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.color);
-      if (colorToken !== null) {
-        return (
-          <ThemedBridgeText
-            key={node.id}
-            style={style}
-            colorToken={colorToken}
-            numberOfLines={rest.numberOfLines as number | undefined}
-            ellipsizeMode={
-              rest.ellipsizeMode as
-                | "head"
-                | "middle"
-                | "tail"
-                | "clip"
-                | undefined
-            }
-            selectable={rest.selectable as boolean | undefined}
-          >
-            {children}
-          </ThemedBridgeText>
-        );
-      }
+        : resolveThemeTokenForRole(activeTheme, "text", style.color, prevTheme);
       return (
-        <RNText
+        <ThemedBridgeText
           key={node.id}
-          style={style as any}
+          style={style}
+          colorToken={colorToken}
           numberOfLines={rest.numberOfLines as number | undefined}
           ellipsizeMode={
             rest.ellipsizeMode as
@@ -1126,7 +1106,7 @@ function renderBridgeNode(
           selectable={rest.selectable as boolean | undefined}
         >
           {children}
-        </RNText>
+        </ThemedBridgeText>
       );
     }
 
@@ -1135,13 +1115,23 @@ function renderBridgeNode(
       const submitHandler = node.handlers.submit;
       const bgToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.backgroundColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "bg",
+            style.backgroundColor,
+            prevTheme,
+          );
       const borderToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.borderColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "border",
+            style.borderColor,
+            prevTheme,
+          );
       const colorToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.color);
+        : resolveThemeTokenForRole(activeTheme, "text", style.color, prevTheme);
       return (
         <ThemedTextInputView
           key={node.id}
@@ -1217,18 +1207,16 @@ function renderBridgeNode(
     case "safeArea": {
       const bgToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.backgroundColor);
-      if (bgToken !== null) {
-        return (
-          <ThemedSafeAreaView key={node.id} style={style} bgToken={bgToken}>
-            {children}
-          </ThemedSafeAreaView>
-        );
-      }
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "bg",
+            style.backgroundColor,
+            prevTheme,
+          );
       return (
-        <SafeAreaView key={node.id} style={style as any}>
+        <ThemedSafeAreaView key={node.id} style={style} bgToken={bgToken}>
           {children}
-        </SafeAreaView>
+        </ThemedSafeAreaView>
       );
     }
 
@@ -1282,93 +1270,71 @@ function renderBridgeNode(
 
       const bgToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.backgroundColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "bg",
+            style.backgroundColor,
+            prevTheme,
+          );
       const borderToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.borderColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "border",
+            style.borderColor,
+            prevTheme,
+          );
       const borderTopToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.borderTopColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "border",
+            style.borderTopColor,
+            prevTheme,
+          );
       const borderBottomToken = skipTheme
         ? null
-        : resolveThemeTokenForColor(activeTheme, style.borderBottomColor);
+        : resolveThemeTokenForRole(
+            activeTheme,
+            "border",
+            style.borderBottomColor,
+            prevTheme,
+          );
 
       if (pressHandler && dispatch) {
         const hasHardShadow =
           typeof style.shadowOffset === "object" && style.shadowOffset !== null;
-        if (bgToken !== null || borderToken !== null || borderTopToken !== null) {
-          return (
-            <ThemedBridgePressable
-              key={node.id}
-              style={style}
-              baseOpacity={typeof style.opacity === "number" ? style.opacity : 1}
-              bgToken={bgToken}
-              borderToken={borderToken}
-              borderTopToken={borderTopToken}
-              hasHardShadow={hasHardShadow}
-              accessibilityRole={rest.role as any}
-              accessibilityLabel={rest.accessibilityLabel as string | undefined}
-              accessibilityState={rest.accessibilityState as any}
-              onPress={() => dispatch("press", pressHandler, {})}
-            >
-              {children}
-            </ThemedBridgePressable>
-          );
-        }
         return (
-          <Pressable
-            key={node.id}
-            accessibilityRole={rest.role as any}
-            accessibilityLabel={rest.accessibilityLabel as string | undefined}
-            accessibilityState={rest.accessibilityState as any}
-            onPress={() => {
-              if (rest.role === "button") {
-                void triggerLightHaptic();
-              }
-              dispatch("press", pressHandler, {});
-            }}
-            style={({ pressed }) => [
-              style as any,
-              pressed &&
-                (hasHardShadow
-                  ? { transform: [{ translateX: 2 }, { translateY: 2 }], opacity: 0.92 }
-                  : { opacity: 0.8 }),
-            ]}
-          >
-            {children}
-          </Pressable>
-        );
-      }
-      if (
-        bgToken !== null ||
-        borderToken !== null ||
-        borderTopToken !== null ||
-        borderBottomToken !== null
-      ) {
-        return (
-          <ThemedBridgeView
+          <ThemedBridgePressable
             key={node.id}
             style={style}
+            baseOpacity={typeof style.opacity === "number" ? style.opacity : 1}
             bgToken={bgToken}
             borderToken={borderToken}
             borderTopToken={borderTopToken}
-            borderBottomToken={borderBottomToken}
+            hasHardShadow={hasHardShadow}
             accessibilityRole={rest.role as any}
             accessibilityLabel={rest.accessibilityLabel as string | undefined}
+            accessibilityState={rest.accessibilityState as any}
+            onPress={() => dispatch("press", pressHandler, {})}
           >
             {children}
-          </ThemedBridgeView>
+          </ThemedBridgePressable>
         );
       }
       return (
-        <RNView
+        <ThemedBridgeView
           key={node.id}
-          style={style as any}
+          style={style}
+          bgToken={bgToken}
+          borderToken={borderToken}
+          borderTopToken={borderTopToken}
+          borderBottomToken={borderBottomToken}
           accessibilityRole={rest.role as any}
           accessibilityLabel={rest.accessibilityLabel as string | undefined}
         >
           {children}
-        </RNView>
+        </ThemedBridgeView>
       );
     }
   }
@@ -1552,7 +1518,12 @@ export function EffectNativeMount<
   if (!treeState.root) {
     return null;
   }
+  const prevTheme = getTheme(getPreviousThemeId());
   return (
-    <>{treeState.root.children.map((child) => renderBridgeNode(child, activeTheme))}</>
+    <>
+      {treeState.root.children.map((child) =>
+        renderBridgeNode(child, activeTheme, prevTheme),
+      )}
+    </>
   );
 }

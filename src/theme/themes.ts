@@ -278,6 +278,36 @@ function buildTokenMapForTheme(id: ThemeId): ReadonlyMap<string, ThemeColorToken
   return map;
 }
 
+export type ThemeColorRole = "bg" | "border" | "text";
+
+type RoleTokenMaps = Readonly<
+  Record<ThemeColorRole, ReadonlyMap<string, ThemeColorToken>>
+>;
+
+function buildRoleTokenMapsForTheme(id: ThemeId): RoleTokenMaps {
+  const p = flattenThemeColors(THEMES[id]);
+  const bg = new Map<string, ThemeColorToken>([
+    [normalizeColorKey(p.bgCanvas), "bgCanvas"],
+    [normalizeColorKey(p.bgSurface), "bgSurface"],
+    [normalizeColorKey(p.bgElevated), "bgElevated"],
+    [normalizeColorKey(p.bgTonal), "bgTonal"],
+    [normalizeColorKey(p.accentPrimary), "accentPrimary"],
+    [normalizeColorKey(p.accentSoft), "accentSoft"],
+  ]);
+  const border = new Map<string, ThemeColorToken>([
+    [normalizeColorKey(p.borderSubtle), "borderSubtle"],
+    [normalizeColorKey(p.borderFocus), "borderFocus"],
+  ]);
+  const text = new Map<string, ThemeColorToken>([
+    [normalizeColorKey(p.inkPrimary), "inkPrimary"],
+    [normalizeColorKey(p.inkSecondary), "inkSecondary"],
+    [normalizeColorKey(p.inkMuted), "inkMuted"],
+    [normalizeColorKey(p.accentPrimary), "accentPrimary"],
+    [normalizeColorKey(p.accentInk), "accentInk"],
+  ]);
+  return { bg, border, text };
+}
+
 const THEME_TOKEN_MAPS: Readonly<
   Record<ThemeId, ReadonlyMap<string, ThemeColorToken>>
 > = {
@@ -288,6 +318,14 @@ const THEME_TOKEN_MAPS: Readonly<
   "sage-forest": buildTokenMapForTheme("sage-forest"),
 };
 
+const THEME_ROLE_MAPS: Readonly<Record<ThemeId, RoleTokenMaps>> = {
+  charcoal: buildRoleTokenMapsForTheme("charcoal"),
+  "material-light": buildRoleTokenMapsForTheme("material-light"),
+  "amoled-obsidian": buildRoleTokenMapsForTheme("amoled-obsidian"),
+  "nordic-slate": buildRoleTokenMapsForTheme("nordic-slate"),
+  "sage-forest": buildRoleTokenMapsForTheme("sage-forest"),
+};
+
 export function resolveThemeTokenForColor(
   theme: AppTheme,
   color: unknown,
@@ -296,6 +334,26 @@ export function resolveThemeTokenForColor(
     return null;
   }
   return THEME_TOKEN_MAPS[theme.id].get(normalizeColorKey(color)) ?? null;
+}
+
+export function resolveThemeTokenForRole(
+  theme: AppTheme,
+  role: ThemeColorRole,
+  color: unknown,
+  fallbackTheme?: AppTheme | null,
+): ThemeColorToken | null {
+  if (typeof color !== "string" || color.trim().length === 0) {
+    return null;
+  }
+  const key = normalizeColorKey(color);
+  const direct = THEME_ROLE_MAPS[theme.id][role].get(key);
+  if (direct !== undefined) {
+    return direct;
+  }
+  if (fallbackTheme && fallbackTheme.id !== theme.id) {
+    return THEME_ROLE_MAPS[fallbackTheme.id][role].get(key) ?? null;
+  }
+  return null;
 }
 
 export const monoFontFamily = Platform.select({

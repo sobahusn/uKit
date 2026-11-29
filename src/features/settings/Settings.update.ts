@@ -5,6 +5,7 @@ import {
   DEFAULT_LOCAL_SETTINGS,
   getCurrentThemeId,
   publishHapticsEnabled,
+  publishThemeId,
 } from "../../core/SettingsLayer";
 import { formatBytes } from "../../theme/themes";
 import {
@@ -136,12 +137,14 @@ export const updateSettings = SettingsDef.update(($, message) =>
         errorMessage: null,
       }),
 
-    SelectedTheme: ({ themeId }) =>
-      $.evolve({
+    SelectedTheme: ({ themeId }) => {
+      publishThemeId(themeId);
+      return $.evolve({
         themeId,
         errorMessage: null,
         noticeMessage: null,
-      }).run(SetThemeCommand.make({ themeId })),
+      }).run(SetThemeCommand.make({ themeId }));
+    },
 
     UpdatedDisplayName: ({ value }) =>
       $.evolve({

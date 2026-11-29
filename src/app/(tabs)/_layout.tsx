@@ -163,10 +163,14 @@ function AnimatedTabBar({
   );
 }
 
+function renderAnimatedTabBar(props: AnimatedTabBarProps) {
+  return <AnimatedTabBar {...props} />;
+}
+
 export default function TabsLayout() {
   return (
     <Tabs
-      tabBar={(props) => <AnimatedTabBar {...props} />}
+      tabBar={renderAnimatedTabBar}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: "transparent" },

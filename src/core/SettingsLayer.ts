@@ -36,8 +36,13 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
 };
 
 let activeThemeId: ThemeId = DEFAULT_LOCAL_SETTINGS.themeId;
+let previousThemeId: ThemeId = DEFAULT_LOCAL_SETTINGS.themeId;
 let activeHapticsEnabled: boolean = DEFAULT_LOCAL_SETTINGS.hapticsEnabled;
 const themeListeners = new Set<(themeId: ThemeId) => void>();
+
+export function getPreviousThemeId(): ThemeId {
+  return previousThemeId;
+}
 
 export function getHapticsEnabled(): boolean {
   return activeHapticsEnabled;
@@ -104,6 +109,7 @@ export function publishThemeId(nextThemeId: ThemeId): void {
   if (activeThemeId === nextThemeId) {
     return;
   }
+  previousThemeId = activeThemeId;
   activeThemeId = nextThemeId;
   for (const listener of themeListeners) {
     listener(nextThemeId);
