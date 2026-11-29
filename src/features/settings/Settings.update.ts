@@ -38,6 +38,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     savedRevision: 0,
     errorMessage: null,
     noticeMessage: null,
+    noticeRevision: 0,
   };
 }
 
@@ -227,14 +228,16 @@ export const updateSettings = SettingsDef.update(($, message) =>
       $.evolve({
         authUser: user,
         displayName: user.displayName,
-        noticeMessage: `Signed in with ${user.provider === "google" ? "Google" : "GitHub"}.`,
+        noticeMessage: `Signed in · ${user.provider === "google" ? "Google" : "GitHub"}`,
+        noticeRevision: $.model.noticeRevision + 1,
         errorMessage: null,
       }),
 
     SucceededSignOut: () =>
       $.evolve({
         authUser: null,
-        noticeMessage: "Signed out. All local file tools remain available offline.",
+        noticeMessage: "Signed out",
+        noticeRevision: $.model.noticeRevision + 1,
         errorMessage: null,
       }),
 
@@ -249,8 +252,9 @@ export const updateSettings = SettingsDef.update(($, message) =>
       $.evolve({
         noticeMessage:
           freedBytes > 0
-            ? `Purged all history and cache (${formatBytes(freedBytes)} freed).`
-            : "All local history and cache purged.",
+            ? `Cache Cleared · ${formatBytes(freedBytes)} freed`
+            : "Cache Cleared",
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     DismissedNotice: () =>

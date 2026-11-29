@@ -287,6 +287,7 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
           const finalName = resolveOutputFileName(
             outputFileName,
             "ukit-scan.pdf",
+            "pdf",
           );
           const out = yield* engines.imagesToPdf(
             pages.map((p) => p.enhancedUri),
@@ -300,6 +301,7 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
             finalName,
             saveDirectoryUri,
             "application/pdf",
+            "pdf",
           );
           const id = `ucam-pdf-${Date.now()}`;
           yield* history

@@ -63,14 +63,10 @@ import {
   View as RNView,
 } from "react-native";
 import Animated, {
-  cancelAnimation,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withSequence,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
@@ -79,6 +75,11 @@ import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
+import {
+  type StatusToastPillIcon,
+  type StatusToastPillPlacement,
+  StatusToastPillHost,
+} from "../components/ui/StatusToastPill";
 import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
   ClearCacheCommand,
@@ -388,82 +389,6 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
   HardDrive,
   ZoomIn,
 };
-
-function AnimatedSavedPillView({
-  savedRevision,
-  isSaving,
-  label,
-  backgroundColor,
-  foregroundColor,
-}: {
-  readonly savedRevision: number;
-  readonly isSaving: boolean;
-  readonly label: string;
-  readonly backgroundColor: string;
-  readonly foregroundColor: string;
-}) {
-  const opacity = useSharedValue(0);
-  const translateY = useSharedValue(-6);
-
-  useEffect(() => {
-    cancelAnimation(opacity);
-    cancelAnimation(translateY);
-
-    if (isSaving) {
-      opacity.value = withTiming(1, { duration: 140 });
-      translateY.value = withSpring(0, { damping: 18, stiffness: 240 });
-      return;
-    }
-
-    if (savedRevision > 0) {
-      opacity.value = withSequence(
-        withTiming(1, { duration: 180 }),
-        withDelay(1500, withTiming(0, { duration: 280 })),
-      );
-      translateY.value = withSequence(
-        withSpring(0, { damping: 16, stiffness: 220 }),
-        withDelay(1500, withTiming(-6, { duration: 280 })),
-      );
-    } else {
-      opacity.value = 0;
-      translateY.value = -6;
-    }
-  }, [savedRevision, isSaving, opacity, translateY]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingHorizontal: 10,
-          paddingVertical: 5,
-          borderRadius: 999,
-          backgroundColor,
-        },
-        animatedStyle,
-      ]}
-    >
-      <Check size={13} color={foregroundColor} strokeWidth={2.5} />
-      <RNText
-        style={{
-          fontSize: 12,
-          fontWeight: "600",
-          color: foregroundColor,
-        }}
-      >
-        {label}
-      </RNText>
-    </Animated.View>
-  );
-}
 
 function AnimatedThemeCardView({
   selected,
@@ -792,15 +717,27 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
       );
     }
 
-    case "ukit-saved-pill": {
+    case "ukit-status-pill": {
+      const placement: StatusToastPillPlacement =
+        rest.placement === "inline" ? "inline" : "top-overlay";
+      const icon: StatusToastPillIcon =
+        rest.icon === "CheckCircle2" ||
+        rest.icon === "Trash2" ||
+        rest.icon === "Copy"
+          ? rest.icon
+          : "Check";
       return (
-        <AnimatedSavedPillView
+        <StatusToastPillHost
           key={node.id}
-          savedRevision={
-            typeof rest.savedRevision === "number" ? rest.savedRevision : 0
+          revision={typeof rest.revision === "number" ? rest.revision : 0}
+          isActive={Boolean(rest.isActive)}
+          label={typeof rest.label === "string" ? rest.label : null}
+          placement={placement}
+          icon={icon}
+          durationMs={
+            typeof rest.durationMs === "number" ? rest.durationMs : 1800
           }
-          isSaving={Boolean(rest.isSaving)}
-          label={typeof rest.label === "string" ? rest.label : "Saved"}
+          topOffset={typeof rest.topOffset === "number" ? rest.topOffset : 10}
           backgroundColor={
             typeof rest.backgroundColor === "string"
               ? rest.backgroundColor
@@ -810,6 +747,9 @@ function renderBridgeNode(node: BridgeNode): React.ReactNode {
             typeof rest.foregroundColor === "string"
               ? rest.foregroundColor
               : "#4ADE80"
+          }
+          borderColor={
+            typeof rest.borderColor === "string" ? rest.borderColor : undefined
           }
         />
       );

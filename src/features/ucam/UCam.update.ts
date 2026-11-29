@@ -1,5 +1,6 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
+import { stripOutputExtensionInput } from "../../core/FileSystemLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
 import {
   ApplyPresetToAllPagesCommand,
@@ -50,12 +51,13 @@ function makeInitialUCamModel(): UCamModelType {
     activeIndex: 0,
     activePreset: "magic-color",
     pdfPageSize: "A4",
-    outputFileName: "ukit-scan.pdf",
+    outputFileName: "ukit-scan",
     saveDirectoryUri: null,
     saveDirectoryLabel: null,
     exportedPdf: null,
     errorMessage: null,
     noticeMessage: null,
+    noticeRevision: 0,
   };
 }
 
@@ -110,6 +112,7 @@ export const updateUCam = UCamDef.update(($, message) =>
         exportedPdf: null,
         errorMessage: null,
         noticeMessage: `Added ${pages.length} page(s) to scan batch.`,
+        noticeRevision: $.model.noticeRevision + 1,
       });
     },
 
@@ -221,7 +224,8 @@ export const updateUCam = UCamDef.update(($, message) =>
       $.evolve({
         pages: [...pages],
         activePreset: preset,
-        noticeMessage: `Applied enhancement preset to all ${pages.length} page(s).`,
+        noticeMessage: `Applied enhancement preset to ${pages.length} page(s).`,
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     RemovedPage: ({ pageId }) => {
@@ -252,7 +256,7 @@ export const updateUCam = UCamDef.update(($, message) =>
       $.evolve({ pdfPageSize: pageSize, exportedPdf: null }),
 
     UpdatedOutputFileName: ({ name }) =>
-      $.evolve({ outputFileName: name }),
+      $.evolve({ outputFileName: stripOutputExtensionInput(name) }),
 
     ClickedPickSaveDirectory: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }).run(
@@ -270,8 +274,9 @@ export const updateUCam = UCamDef.update(($, message) =>
         saveDirectoryLabel: label,
         noticeMessage:
           label !== null
-            ? `Save folder set to ${label}.`
-            : "Save folder reset to Default Downloads.",
+            ? `Folder: ${label}`
+            : "Default Downloads",
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     ClickedExportPdf: () => {
@@ -293,10 +298,8 @@ export const updateUCam = UCamDef.update(($, message) =>
     SucceededExportPdf: ({ pdf }) =>
       $.evolve({
         exportedPdf: pdf,
-        noticeMessage:
-          $.model.saveDirectoryLabel !== null
-            ? `Saved ${pdf.name} to ${$.model.saveDirectoryLabel}.`
-            : `Saved ${pdf.name} to Default Downloads.`,
+        noticeMessage: `Saved · ${pdf.name}`,
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     ClickedShareExportedPdf: ({ uri }) =>

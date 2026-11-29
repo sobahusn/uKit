@@ -21,6 +21,7 @@ function makeInitialHistoryModel(): HistoryModelType {
     cacheSizeBytes: 0,
     errorMessage: null,
     noticeMessage: null,
+    noticeRevision: 0,
   };
 }
 
@@ -70,7 +71,8 @@ export const updateHistory = HistoryDef.update(($, message) =>
       $.evolve({
         entries: [...entries],
         cacheSizeBytes,
-        noticeMessage: "Removed entry from local history.",
+        noticeMessage: "Entry removed",
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     ClickedClearCache: () =>
@@ -85,8 +87,9 @@ export const updateHistory = HistoryDef.update(($, message) =>
         cacheSizeBytes: 0,
         noticeMessage:
           freedBytes > 0
-            ? `Cache cleared (${formatBytes(freedBytes)} freed).`
-            : "Temporary cache is already empty.",
+            ? `Cache Cleared · ${formatBytes(freedBytes)} freed`
+            : "Cache Cleared",
+        noticeRevision: $.model.noticeRevision + 1,
       }),
 
     DismissedNotice: () =>

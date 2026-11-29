@@ -18,6 +18,7 @@ export const SettingsModel = Schema.Struct({
   savedRevision: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
+  noticeRevision: Schema.Number,
 });
 export type SettingsModelType = typeof SettingsModel.Type;
 

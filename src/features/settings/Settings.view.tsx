@@ -8,6 +8,7 @@ import {
   m3Card,
   m3Chip,
   m3SavedStatusPill,
+  m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
@@ -140,48 +141,6 @@ export const SettingsComponent = SettingsDef.make({
                           name: "X",
                           size: 16,
                           color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
-
-            model.noticeMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 10,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.successSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.success,
-                        fontWeight: "600",
-                      })
-                      .children(model.noticeMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .on("press", SettingsMessage.DismissedNotice())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.success,
                         }),
                       ),
                   )
@@ -650,6 +609,16 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                 ),
               ),
+
+            m3StatusToastPill(h, {
+              revision: model.noticeRevision,
+              label: model.noticeMessage,
+              placement: "top-overlay",
+              icon: "CheckCircle2",
+              durationMs: 1800,
+              topOffset: 10,
+              theme,
+            }),
           ),
       );
   },

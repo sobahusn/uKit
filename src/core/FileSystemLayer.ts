@@ -71,6 +71,7 @@ export interface FileSystemServiceShape {
     customFileName: string,
     targetDirUri?: string | null | undefined,
     mimeType?: string | undefined,
+    lockedExtension?: string | undefined,
   ) => Effect.Effect<SavedFileResult, FileSystemError>;
   readonly saveToDocuments: (
     sourceUri: string,
@@ -371,23 +372,79 @@ function splitNameAndExtension(fileName: string): {
   };
 }
 
+const MIME_EXTENSION_MAP: Readonly<Record<string, string>> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+  "application/zip": "zip",
+  "application/x-zip-compressed": "zip",
+  "text/markdown": "md",
+  "text/html": "html",
+  "text/plain": "txt",
+};
+
+export function extensionFromMimeType(
+  mimeType: string | null | undefined,
+): string {
+  if (!mimeType) {
+    return "";
+  }
+  const normalized = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return MIME_EXTENSION_MAP[normalized] ?? "";
+}
+
 /**
- * Normalizes a user-supplied output filename while automatically preserving
- * the output extension derived from the fallback generated filename.
+ * Strips any user-typed trailing file extension so base-name inputs edit
+ * only the filename stem while a locked extension suffix handles the type.
+ */
+export function stripOutputExtensionInput(rawInput: string): string {
+  return rawInput
+    .replace(
+      /(?:\.(?:pdf|jpe?g|png|webp|zip|svg|md|txt|html?|heic|gif|docx?|csv|json))+$/i,
+      "",
+    )
+    .replace(/\.[a-zA-Z][a-zA-Z0-9]{0,6}$/, "");
+}
+
+function normalizeLockedExtension(ext: string | null | undefined): string {
+  if (!ext) {
+    return "";
+  }
+  return ext.replace(/^\.+/, "").trim().toLowerCase();
+}
+
+/**
+ * Normalizes a user-supplied output filename while automatically enforcing
+ * the locked output extension (or extension derived from the fallback name).
  */
 export function resolveOutputFileName(
   customName: string,
   fallbackName: string,
+  lockedExtension?: string | null | undefined,
 ): string {
   const safeFallback = sanitizeFileName(fallbackName);
-  const { ext: expectedExt } = splitNameAndExtension(safeFallback);
+  const { stem: fallbackStem, ext: fallbackExt } =
+    splitNameAndExtension(safeFallback);
+  const expectedExt =
+    normalizeLockedExtension(lockedExtension) || fallbackExt;
 
-  const trimmedCustom = customName.trim();
+  const normalizedFallback =
+    expectedExt.length > 0
+      ? `${fallbackStem.replace(/\.+$/, "") || "output"}.${expectedExt}`
+      : safeFallback;
+
+  const trimmedCustom = customName.trim().replace(/\.+$/, "");
   if (trimmedCustom.length === 0) {
-    return safeFallback;
+    return normalizedFallback;
   }
 
-  const sanitizedCustom = sanitizeFileName(trimmedCustom);
+  const sanitizedCustom = sanitizeFileName(trimmedCustom).replace(/\.+$/, "");
+  if (sanitizedCustom.length === 0) {
+    return normalizedFallback;
+  }
   if (!expectedExt) {
     return sanitizedCustom;
   }
@@ -396,10 +453,13 @@ export function resolveOutputFileName(
   if (ext === expectedExt) {
     return sanitizedCustom;
   }
-  if (ext.length > 0) {
-    return `${sanitizedCustom}.${expectedExt}`;
+  if (ext.length > 0 && /^[a-z][a-z0-9]{0,6}$/i.test(ext)) {
+    const cleanStem = stem.replace(/\.+$/, "");
+    return cleanStem.length > 0
+      ? `${cleanStem}.${expectedExt}`
+      : normalizedFallback;
   }
-  return `${stem}.${expectedExt}`;
+  return `${sanitizedCustom}.${expectedExt}`;
 }
 
 /**
@@ -660,11 +720,33 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
         }),
     }),
 
-    saveToDevice: (sourceUri, customFileName, targetDirUri, mimeType) =>
+    saveToDevice: (
+      sourceUri,
+      customFileName,
+      targetDirUri,
+      mimeType,
+      lockedExtension,
+    ) =>
       Effect.gen(function* () {
+        const sourceSegment = sanitizeFileName(
+          sourceUri.split("/").pop()?.split("?")[0] ?? "",
+        );
+        const sourceExt = splitNameAndExtension(sourceSegment).ext;
+        const customExt = splitNameAndExtension(
+          sanitizeFileName(customFileName),
+        ).ext;
+        const enforcedExt =
+          normalizeLockedExtension(lockedExtension) ||
+          extensionFromMimeType(mimeType) ||
+          sourceExt ||
+          customExt;
+        const fallbackForSave = enforcedExt
+          ? `ukit-output.${enforcedExt}`
+          : customFileName;
         const resolvedName = resolveOutputFileName(
           customFileName,
-          customFileName,
+          fallbackForSave,
+          enforcedExt || undefined,
         );
 
         // Android Storage Access Framework directory URI

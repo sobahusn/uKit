@@ -2,11 +2,15 @@ import { Native } from "@effect/ui-native";
 import type * as View from "@effect/ui/View";
 import type { CropAspectOption, ImageCropRect } from "../../core/EnginesLayer";
 import { type AppTheme, THEMES } from "../../theme/themes";
+import type {
+  StatusToastPillIcon,
+  StatusToastPillPlacement,
+} from "./StatusToastPill";
 
-const savedPillElement = Native.defineView(
+const statusPillElement = Native.defineView(
   () =>
-    new Native.Element<any, never, { press: never }, "ukit-saved-pill">(
-      "ukit-saved-pill",
+    new Native.Element<any, never, { press: never }, "ukit-status-pill">(
+      "ukit-status-pill",
     ),
   { viewName: "RCTView" },
 );
@@ -19,8 +23,51 @@ const animatedSwitchElement = Native.defineView(
   { viewName: "RCTView" },
 );
 
-export function m3SavedStatusPill<Msg>(
+export function m3StatusToastPill<Msg>(
   _h: Native.H<Msg>,
+  options: {
+    readonly revision: number;
+    readonly label: string | null;
+    readonly isActive?: boolean | undefined;
+    readonly placement?: StatusToastPillPlacement | undefined;
+    readonly icon?: StatusToastPillIcon | undefined;
+    readonly durationMs?: number | undefined;
+    readonly topOffset?: number | undefined;
+    readonly theme?: AppTheme | undefined;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  const placement = options.placement ?? "top-overlay";
+  return (
+    statusPillElement as Native.Element<
+      Msg,
+      never,
+      { press: never },
+      "ukit-status-pill"
+    >
+  )
+    .prop("revision", options.revision)
+    .prop("isActive", options.isActive ?? false)
+    .prop("label", options.label)
+    .prop("placement", placement)
+    .prop("icon", options.icon ?? "Check")
+    .prop("durationMs", options.durationMs ?? 1800)
+    .prop("topOffset", options.topOffset ?? 10)
+    .prop(
+      "backgroundColor",
+      placement === "top-overlay"
+        ? theme.colors.bg.elevated
+        : theme.colors.status.successSoft,
+    )
+    .prop("foregroundColor", theme.colors.status.success)
+    .prop(
+      "borderColor",
+      placement === "top-overlay" ? theme.colors.border.focus : undefined,
+    );
+}
+
+export function m3SavedStatusPill<Msg>(
+  h: Native.H<Msg>,
   options: {
     readonly savedRevision: number;
     readonly isSaving?: boolean | undefined;
@@ -28,20 +75,15 @@ export function m3SavedStatusPill<Msg>(
     readonly theme?: AppTheme | undefined;
   },
 ) {
-  const theme = options.theme ?? THEMES.charcoal;
-  return (
-    savedPillElement as Native.Element<
-      Msg,
-      never,
-      { press: never },
-      "ukit-saved-pill"
-    >
-  )
-    .prop("savedRevision", options.savedRevision)
-    .prop("isSaving", options.isSaving ?? false)
-    .prop("label", options.label ?? "Saved")
-    .prop("backgroundColor", theme.colors.status.successSoft)
-    .prop("foregroundColor", theme.colors.status.success);
+  return m3StatusToastPill(h, {
+    revision: options.savedRevision,
+    isActive: options.isSaving ?? false,
+    label: options.label ?? "Saved",
+    placement: "inline",
+    icon: "Check",
+    durationMs: 1800,
+    theme: options.theme,
+  });
 }
 
 export function m3AnimatedThemeCard<Msg, R = never>(

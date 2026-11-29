@@ -49,6 +49,7 @@ export const UCamModel = Schema.Struct({
   exportedPdf: Schema.NullOr(ExportedScanPdfSchema),
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
+  noticeRevision: Schema.Number,
 });
 export type UCamModelType = typeof UCamModel.Type;
 

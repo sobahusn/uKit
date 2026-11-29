@@ -6,6 +6,7 @@ import {
   m3Card,
   m3Chip,
   m3ProgressBar,
+  m3StatusToastPill,
   ukitIcon,
   ukitImage,
 } from "../../components/ui";
@@ -71,6 +72,7 @@ export const UCamComponent = UCamDef.make({
     const resolvedPdfName = resolveOutputFileName(
       model.outputFileName,
       "ukit-scan.pdf",
+      "pdf",
     );
     const activeSaveLabel = model.saveDirectoryLabel ?? "Default Downloads";
 
@@ -179,48 +181,6 @@ export const UCamComponent = UCamDef.make({
                           name: "X",
                           size: 16,
                           color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
-
-            model.noticeMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 8,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.successSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.success,
-                        fontWeight: "600",
-                      })
-                      .children(model.noticeMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .on("press", UCamMessage.DismissedBanner())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.success,
                         }),
                       ),
                   )
@@ -677,30 +637,69 @@ export const UCamComponent = UCamDef.make({
                               h.text
                                 .style({ ...typo.bodyMuted, fontWeight: "600" })
                                 .children("Output File Name"),
-                              h.input
-                                .value(model.outputFileName)
-                                .placeholder("ukit-scan.pdf")
-                                .prop("placeholderTextColor", theme.colors.ink.muted)
-                                .prop("autoCapitalize", "none")
-                                .prop("autoCorrect", false)
+                              h.view
                                 .style({
-                                  ...typo.bodyFileName,
-                                  color: theme.colors.ink.primary,
-                                  backgroundColor: theme.colors.bg.elevated,
-                                  borderWidth: layout.borderWidth,
-                                  borderColor: theme.colors.border.subtle,
-                                  borderRadius: layout.radiusMd,
-                                  minHeight: layout.minTouchTarget,
-                                  paddingHorizontal: 14,
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 8,
                                 })
-                                .on("input", ({ value }) =>
-                                  UCamMessage.UpdatedOutputFileName({
-                                    name: value,
-                                  }),
+                                .children(
+                                  h.input
+                                    .value(model.outputFileName)
+                                    .placeholder("ukit-scan")
+                                    .prop(
+                                      "placeholderTextColor",
+                                      theme.colors.ink.muted,
+                                    )
+                                    .prop("autoCapitalize", "none")
+                                    .prop("autoCorrect", false)
+                                    .style({
+                                      flex: 1,
+                                      ...typo.bodyFileName,
+                                      color: theme.colors.ink.primary,
+                                      backgroundColor: theme.colors.bg.elevated,
+                                      borderWidth: layout.borderWidth,
+                                      borderColor: theme.colors.border.subtle,
+                                      borderRadius: layout.radiusMd,
+                                      minHeight: layout.minTouchTarget,
+                                      paddingHorizontal: 14,
+                                    })
+                                    .on("input", ({ value }) =>
+                                      UCamMessage.UpdatedOutputFileName({
+                                        name: value,
+                                      }),
+                                    ),
+                                  h.view
+                                    .style({
+                                      minHeight: layout.minTouchTarget,
+                                      paddingHorizontal: 14,
+                                      borderRadius: layout.radiusMd,
+                                      borderWidth: layout.borderWidth,
+                                      borderColor: theme.colors.border.focus,
+                                      backgroundColor: theme.colors.bg.tonal,
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                    })
+                                    .prop(
+                                      "accessibilityLabel",
+                                      "Locked file extension .pdf",
+                                    )
+                                    .children(
+                                      h.text
+                                        .style({
+                                          ...typo.monoMeta,
+                                          fontSize: 13.5,
+                                          fontWeight: "700",
+                                          color: theme.colors.accent.primary,
+                                        })
+                                        .children(".pdf"),
+                                    ),
                                 ),
                               h.text
                                 .style({ ...typo.monoMeta, fontSize: 11 })
-                                .children(`Saves as ${resolvedPdfName}`),
+                                .children(
+                                  `Saves as ${resolvedPdfName} (extension locked)`,
+                                ),
                             ),
                           h.view
                             .style({ flexDirection: "row", gap: 8 })
@@ -847,6 +846,16 @@ export const UCamComponent = UCamDef.make({
                           ),
                       ),
               ),
+
+            m3StatusToastPill(h, {
+              revision: model.noticeRevision,
+              label: model.noticeMessage,
+              placement: "top-overlay",
+              icon: "CheckCircle2",
+              durationMs: 1800,
+              topOffset: 10,
+              theme,
+            }),
           ),
       );
   },

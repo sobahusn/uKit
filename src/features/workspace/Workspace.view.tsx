@@ -11,6 +11,7 @@ import {
   m3PreviewViewer,
   m3ProgressBar,
   m3QualityControl,
+  m3StatusToastPill,
   ukitIcon,
   ukitImage,
 } from "../../components/ui";
@@ -40,6 +41,7 @@ import {
 } from "./Workspace.commands";
 import {
   type PdfThumbnailItem,
+  resolveLockedOutputExtension,
   WorkspaceMessage,
   type WorkspaceMessageType,
   type WorkspaceModelType,
@@ -485,6 +487,7 @@ function renderToolControls(
       const archiveName = resolveOutputFileName(
         model.params.outputFileName,
         "ukit-archive.zip",
+        "zip",
       );
       return h.text
         .style({ ...typo.bodyMuted })
@@ -1209,26 +1212,76 @@ function renderOutputSettingsCard(
   theme: AppTheme,
 ) {
   const typo = makeTypography(theme);
+  const lockedExt = resolveLockedOutputExtension(
+    model.selectedAction,
+    model.files,
+    model.params,
+  );
+  const previewFullName =
+    lockedExt !== null
+      ? resolveOutputFileName(
+          model.params.outputFileName,
+          `ukit-output.${lockedExt}`,
+          lockedExt,
+        )
+      : null;
+
   return m3Card(
     h,
     { theme, tone: "surface", padding: 16, style: { gap: 12 } },
     h.text.style({ ...typo.tileLabel }).children("Output & Save Location"),
-    h.view
-      .style({ gap: 6 })
-      .children(
-        h.text
-          .style({ ...typo.bodyMuted, fontWeight: "600" })
-          .children("Output File Name"),
-        renderInputField(h, theme, {
-          value: model.params.outputFileName,
-          placeholder: "e.g. merged-document.pdf",
-          onChange: (name) =>
-            WorkspaceMessage.UpdatedOutputFileName({ name }),
-        }),
-        h.text
-          .style({ ...typo.bodyMuted, fontSize: 11.5 })
-          .children("File extension is preserved automatically."),
-      ),
+    lockedExt !== null
+      ? h.view
+          .style({ gap: 6 })
+          .children(
+            h.text
+              .style({ ...typo.bodyMuted, fontWeight: "600" })
+              .children("Output File Name"),
+            h.view
+              .style({
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+              })
+              .children(
+                h.view.style({ flex: 1 }).children(
+                  renderInputField(h, theme, {
+                    value: model.params.outputFileName,
+                    placeholder: "Enter base filename",
+                    onChange: (name) =>
+                      WorkspaceMessage.UpdatedOutputFileName({ name }),
+                  }),
+                ),
+                h.view
+                  .style({
+                    minHeight: layout.minTouchTarget,
+                    paddingHorizontal: 14,
+                    borderRadius: layout.radiusMd,
+                    borderWidth: layout.borderWidth,
+                    borderColor: theme.colors.border.focus,
+                    backgroundColor: theme.colors.bg.tonal,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  })
+                  .prop("accessibilityLabel", `Locked file extension .${lockedExt}`)
+                  .children(
+                    h.text
+                      .style({
+                        ...typo.monoMeta,
+                        fontSize: 13.5,
+                        fontWeight: "700",
+                        color: theme.colors.accent.primary,
+                      })
+                      .children(`.${lockedExt}`),
+                  ),
+              ),
+            previewFullName !== null
+              ? h.text
+                  .style({ ...typo.monoMeta, fontSize: 11 })
+                  .children(`Saves as ${previewFullName} (extension locked)`)
+              : null,
+          )
+      : null,
     renderSaveLocationRow(h, model, theme),
   );
 }
@@ -1524,28 +1577,6 @@ export const WorkspaceComponent = WorkspaceDef.make({
                   )
               : null,
 
-            // Notice banner
-            model.statusNotice !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginTop: 10,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.successSoft,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        fontSize: 13,
-                        color: theme.colors.status.success,
-                        fontWeight: "600",
-                      })
-                      .children(model.statusNotice),
-                  )
-              : null,
-
             // Body Scroll
             h.scroll
               .style({ flex: 1 })
@@ -1736,6 +1767,17 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     }),
                   )
               : null,
+
+            // Top-anchored smooth status toast pill (auto-dismisses after 1.8s)
+            m3StatusToastPill(h, {
+              revision: model.statusRevision,
+              label: model.statusNotice,
+              placement: "top-overlay",
+              icon: "CheckCircle2",
+              durationMs: 1800,
+              topOffset: 10,
+              theme,
+            }),
 
             // Full-Screen Pinch-to-Zoom PDF & Image Preview Overlay
             renderPreviewViewerModal(h, model, theme),

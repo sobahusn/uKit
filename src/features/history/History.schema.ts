@@ -20,6 +20,7 @@ export const HistoryModel = Schema.Struct({
   cacheSizeBytes: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   noticeMessage: Schema.NullOr(Schema.String),
+  noticeRevision: Schema.Number,
 });
 export type HistoryModelType = typeof HistoryModel.Type;
 

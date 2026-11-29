@@ -5,9 +5,9 @@ import {
   formatPageRange,
   parseSelectedPages,
 } from "../../core/EnginesLayer";
+import { stripOutputExtensionInput } from "../../core/FileSystemLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
 import {
-  extractExtension,
   getAvailableActions,
   type UkitActionId,
 } from "../../utils/mimeDetector";
@@ -104,38 +104,36 @@ export function suggestDefaultOutputName(
 ): string {
   const first = files[0];
   const stem = first ? stripFileExtension(first.name) : "ukit-output";
-  const ext = first ? extractExtension(first.name) : "";
-  const imgExt = ext === "png" || ext === "webp" ? ext : "jpg";
 
   switch (action) {
     case "pdf-merge":
-      return "ukit-merged.pdf";
+      return "ukit-merged";
     case "pdf-split":
-      return `${stem}-split.pdf`;
+      return `${stem}-split`;
     case "pdf-rotate":
-      return `${stem}-rotated.pdf`;
+      return `${stem}-rotated`;
     case "pdf-watermark":
-      return `${stem}-watermarked.pdf`;
+      return `${stem}-watermarked`;
     case "pdf-to-images":
       return `${stem}-pages`;
     case "images-to-pdf":
-      return "ukit-images.pdf";
+      return "ukit-images";
     case "image-compress":
-      return `${stem}-compressed.${imgExt}`;
+      return `${stem}-compressed`;
     case "image-convert":
-      return `${stem}-converted.jpg`;
+      return `${stem}-converted`;
     case "image-resize-crop":
-      return `${stem}-edited.jpg`;
+      return `${stem}-edited`;
     case "image-strip-exif":
-      return `${stem}-no-exif.${imgExt}`;
+      return `${stem}-no-exif`;
     case "markup-to-pdf":
-      return `${stem}.pdf`;
+      return stem;
     case "zip-compress":
-      return "ukit-archive.zip";
+      return "ukit-archive";
     case "zip-extract":
       return stem;
     case "qr-generate":
-      return "ukit-qr.png";
+      return "ukit-qr";
     case null:
       return "";
   }
@@ -165,6 +163,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     totalOutputBytes: 0,
     errorMessage: null,
     statusNotice: null,
+    statusRevision: 0,
     isDrawerFullscreen: false,
   };
 }
@@ -631,11 +630,13 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ qrFormat: format }),
       }),
 
-    UpdatedOutputFileName: ({ name }) =>
-      $.evolve({
-        hasCustomOutputName: name.trim().length > 0,
-        params: UiStruct.evolve({ outputFileName: name }),
-      }),
+    UpdatedOutputFileName: ({ name }) => {
+      const cleanBase = stripOutputExtensionInput(name);
+      return $.evolve({
+        hasCustomOutputName: cleanBase.trim().length > 0,
+        params: UiStruct.evolve({ outputFileName: cleanBase }),
+      });
+    },
 
     ClickedPickSaveDirectory: () =>
       $.evolve({ errorMessage: null, statusNotice: null }).run(
@@ -653,8 +654,9 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         saveDirectoryLabel: label,
         statusNotice:
           label !== null
-            ? `Save folder set to ${label}.`
-            : "Save folder reset to Default Downloads.",
+            ? `Folder: ${label}`
+            : "Default Downloads",
+        statusRevision: $.model.statusRevision + 1,
       }),
 
     FailedPickSaveDirectory: ({ reason }) =>
@@ -709,6 +711,8 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         outputs: [...outputs],
         totalOutputBytes,
         errorMessage: null,
+        statusNotice: "Conversion Complete",
+        statusRevision: $.model.statusRevision + 1,
       }),
 
     FailedProcess: ({ reason }) =>
@@ -746,8 +750,9 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         ),
         statusNotice:
           $.model.saveDirectoryLabel !== null
-            ? `Saved to ${$.model.saveDirectoryLabel}.`
-            : "Saved to Default Downloads.",
+            ? `Saved · ${$.model.saveDirectoryLabel}`
+            : "Saved",
+        statusRevision: $.model.statusRevision + 1,
       }),
 
     FailedSaveOutput: ({ reason }) =>

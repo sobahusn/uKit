@@ -20,6 +20,7 @@ import {
   ActionParamsSchema,
   type OutputFile,
   type PdfThumbnailItem,
+  resolveLockedOutputExtension,
   type WorkspaceFile,
   WorkspaceFileSchema,
   WorkspaceMessage,
@@ -477,6 +478,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                 const archiveName = resolveOutputFileName(
                   params.outputFileName,
                   "ukit-archive.zip",
+                  "zip",
                 );
                 const out = yield* engines.createZipArchive(
                   files.map((f) => ({ uri: f.uri, name: f.name })),
@@ -492,11 +494,16 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
             }
           }
 
+          const lockedExt = resolveLockedOutputExtension(action, files, params);
           const mappedOutputs: readonly OutputFile[] = rawOutputs.map(
             (out, idx) => {
               const resolvedName =
                 rawOutputs.length === 1 && params.outputFileName.trim().length > 0
-                  ? resolveOutputFileName(params.outputFileName, out.name)
+                  ? resolveOutputFileName(
+                      params.outputFileName,
+                      out.name,
+                      lockedExt,
+                    )
                   : out.name;
               return {
                 id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,

@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 const mockLegacyRead = vi.hoisted(() => vi.fn());
 const mockFileBytes = vi.hoisted(() => vi.fn());
 const mockGenerateAllPages = vi.hoisted(() => vi.fn());
+const mockSafCreate = vi.hoisted(() =>
+  vi.fn(async (_dir: string, stem: string, _mime: string) => `content://saved/${stem}`),
+);
+const mockLegacyWrite = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("react-native", () => ({
   Platform: {
@@ -46,9 +50,12 @@ vi.mock("expo-file-system", () => ({
 
 vi.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: mockLegacyRead,
-  writeAsStringAsync: vi.fn(),
+  writeAsStringAsync: mockLegacyWrite,
   copyAsync: vi.fn(),
   getInfoAsync: vi.fn(async () => ({ exists: false })),
+  StorageAccessFramework: {
+    createFileAsync: mockSafCreate,
+  },
 }));
 
 vi.mock("expo-sharing", () => ({
@@ -92,6 +99,7 @@ import {
   FileSystemService,
   formatSaveDirectoryLabel,
   resolveOutputFileName,
+  stripOutputExtensionInput,
 } from "../src/core/FileSystemLayer";
 import { computeDocumentCropRect } from "../src/features/ucam/UCam.commands";
 
@@ -420,5 +428,61 @@ describe("EnginesLayer helpers", () => {
     expect(mockRelease).toHaveBeenCalledTimes(2);
     expect(result.uri).toBe("file:///cache/ukit/cropped.jpg");
     expect(result.size).toBe(24_576);
+  });
+
+  it("strips typed extensions from base filename input and enforces locked extensions on resolve & saveToDevice", async () => {
+    expect(stripOutputExtensionInput("my-report.pdf")).toBe("my-report");
+    expect(stripOutputExtensionInput("holiday-photo.PNG")).toBe("holiday-photo");
+    expect(stripOutputExtensionInput("release.v1.2")).toBe("release.v1.2");
+    expect(stripOutputExtensionInput("archive.jpg.zip")).toBe("archive");
+
+    // Replacing mismatched extensions & preserving locked extension
+    expect(
+      resolveOutputFileName("my-photo.png", "converted.jpg", "jpg"),
+    ).toBe("my-photo.jpg");
+    expect(
+      resolveOutputFileName("annual-summary", "ukit-merged.pdf", "pdf"),
+    ).toBe("annual-summary.pdf");
+    expect(
+      resolveOutputFileName("   ", "ukit-archive.zip", "zip"),
+    ).toBe("ukit-archive.zip");
+
+    // Enforces locked extension inside saveToDevice even if customFileName lacks or mismatches extension
+    mockFileBytes.mockResolvedValueOnce(new Uint8Array([1, 2, 3, 4]));
+    mockSafCreate.mockClear();
+    mockLegacyWrite.mockClear();
+
+    const savedPdf = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystemService;
+        return yield* fs.saveToDevice(
+          "file:///cache/ukit/doc-tmp",
+          "invoice.png",
+          "content://com.android.externalstorage.documents/tree/primary%3ADownload",
+          "application/pdf",
+        );
+      }).pipe(Effect.provide(FileSystemLive)),
+    );
+
+    expect(savedPdf.fileName).toBe("invoice.pdf");
+    expect(mockSafCreate).toHaveBeenCalledWith(
+      "content://com.android.externalstorage.documents/tree/primary%3ADownload",
+      "invoice",
+      "application/pdf",
+    );
+
+    mockFileBytes.mockResolvedValueOnce(new Uint8Array([5, 6, 7, 8]));
+    const savedWebp = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystemService;
+        return yield* fs.saveToDevice(
+          "file:///cache/ukit/photo-tmp.webp",
+          "portrait-shot",
+          "content://com.android.externalstorage.documents/tree/primary%3ADownload",
+          "image/webp",
+        );
+      }).pipe(Effect.provide(FileSystemLive)),
+    );
+    expect(savedWebp.fileName).toBe("portrait-shot.webp");
   });
 });

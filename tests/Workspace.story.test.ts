@@ -117,6 +117,7 @@ import {
   ShareOutputCommand,
 } from "../src/features/workspace/Workspace.commands";
 import {
+  resolveLockedOutputExtension,
   WorkspaceEvents,
   WorkspaceMessage,
 } from "../src/features/workspace/Workspace.schema";
@@ -186,6 +187,8 @@ describe("WorkspaceComponent story", () => {
 
       expect(s.model.status).toBe("completed");
       expect(s.model.totalOutputBytes).toBe(1_100_000);
+      expect(s.model.statusNotice).toBe("Conversion Complete");
+      expect(s.model.statusRevision).toBe(1);
 
       s.send(
         WorkspaceMessage.ClickedShareOutput({
@@ -215,6 +218,8 @@ describe("WorkspaceComponent story", () => {
       expect(s.model.outputs[0]?.savedUri).toBe(
         "file:///docs/ukit-exports/photo-q40.jpg",
       );
+      expect(s.model.statusNotice).toBe("Saved");
+      expect(s.model.statusRevision).toBe(2);
 
       s.send(WorkspaceMessage.ClickedReset());
       expect(s.model.status).toBe("idle");
@@ -302,11 +307,30 @@ describe("WorkspaceComponent story", () => {
       s.send(WorkspaceMessage.ClickedClearPageSelection());
       expect(s.model.params.splitPageRange).toBe("");
 
+      // Output filename input strips typed extensions and locks extension per tool/format
+      expect(s.model.params.outputFileName).toBe("manual-split");
       s.send(
-        WorkspaceMessage.UpdatedOutputFileName({ name: "chapter-one" }),
+        WorkspaceMessage.UpdatedOutputFileName({ name: "chapter-one.pdf" }),
       );
       expect(s.model.params.outputFileName).toBe("chapter-one");
       expect(s.model.hasCustomOutputName).toBe(true);
+      expect(
+        resolveLockedOutputExtension(s.model.selectedAction, s.model.files, s.model.params),
+      ).toBe("pdf");
+      expect(
+        resolveLockedOutputExtension("image-convert", [], {
+          convertFormat: "webp",
+          pdfToImagesFormat: "jpeg",
+          qrFormat: "png",
+        }),
+      ).toBe("webp");
+      expect(
+        resolveLockedOutputExtension("zip-compress", [], {
+          convertFormat: "jpeg",
+          pdfToImagesFormat: "jpeg",
+          qrFormat: "png",
+        }),
+      ).toBe("zip");
 
       s.send(WorkspaceMessage.ClickedPickSaveDirectory())
         .expectExact(PickWorkspaceSaveDirectoryCommand)
@@ -733,7 +757,9 @@ describe("HistoryComponent story", () => {
 
       expect(s.model.entries).toEqual([]);
       expect(s.model.cacheSizeBytes).toBe(0);
+      expect(s.model.noticeMessage).toContain("Cache Cleared");
       expect(s.model.noticeMessage).toContain("2.00 KB freed");
+      expect(s.model.noticeRevision).toBe(1);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
@@ -896,7 +922,9 @@ describe("UCamComponent story", () => {
       expect(s.model.pages[0]?.preset).toBe("bw-document");
       expect(s.model.pages[0]?.enhancedUri).toBe("file:///cache/scan-bw-1.jpg");
 
-      s.send(UCamMessage.UpdatedOutputFileName({ name: "tax-receipt" }));
+      expect(s.model.outputFileName).toBe("ukit-scan");
+      s.send(UCamMessage.UpdatedOutputFileName({ name: "tax-receipt.pdf" }));
+      expect(s.model.outputFileName).toBe("tax-receipt");
       s.send(UCamMessage.ClickedExportPdf())
         .expectExact(ExportScannedPdfCommand)
         .resolve(
@@ -912,6 +940,8 @@ describe("UCamComponent story", () => {
           }),
         );
       expect(s.model.exportedPdf?.name).toBe("tax-receipt.pdf");
+      expect(s.model.noticeMessage).toBe("Saved · tax-receipt.pdf");
+      expect(s.model.noticeRevision).toBeGreaterThan(0);
 
       s.send(UCamMessage.ClickedOpenInWorkspace())
         .expectExact(OpenScansInWorkspaceCommand)

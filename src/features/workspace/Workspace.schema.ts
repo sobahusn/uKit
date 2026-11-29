@@ -1,6 +1,10 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
 import { ThemeIdSchema } from "../../theme/themes";
+import {
+  extractExtension,
+  type UkitActionId,
+} from "../../utils/mimeDetector";
 
 export const FileCategorySchema = Schema.Literals([
   "pdf",
@@ -130,6 +134,55 @@ export const ActionParamsSchema = Schema.Struct({
 });
 export type ActionParams = typeof ActionParamsSchema.Type;
 
+/**
+ * Resolves the locked output extension (without leading dot) for a tool and its parameters.
+ * Returns null for multi-file archive extraction where entries keep their original extensions.
+ */
+export function resolveLockedOutputExtension(
+  action: UkitActionId | null,
+  files: readonly WorkspaceFile[],
+  params: Pick<
+    ActionParams,
+    "convertFormat" | "pdfToImagesFormat" | "qrFormat"
+  >,
+): string | null {
+  const first = files[0];
+  const srcExt = first ? extractExtension(first.name) : "";
+  const preservedImgExt =
+    srcExt === "png" || srcExt === "webp" ? srcExt : "jpg";
+
+  switch (action) {
+    case "pdf-merge":
+    case "pdf-split":
+    case "pdf-rotate":
+    case "pdf-watermark":
+    case "images-to-pdf":
+    case "markup-to-pdf":
+      return "pdf";
+    case "pdf-to-images":
+      return params.pdfToImagesFormat === "png" ? "png" : "jpg";
+    case "image-compress":
+    case "image-strip-exif":
+      return preservedImgExt;
+    case "image-convert":
+      return params.convertFormat === "png"
+        ? "png"
+        : params.convertFormat === "webp"
+          ? "webp"
+          : "jpg";
+    case "image-resize-crop":
+      return "jpg";
+    case "zip-compress":
+      return "zip";
+    case "zip-extract":
+      return null;
+    case "qr-generate":
+      return params.qrFormat === "svg" ? "svg" : "png";
+    case null:
+      return null;
+  }
+}
+
 export const WorkspacePropsSchema = Schema.Struct({
   initialFiles: Schema.optional(Schema.Array(WorkspaceFileSchema)),
   preselectedAction: Schema.optional(Schema.NullOr(ActionIdSchema)),
@@ -164,6 +217,7 @@ export const WorkspaceModel = Schema.Struct({
   totalOutputBytes: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   statusNotice: Schema.NullOr(Schema.String),
+  statusRevision: Schema.Number,
   isDrawerFullscreen: Schema.Boolean,
 });
 export type WorkspaceModelType = typeof WorkspaceModel.Type;
