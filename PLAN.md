@@ -1,26 +1,20 @@
-## 1. Product Summary & Core Capabilities
+## 1. Core Stack & Versions
 
-**uKit** is an offline-first all-in-one file utility app for Android and iOS. All UI copy, code comments, and error messages must strictly be in **English**. Users either drop/pick files into a **Contextual Smart Dropzone** or choose from a categorized **Brutalist Tool Grid**:
-
-1. **PDF Manipulation (`pdf-lib` & `react-native-pdf-thumbnail`):**
-   - Merge multiple PDFs (with drag-to-reorder).
-   - Split/extract specific page ranges (e.g., `1-3, 5`).
-   - Rotate pages (`90°`, `180°`, `270°`).
-   - Image(s) to PDF (`A4`, `Letter`, or `Fit Image`).
-   - PDF pages to high-res `JPG`/`PNG` images.
-2. **Image Optimization & Conversion (`expo-image-manipulator`):**
-   - Smart compression with quality presets/slider (`10%–95%`) and before/after byte delta.
-   - Format conversion (`JPG <-> PNG <-> WEBP`).
-   - Resize & aspect-ratio crop (`1:1`, `4:3`, `16:9`, `Free`).
-3. **Markup to PDF (`expo-print`):**
-   - Convert Markdown or HTML text/files into printable PDFs.
-4. **System Utilities (`expo-file-system` & `expo-sharing`):**
-   - Local processed history, storage meter, and one-tap cache cleanup.
-   - Local workspace profile & conversion defaults in Settings.
+- **Runtime & Framework:** Bun, Expo SDK 58+ (React Native `>=0.88.0`), TypeScript Strict Mode.
+- **State & UI Architecture:** `effect@^4.1.7`, `@effect/ui`, `@effect/ui-native` (`Native.component`, `UiSchema.TaggedEnum`, `Command.make`, pure `update`).
+- **Styling & Icons:** NativeWind v4 + dynamic 5-theme provider (`src/theme/themes.ts`) + `lucide-react-native`.
+- **Authentication (Optional OAuth):** `expo-auth-session`, `expo-web-browser`, `expo-crypto`, `expo-secure-store` (for Google & GitHub OAuth 2.0 PKCE sign-in, persisted securely on device).
+- **On-Device Processing Engines:**
+  - `pdf-lib` (Merge, Split, Rotate, Watermark PDF, Image-to-PDF)
+  - `react-native-pdf-thumbnail` (PDF pages to JPG/PNG)
+  - `expo-image-manipulator` (Compress, Resize, Crop, JPG/PNG/WEBP conversion, EXIF metadata stripping)
+  - `expo-print` (Markdown/HTML to PDF)
+  - `jszip` (Create & extract `.zip` archives 100% on-device)
+  - `qrcode` / `react-native-svg` (Generate high-res PNG/SVG QR codes offline)
 
 ---
 
-## 2. Directory Structure (`src/` layout)
+## 2. Directory Structure (`src/`)
 
 ```text
 ukit-mobile/
@@ -30,39 +24,34 @@ ukit-mobile/
 │           └── SKILL.md
 ├── src/
 │   ├── app/                          # Expo Router screens ONLY
-│   │   ├── _layout.tsx               # Root Stack & Effect Runtime Provider
+│   │   ├── _layout.tsx               # Root Theme + Effect Runtime Provider
 │   │   └── (tabs)/
-│   │       ├── _layout.tsx           # Brutalist Bottom Tab Bar (Home, History, Settings)
-│   │       ├── index.tsx             # Home (Hamburger Drawer + Smart Dropzone + Tool Grid)
-│   │       ├── history.tsx           # Local History & Cache Manager
-│   │       └── settings.tsx          # Settings & Local Account Profile
+│   │       ├── _layout.tsx           # Material 3 Bottom Tab Bar (Home, History, Settings)
+│   │       ├── index.tsx             # Home (Smart Dropzone + Category Chips + Tool Grid)
+│   │       ├── history.tsx           # Local History & Storage Cleaner
+│   │       └── settings.tsx          # Google/GitHub Auth, 5-Theme Switcher & Defaults
 │   ├── core/                         # Effect Service Layers (Dependency Injection)
-│   │   ├── FileSystemLayer.ts        # Wraps expo-file-system & expo-sharing
-│   │   ├── PickerLayer.ts          # Wraps expo-document-picker & expo-image-picker
-│   │   └── EnginesLayer.ts         # Wraps pdf-lib, expo-image-manipulator, expo-print, pdf-thumbnail
+│   │   ├── AuthLayer.ts              # Google & GitHub OAuth PKCE + SecureStore session
+│   │   ├── FileSystemLayer.ts        # expo-file-system & expo-sharing wrapper
+│   │   ├── PickerLayer.ts          # expo-document-picker & expo-image-picker wrapper
+│   │   └── EnginesLayer.ts         # pdf-lib, image-manipulator, print, jszip, exif, qr
 │   ├── features/
 │   │   ├── workspace/                # Main @effect/ui-native Component
-│   │   │   ├── Workspace.schema.ts   # WorkspaceModel & TaggedEnum Messages
-│   │   │   ├── Workspace.commands.ts # Async Effect Commands (Pick, Process, Save, Share)
-│   │   │   ├── Workspace.update.ts # Pure state reducer
-│   │   │   └── Workspace.view.tsx    # Native.component brutalist UI
-│   │   ├── home/                     # Home Drawer & Tool Filter @effect/ui-native Component
+│   │   ├── home/                     # Tool Grid Filter @effect/ui-native Component
 │   │   ├── history/                  # History & Cache @effect/ui-native Component
-│   │   └── settings/                 # Settings & Profile @effect/ui-native Component
+│   │   └── settings/                 # Auth & 5-Theme Switcher @effect/ui-native Component
 │   ├── components/
-│   │   └── ui/                       # Brutalist UI primitives (#252627 / #F2EFE9 / #E5A93C)
+│   │   └── ui/                       # Material 3 primitives (M3Card, M3Button, M3Chip, M3Progress)
+│   ├── theme/
+│   │   └── themes.ts                 # 5 switchable themes (charcoal default, light, amoled, nordic, sage)
 │   └── utils/
-│       └── mimeDetector.ts           # Maps extensions/MIME types -> available uKit actions
+│       └── mimeDetector.ts           # Maps extensions/MIME types -> available uKit tools
 ├── tests/
 │   ├── mocks/
-│   │   └── react-native.ts           # Lightweight RN stub for Node/Vitest execution
-│   └── Workspace.story.test.ts       # Deterministic state transition tests (@effect/ui/testing)
+│   │   └── react-native.ts
+│   └── Workspace.story.test.ts       # Deterministic story tests (@effect/ui/testing)
 ├── AGENT.md
 ├── DESIGN.md
 ├── PLAN.md
-├── app.json
-├── metro.config.js
-├── tsconfig.json
-├── vitest.config.ts
 └── package.json
 ```

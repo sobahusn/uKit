@@ -1,58 +1,49 @@
 ## 1. Design Philosophy & Visual Identity
 
-**uKit** combines the structured tool-grid clarity of **iLovePDF** with the single-focus efficiency of **Cobalt.tools** and **Squoosh**, rendered in a **Minimalist Neo-Brutalist** visual language:
+**uKit** combines the categorized tool-grid clarity of **iLovePDF** with the single-focus efficiency of **Cobalt.tools** and **Squoosh**, styled in a **Minimalist Material Design 3 (Material You)** aesthetic:
 
 - **Language:** 100% English UI copy across all screens, labels, tooltips, and error states.
-- **Tactile & Honest UI:** Crisp `1.5px–2px` solid borders, high-contrast ink on matte dark surfaces, zero drop-shadow blur, and tight corner radii (`4px`–`8px`).
-- **Hard-Edge Depth:** Interactive cards and primary buttons use a solid `3px` hard offset shadow (`shadowOffset: { width: 3, height: 3 }`, `shadowOpacity: 1`, `shadowRadius: 0`) that depresses (`translateX: 2, translateY: 2`) on press.
-- **Monospace Technical Precision:** File sizes, page counts, dimensions, and compression ratios are strictly displayed in tabular monospace typography.
+- **Clean Tonal Hierarchy:** Soft tonal surface elevation (`surfaceContainerLow`, `surfaceContainer`, `surfaceContainerHigh`), smooth rounded corners (`12px`–`20px`), subtle `1px` hairlines (`outlineVariant`), and gentle elevation shadows instead of harsh borders.
+- **No Hamburger Drawer:** Navigation is streamlined into a 3-tab Material bottom bar (`Home`, `History`, `Settings`) with category filter chips on the Home screen.
+- **Tabular Monospace Metadata:** File sizes, page counts, dimensions, and byte savings use `tabular-nums` for crisp alignment.
 
 ---
 
-## 2. Color & Typography Tokens
+## 2. Five Switchable Themes (`src/theme/themes.ts`)
 
-### Color Palette
+Users can switch themes dynamically in **Settings -> Appearance** (persisted locally via `expo-file-system` / `expo-sqlite` or `AsyncStorage` and managed via an `@effect/ui-native` Theme state machine):
 
-- `bg.canvas`: `#252627` (Primary matte charcoal canvas)
-- `bg.surface`: `#2E3032` (Tool tiles, cards, bottom sheet surfaces)
-- `bg.elevated`: `#3A3D40` (Active toggles, input fields, pressed surfaces)
-- `ink.primary`: `#F2EFE9` (Warm off-white primary text & icons)
-- `ink.secondary`: `#A1A1AA` (Subtitles, file metadata, inactive tabs)
-- `border.hard`: `#F2EFE9` (Primary brutalist borders & hard offset shadows)
-- `border.muted`: `#45484C` (Secondary dividers & grid hairlines)
-- `accent.primary`: `#E5A93C` (Industrial amber for primary CTAs, active tabs, and dropzone highlight)
-- `accent.ink`: `#18181B` (High-contrast dark text placed on `#E5A93C` surfaces)
-- `status.success`: `#4ADE80` (Byte savings indicator & completion badge)
-- `status.danger`: `#F87171` (Destructive cache wipe & error alerts)
+1. **`charcoal` (Default — Warm Matte Dark):**
+   - `bg.canvas`: `#252627` | `bg.surface`: `#2E3032` | `bg.elevated`: `#383A3D`
+   - `ink.primary`: `#F2EFE9` | `ink.secondary`: `#A1A1AA` | `accent.primary`: `#E5A93C` (Warm Amber)
+2. **`material-light` (Clean Daylight — Material 3 Light):**
+   - `bg.canvas`: `#F8F9FA` | `bg.surface`: `#FFFFFF` | `bg.elevated`: `#F1F3F4`
+   - `ink.primary`: `#1F1F1F` | `ink.secondary`: `#5F6368` | `accent.primary`: `#1A73E8` (Material Blue)
+3. **`amoled-obsidian` (Pure Black Battery Saver):**
+   - `bg.canvas`: `#000000` | `bg.surface`: `#121212` | `bg.elevated`: `#1E1E1E`
+   - `ink.primary`: `#FFFFFF` | `ink.secondary`: `#9E9E9E` | `accent.primary`: `#BB86FC` (Material Purple)
+4. **`nordic-slate` (Cool Deep Slate Dark):**
+   - `bg.canvas`: `#1E222A` | `bg.surface`: `#262B35` | `bg.elevated`: `#313744`
+   - `ink.primary`: `#ECEFF4` | `ink.secondary`: `#9AA5B8` | `accent.primary`: `#88C0D0` (Frost Cyan)
+5. **`sage-forest` (Calm Organic Dark):**
+   - `bg.canvas`: `#1B221E` | `bg.surface`: `#232C27` | `bg.elevated`: `#2D3832`
+   - `ink.primary`: `#EDF2EE` | `ink.secondary`: `#9BA89F` | `accent.primary`: `#6BCB9B` (Sage Mint)
 
-### Typography Scale
+### Semantic Tokens (Shared Across Themes)
 
-- **Brand Wordmark:** `22px`, Bold (`700`), tight tracking (`-0.8px`), `uKit`
-- **Screen / Section Title:** `18px`, Bold (`700`), uppercase tracking (`0.5px`)
-- **Tile & Action Label:** `14px`, SemiBold (`600`), `#F2EFE9`
-- **Body / File Name:** `13px`, Medium (`500`), `numberOfLines={1}`, `ellipsizeMode="middle"`
-- **Technical Monospace (`JetBrains Mono` / `Space Mono` / system `monospace`):** `11px–12px`, tabular-nums (`fontVariant: ['tabular-nums']`)
+- `status.success`: `#34A853` (Light) / `#4ADE80` (Dark)
+- `status.danger`: `#EA4335` (Light) / `#F87171` (Dark)
+- `status.warning`: `#FBBC04` (Light) / `#FACC15` (Dark)
 
 ---
 
-## 3. Navigation Architecture (`src/app/`)
+## 3. Navigation Architecture (`src/app/(tabs)/`)
 
-### A. Bottom Tab Bar (`src/app/(tabs)/_layout.tsx`)
+A clean Material 3 Bottom Navigation Bar (`height: 68px`, pill-shaped active indicator behind icon, `12px` medium labels):
 
-A fixed `64px` brutalist bottom navigation bar with a `2px` top border (`#F2EFE9`) and zero floating blur:
-
-1. **`Home` (`index.tsx`):** Smart Quick-Dropzone + Categorized Tool Grid (iLovePDF-inspired layout).
-2. **`History` (`history.tsx`):** Local processed file log, storage usage meter, and cache cleaner.
-3. **`Settings` (`settings.tsx`):** App preferences, default compression/page rules, offline status, and Account / Profile section.
-
-### B. Hamburger Quick-Jump Drawer (Triggered from Home Header)
-
-- **Trigger:** Top-left brutalist square button (`40px × 40px`, `1.5px` border `#F2EFE9`) with a `Menu` icon (`lucide-react-native`).
-- **Drawer Layout:** Slide-over left panel (`78%` screen width, `2px` right border `#F2EFE9`, `#252627` background) providing instant 1-tap jumps to every tool without scrolling:
-  - **PDF TOOLS:** `Merge PDF`, `Split PDF`, `Rotate PDF`, `PDF to Image`, `Image to PDF`
-  - **IMAGE TOOLS:** `Compress Image`, `Convert Format`, `Resize & Crop`
-  - **MARKUP TOOLS:** `Markdown to PDF`
-  - **SYSTEM:** `Clear Temp Cache`, `About uKit (Offline v1.0)`
+1. **`Home` (`index.tsx`):** Smart Quick-Dropzone + Category Filter Chips + 2-Column Material Tool Grid.
+2. **`History` (`history.tsx`):** Local processed file log, storage usage bar, and cache cleaner.
+3. **`Settings` (`settings.tsx`):** Google & GitHub Account Auth card, 5-Theme Switcher, Conversion Defaults, and Storage settings.
 
 ---
 
@@ -60,126 +51,69 @@ A fixed `64px` brutalist bottom navigation bar with a `2px` top border (`#F2EFE9
 
 ### Screen 1: Home (`src/app/(tabs)/index.tsx`)
 
-Combines a top **Smart Quick-Drop Banner** (Cobalt.tools efficiency) with a **2-Column Tool Grid** (iLovePDF discoverability):
+1. **Top App Bar:**
+   - Left: `uKit` Wordmark (`22px`, Bold) + subtle tonal pill `Offline Ready` (`WifiOff` icon).
+   - Right: Compact User Avatar chip (shows signed-in Google/GitHub avatar or `Guest` icon; tapping navigates to `Settings`).
+2. **Hero Smart Dropzone Card:**
+   - Elevated Material card (`borderRadius: 20`, subtle `1px` dashed inner frame).
+   - Center icon (`FolderUp`, `32px`), Title `"Drop or Select Files"`, Subtitle `"Auto-detects PDF, Images, ZIP, or Markdown"`.
+   - Two Material filled/tonal action buttons: `Browse Files` (`FolderOpen`) and `Photo Gallery` (`ImagePlus`).
+3. **Categorized Tool Grid (iLovePDF-Inspired, Material 3 Styled):**
+   - Filter Chips: `All`, `PDF`, `Image`, `Archive & Utils`.
+   - **2-Column Grid (`gap: 12px`):** Rounded Material cards (`borderRadius: 16`, `bg.surface`) with:
+     - Tonal icon container (`40×40px`, `borderRadius: 12`) + top-right format badge (`PDF→IMG`, `ZIP`, `EXIF`).
+     - Tool Title (`15px`, SemiBold) + 1-line subtitle (`12px`, `ink.secondary`).
 
-1. **Top Header Bar:**
-   - Left: Hamburger Menu Button (`40×40px`) + `uKit` Wordmark.
-   - Right: Monospace status pill `[ 100% OFFLINE ]` with a `1px` border (`#45484C`).
-2. **Hero Smart Dropzone Card (Top):**
-   - Full-width brutalist card (`bg.surface`, `2px` dashed border `#E5A93C`, hard offset shadow `#F2EFE9`).
-   - Headline: `"DROP OR SELECT FILES"` + Subtext `"Auto-detects format — PDF, Images, Markdown"`.
-   - Dual inline trigger buttons: `[ + DOCUMENTS ]` & `[ + GALLERY ]`.
-   - _Behavior:_ Picking a file here skips tool browsing and opens the **Contextual Action Sheet** pre-filtered to valid actions for that file type.
-3. **Categorized Tool Grid (iLovePDF-Inspired, Brutalist Styled):**
-   - Filter Tabs (Horizontal scrollable pills): `ALL`, `PDF`, `IMAGE`, `MARKUP`.
-   - **2-Column Grid (`gap: 12px`):** Each tool tile is a tactile square-ish card (`bg.surface`, `1.5px` solid border `#F2EFE9`, `3px` hard shadow) containing:
-     - Top-left: Monochrome/amber `24px` icon (`lucide-react-native`) inside a `36×36px` bordered badge.
-     - Top-right: Monospace format tag (e.g., `PDF→JPG`, `IMG`, `MERGE`).
-     - Bottom: Bold tool title (e.g., `Merge PDF`, `Compress Image`) + 1-line micro-description (e.g., `"Combine multiple PDFs into one"`).
-   - _Behavior:_ Tapping a specific tile opens the file picker pre-filtered to that tool's accepted MIME types and launches the workspace directly in that tool's configuration mode.
+### Screen 2: Active Workspace Sheet (`Workspace.view.tsx`)
 
----
+1. **File Queue List:** Rounded file cards showing format chip, truncated filename, byte size, remove button, and drag-to-reorder handles (`GripVertical`).
+2. **Contextual Action Chips:** Horizontal scrollable Material chips showing all valid tools for the selected file type.
+3. **Tool-Specific Controls Card:**
+   - _Compress Image:_ Material slider (`10%–95%`) + quick chips (`Compact 40%`, `Balanced 70%`, `High 85%`).
+   - _Convert Image:_ Segmented button group (`JPG`, `PNG`, `WEBP`).
+   - _Split / Reorder PDF:_ Page range input (`e.g. 1-3, 5`) + visual page delete/rotate toggles.
+   - _Watermark PDF:_ Text input (`e.g. CONFIDENTIAL`), opacity slider, and position selector (`Center Diagonal`, `Bottom Right`).
+   - _Strip EXIF Metadata:_ Shows detected metadata tags (GPS, Camera Model, Timestamp) with a one-tap `"Remove All Metadata"` action.
+   - _ZIP Archive:_ Extract contents or bundle multiple selected files into a single `.zip`.
+4. **Bottom Action Button:** Full-width Material filled button (`borderRadius: 14`, `height: 52px`): `"Run Conversion"`.
+5. **Completed State:** Smooth result card showing byte delta (`4.20 MB → 980 KB`), green savings badge (`-76.6%`), `"Share"` button, and `"Save to Device"` button.
 
-### Screen 2: Active Workspace Modal / Sheet (`Workspace.view.tsx`)
+### Screen 3: History (`src/app/(tabs)/history.tsx`)
 
-Triggered immediately after file selection from either the Smart Dropzone or a Tool Tile:
-
-1. **File Queue Strip:**
-   - Compact list of selected files showing monospace extension badge (`[PDF]`), truncated filename, original byte size (`4.20 MB`), remove `[X]` button, and drag-to-reorder handles (`GripVertical`) when ordering matters (`Merge PDF`, `Image to PDF`).
-   - `+ Add Files` button at the bottom of the strip.
-2. **Contextual Action Switcher:**
-   - If opened via Smart Dropzone, displays horizontal brutalist pills of all valid actions for the detected MIME type.
-3. **Tool-Specific Controls Panel (Boxed with `1.5px` border `#45484C`):**
-   - _Compress Image:_ Brutalist segmented presets (`[40% COMPACT]`, `[70% BALANCED]`, `[85% SHARP]`) + numeric quality stepper/slider.
-   - _Convert Format:_ 3-column radio tiles (`JPG`, `PNG`, `WEBP`).
-   - _Split PDF:_ Monospace input box (`e.g. 1-3, 5, 8`) + total page readout (`TOTAL: 12 PAGES`).
-   - _Rotate PDF:_ Angle selector buttons (`90° CW`, `180°`, `270° CCW`).
-   - _Image to PDF:_ Paper size selector (`FIT IMAGE`, `A4`, `LETTER`).
-4. **Sticky Bottom Execution Bar:**
-   - Full-width brutalist CTA button (`#E5A93C` fill, `#18181B` bold uppercase text, `2px` `#F2EFE9` border, `4px` hard shadow): `"RUN CONVERSION →"`.
-5. **Processing & Completed States:**
-   - _Processing:_ Blocky segmented progress bar (`#E5A93C`) + monospace percentage (`[ 65% ]`) + `[ CANCEL ]` button.
-   - _Completed:_ High-contrast result box showing byte delta (`4.20 MB → 980 KB`) and green brutalist pill `[-76.6% SAVED]`, followed by two primary actions: `[ SHARE ]` (`expo-sharing`) and `[ SAVE TO DEVICE ]` (`expo-file-system`).
-
----
-
-### Screen 3: History & Cache (`src/app/(tabs)/history.tsx`)
-
-1. **Storage Meter Card:**
-   - Displays total local cache size used by `ukit_temp/` in monospace (`USED: 24.8 MB`) with a blocky progress bar and a right-aligned destructive button `[ CLEAR CACHE ]` (`#F87171`).
-2. **Processed Files List:**
-   - Brutalist list rows separated by `1.5px` borders (`#45484C`).
-   - Each row displays: Format badge (`[PDF]`), output filename, timestamp + final size (`1.2 MB • 14:20`), and quick icon buttons for `Share` and `Delete`.
-
----
+- **Storage Card:** Shows `ukit_temp/` usage with a Material linear progress indicator and `"Clear Cache"` tonal danger button.
+- **Recent Files List:** Clean Material list rows with format avatar, filename, timestamp, byte size, `Share`, and `Delete` actions.
 
 ### Screen 4: Settings & Account (`src/app/(tabs)/settings.tsx`)
 
-Structured in clean brutalist grouped sections with `1.5px` borders:
-
-1. **Account / Local Profile Card:**
-   - Displays local device workspace profile (Avatar placeholder with brutalist border, editable Display Name / Local Workspace Label, and status badge `LOCAL MODE — NO CLOUD SYNC`).
-   - Future-ready slot for Cloud Sync / Backup toggle (disabled/marked `v2.0` so v1.0 remains 100% offline).
-2. **Conversion Defaults:**
-   - Default Image Compression Quality (`70%`)
-   - Default PDF Page Size (`A4` / `Fit`)
-   - Auto-delete temp files after sharing (`ON / OFF` brutalist toggle switch)
-3. **Storage & System:**
-   - Export directory path info, `"Purge All History & Cache"`, and App Version (`uKit v1.0.0 — Expo SDK 58`).
+1. **Account & Authentication Card:**
+   - **Signed-Out State:** Clean Material card explaining optional sign-in (_"Sign in to sync your preferences and unlock cloud backup in future updates. All file tools work 100% offline."_) with two official-style OAuth buttons:
+     - `"Continue with Google"`
+     - `"Continue with GitHub"`
+   - **Signed-In State:** Displays provider badge (`Google` or `GitHub`), user avatar, display name, email, and `"Sign Out"` button.
+2. **Appearance (5-Theme Switcher):**
+   - Interactive horizontal swatch cards showing live color previews (`canvas`, `surface`, `accent`) for all 5 themes (`Warm Charcoal [Default]`, `Material Light`, `AMOLED Obsidian`, `Nordic Slate`, `Sage Forest`) with an active checkmark.
+3. **Conversion Defaults & Storage:**
+   - Default compression quality (`70%`), default PDF paper size (`A4`), auto-clean temp cache toggle, and `"Purge All Local Data"`.
 
 ---
 
-## 5. Feature & Navigation Iconography Mapping (`lucide-react-native`)
+## 5. Feature & Iconography Mapping (`lucide-react-native`)
 
-All icons must use `lucide-react-native` with `strokeWidth={2}` and `#F2EFE9` or `#E5A93C` color tokens:
-
-### A. Bottom Tab Bar & Header Navigation
-
-| Menu / Trigger               | Icon Component      | Rationale                                           |
-| :--------------------------- | :------------------ | :-------------------------------------------------- |
-| **Home (Tab 1)**             | `LayoutGrid`        | Categorized tool grid & workspace hub               |
-| **History (Tab 2)**          | `History`           | Chronological local conversion logs                 |
-| **Settings (Tab 3)**         | `SlidersHorizontal` | Conversion defaults, cache & local account settings |
-| **Hamburger Drawer Trigger** | `Menu`              | Top-left quick-jump drawer trigger                  |
-| **Offline Status Badge**     | `WifiOff`           | 100% on-device offline privacy indicator            |
-
-### B. PDF Tools (`src/app/(tabs)/index.tsx` & Quick Drawer)
-
-| Tool / Action    | Icon Component | Format Tag |
-| :--------------- | :------------- | :--------- |
-| **Merge PDF**    | `FilePlus2`    | `MERGE`    |
-| **Split PDF**    | `Scissors`     | `SPLIT`    |
-| **Rotate PDF**   | `RotateCw`     | `ROTATE`   |
-| **PDF to Image** | `FileImage`    | `PDF→IMG`  |
-| **Image to PDF** | `Images`       | `IMG→PDF`  |
-
-### C. Image Optimization Tools
-
-| Tool / Action      | Icon Component | Format Tag |
-| :----------------- | :------------- | :--------- |
-| **Compress Image** | `Minimize2`    | `COMPRESS` |
-| **Convert Format** | `RefreshCw`    | `CONVERT`  |
-| **Resize & Crop**  | `Crop`         | `CROP`     |
-
-### D. Markup & Document Tools
-
-| Tool / Action       | Icon Component | Format Tag |
-| :------------------ | :------------- | :--------- |
-| **Markdown to PDF** | `FileCode2`    | `MD→PDF`   |
-
-### E. Contextual Workspace & System Actions
-
-| UI Action                 | Icon Component | Usage Context                                         |
-| :------------------------ | :------------- | :---------------------------------------------------- |
-| **Smart Dropzone Upload** | `FolderUp`     | Hero dropzone center icon                             |
-| **Browse Documents**      | `FolderOpen`   | Secondary dropzone trigger button                     |
-| **Photo Gallery**         | `ImagePlus`    | Secondary dropzone trigger button                     |
-| **Reorder Handle**        | `GripVertical` | Drag handle on multi-file queue rows                  |
-| **Share Output**          | `Share2`       | Primary post-conversion action (`expo-sharing`)       |
-| **Save to Device**        | `Download`     | Secondary post-conversion action (`expo-file-system`) |
-| **Clear Cache / Delete**  | `Trash2`       | Destructive cache wipe & item delete                  |
-| **Local Account Profile** | `UserSquare2`  | Settings screen local workspace profile card          |
-
-```
-
-```
+| Category           | Tool / Menu Name       | Icon Component | Tag         |
+| :----------------- | :--------------------- | :------------- | :---------- |
+| **Navigation**     | Home Tab               | `LayoutGrid`   | —           |
+| **Navigation**     | History Tab            | `History`      | —           |
+| **Navigation**     | Settings Tab           | `Settings`     | —           |
+| **PDF**            | Merge PDF              | `FilePlus2`    | `MERGE`     |
+| **PDF**            | Split PDF              | `Scissors`     | `SPLIT`     |
+| **PDF**            | Rotate & Organize PDF  | `RotateCw`     | `ORGANIZE`  |
+| **PDF**            | Watermark PDF          | `Stamp`        | `WATERMARK` |
+| **PDF**            | PDF to Image           | `FileImage`    | `PDF→IMG`   |
+| **PDF**            | Image to PDF           | `Images`       | `IMG→PDF`   |
+| **Image**          | Compress Image         | `Minimize2`    | `COMPRESS`  |
+| **Image**          | Convert Format         | `RefreshCw`    | `CONVERT`   |
+| **Image**          | Resize & Crop          | `Crop`         | `CROP`      |
+| **Image**          | Strip EXIF Metadata    | `ShieldAlert`  | `PRIVACY`   |
+| **Archive & Docs** | Markdown to PDF        | `FileCode2`    | `MD→PDF`    |
+| **Archive & Docs** | ZIP Compress / Extract | `FileArchive`  | `ZIP`       |
+| **Archive & Docs** | QR Code Generator      | `QrCode`       | `QR`        |
