@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@main",
-    "@effect/ui-native": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@main",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@12243a28a303ee03819ce46542233babc1339fcf",
+    "@effect/ui-native": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@12243a28a303ee03819ce46542233babc1339fcf",
     "effect": "^4.1.7",
     "expo": "~58.1.0",
     "expo-auth-session": "~58.0.20",

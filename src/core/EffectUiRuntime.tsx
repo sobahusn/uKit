@@ -312,12 +312,12 @@ function splitNativeProps(rawProps: Record<string, unknown>): {
 function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
   let nextId = 1;
   return {
-    createElement: (tag) => ({
+    createElement: (tag, props) => ({
       id: nextId++,
       _tag: "Element",
       tag,
       text: "",
-      props: {},
+      props: { ...props },
       attrs: {},
       handlers: {},
       eventOptions: {},
@@ -1595,7 +1595,7 @@ export function EffectNativeMount<
         }));
       }
     });
-    const container = host.createElement("root");
+    const container = host.createElement("root", {});
     rootNode = container;
 
     const scope = Effect.runSync(Scope.make());
