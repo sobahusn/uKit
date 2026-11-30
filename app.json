@@ -55,7 +55,8 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         "android.permission.WAKE_LOCK",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
       ],
       "intentFilters": [
         {
@@ -125,6 +126,16 @@
       "expo-web-browser",
       "expo-task-manager",
       "expo-background-fetch"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "359dbc75-6c04-4a82-9653-efa9dd22b3ec"
+      }
+    }
   }
 }
