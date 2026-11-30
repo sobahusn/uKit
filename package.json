@@ -1,7 +1,7 @@
 {
   "name": "ukit",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "./index.ts",
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@12243a28a303ee03819ce46542233babc1339fcf",
     "@effect/ui-native": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@12243a28a303ee03819ce46542233babc1339fcf",
