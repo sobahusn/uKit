@@ -7,7 +7,7 @@ import {
   publishHapticsEnabled,
   publishThemeId,
 } from "../../core/SettingsLayer";
-import { formatBytes } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   ClearSavedOutputsCommand,
   ClearTempCacheCommand,

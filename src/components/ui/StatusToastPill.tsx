@@ -1,5 +1,5 @@
 import { Check, CheckCircle2, Copy, Trash2 } from "lucide-react-native";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -27,7 +27,10 @@ export interface StatusToastPillHostProps {
   readonly borderColor?: string | undefined;
 }
 
-const DEFAULT_DURATION_MS = 1800;
+const DEFAULT_DURATION_MS = 1100;
+const PILL_IN_MS = 110;
+const PILL_OUT_MS = 120;
+const PILL_SPRING = { damping: 26, stiffness: 380, mass: 0.8 } as const;
 
 function renderPillIcon(icon: StatusToastPillIcon, color: string) {
   switch (icon) {
@@ -63,8 +66,8 @@ export function StatusToastPillHost({
     cancelAnimation(translateY);
 
     if (isActive && label) {
-      opacity.set(withTiming(1, { duration: 140 }));
-      translateY.set(withSpring(0, { damping: 18, stiffness: 240 }));
+      opacity.set(withTiming(1, { duration: PILL_IN_MS }));
+      translateY.set(withSpring(0, PILL_SPRING));
       return;
     }
 
@@ -72,14 +75,14 @@ export function StatusToastPillHost({
       const holdMs = Math.max(400, durationMs);
       opacity.set(
         withSequence(
-          withTiming(1, { duration: 180 }),
-          withDelay(holdMs, withTiming(0, { duration: 280 })),
+          withTiming(1, { duration: PILL_IN_MS }),
+          withDelay(holdMs, withTiming(0, { duration: PILL_OUT_MS })),
         ),
       );
       translateY.set(
         withSequence(
-          withSpring(0, { damping: 16, stiffness: 220 }),
-          withDelay(holdMs, withTiming(hiddenY, { duration: 280 })),
+          withSpring(0, PILL_SPRING),
+          withDelay(holdMs, withTiming(hiddenY, { duration: PILL_OUT_MS })),
         ),
       );
     } else {

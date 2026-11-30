@@ -5,8 +5,15 @@ import JSZip from "jszip";
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import PdfThumbnail from "react-native-pdf-thumbnail";
+import { formatCauseMessage } from "../utils/formatters";
 import { detectFileType, extractExtension } from "../utils/mimeDetector";
+import {
+  deduplicateArchiveName,
+  sanitizeExtractedEntryName,
+} from "../utils/pathSanitizer";
 import { FileSystemError, FileSystemService } from "./FileSystemLayer";
+
+export { deduplicateArchiveName, sanitizeExtractedEntryName };
 
 export class PdfEngineError extends Data.TaggedError("PdfEngineError")<{
   readonly operation: string;
@@ -986,50 +993,6 @@ export function inspectImageBytesMetadata(
   };
 }
 
-export function deduplicateArchiveName(
-  rawName: string,
-  usedNames: Set<string>,
-): string {
-  const cleanBase = (rawName.split("/").pop() ?? "file")
-    .replace(/[\0<>:"|?*]/g, "_")
-    .trim();
-  const safeBase = cleanBase.length > 0 ? cleanBase : "file";
-  if (!usedNames.has(safeBase)) {
-    usedNames.add(safeBase);
-    return safeBase;
-  }
-
-  const dotIdx = safeBase.lastIndexOf(".");
-  const stem = dotIdx > 0 ? safeBase.slice(0, dotIdx) : safeBase;
-  const ext = dotIdx > 0 ? safeBase.slice(dotIdx) : "";
-  let counter = 2;
-  while (usedNames.has(`${stem}-${counter}${ext}`)) {
-    counter += 1;
-  }
-  const unique = `${stem}-${counter}${ext}`;
-  usedNames.add(unique);
-  return unique;
-}
-
-export function sanitizeExtractedEntryName(
-  entryPath: string,
-  usedNames: Set<string>,
-): string | null {
-  const normalized = entryPath.replace(/\\/g, "/");
-  if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
-    return null;
-  }
-  const segments = normalized.split("/").filter((seg) => seg.length > 0);
-  if (segments.some((seg) => seg === "..")) {
-    return null;
-  }
-  const leaf = segments[segments.length - 1];
-  if (!leaf) {
-    return null;
-  }
-  return deduplicateArchiveName(leaf, usedNames);
-}
-
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n += 1) {
@@ -1400,7 +1363,7 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                 catch: (cause) =>
                   new PdfEngineError({
                     operation: "mergePdfs",
-                    message: `Failed to merge PDF ${uri}: ${cause instanceof Error ? cause.message : String(cause)}`,
+                    message: `Failed to merge PDF ${uri}: ${formatCauseMessage(cause)}`,
                     cause,
                   }),
               });
@@ -1710,7 +1673,7 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               catch: (cause) =>
                 new PdfEngineError({
                   operation: "getPdfPageThumbnails",
-                  message: `Failed to generate preview thumbnails for ${uri}: ${cause instanceof Error ? cause.message : String(cause)}`,
+                  message: `Failed to generate preview thumbnails for ${uri}: ${formatCauseMessage(cause)}`,
                   cause,
                 }),
             });

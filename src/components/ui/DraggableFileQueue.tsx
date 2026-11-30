@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react-native";
-import React, { useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -11,11 +11,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { triggerSelectionHaptic } from "../../core/Haptics";
-import {
-  type AppTheme,
-  formatBytes,
-  layout,
-} from "../../theme/themes";
+import { type AppTheme, layout } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import { extractExtension } from "../../utils/mimeDetector";
 import type { SortableFileItem } from "./SortableList";
 
@@ -23,8 +20,9 @@ const ROW_GAP = 8;
 const DEFAULT_ROW_HEIGHT = 62;
 
 const ROW_SPRING = {
-  damping: 20,
-  stiffness: 300,
+  damping: 26,
+  stiffness: 380,
+  mass: 0.8,
 } as const;
 
 interface DraggableFileRowProps {

@@ -5,6 +5,7 @@ import {
   m3Button,
   m3Card,
   m3Chip,
+  m3ErrorBanner,
   m3ProgressBar,
   m3StatusToastPill,
   ukitIcon,
@@ -12,12 +13,8 @@ import {
 } from "../../components/ui";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
-import {
-  formatBytes,
-  getTheme,
-  layout,
-  makeTypography,
-} from "../../theme/themes";
+import { getTheme, layout, makeTypography } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   ApplyPresetToAllPagesCommand,
   CaptureCameraScanCommand,
@@ -145,46 +142,13 @@ export const UCamComponent = UCamDef.make({
               ),
 
             // Error / Notice Banners
-            model.errorMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 8,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.dangerSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.danger,
-                      })
-                      .children(model.errorMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .on("press", UCamMessage.DismissedBanner())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
+            m3ErrorBanner(h, {
+              message: model.errorMessage,
+              onDismiss: UCamMessage.DismissedBanner(),
+              theme,
+              marginHorizontal: layout.screenPaddingH,
+              marginBottom: 8,
+            }),
 
             // Scroll Body
             h.scroll
@@ -852,7 +816,7 @@ export const UCamComponent = UCamDef.make({
               label: model.noticeMessage,
               placement: "top-overlay",
               icon: "CheckCircle2",
-              durationMs: 1800,
+              durationMs: 1100,
               topOffset: 10,
               theme,
             }),

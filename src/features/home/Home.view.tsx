@@ -6,6 +6,7 @@ import {
   m3Button,
   m3Card,
   m3Chip,
+  m3ErrorBanner,
   type UkitIconName,
   ukitIcon,
 } from "../../components/ui";
@@ -423,47 +424,13 @@ export const HomeComponent = HomeDef.make({
               ),
 
             // Banners
-            model.errorMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 8,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.dangerSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.danger,
-                      })
-                      .children(model.errorMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", "Dismiss error")
-                      .on("press", HomeMessage.DismissedNotice())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
+            m3ErrorBanner(h, {
+              message: model.errorMessage,
+              onDismiss: HomeMessage.DismissedNotice(),
+              theme,
+              marginHorizontal: layout.screenPaddingH,
+              marginBottom: 8,
+            }),
 
             // Scrollable Main Body
             h.scroll

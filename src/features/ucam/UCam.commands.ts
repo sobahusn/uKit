@@ -16,6 +16,7 @@ import {
   SettingsService,
 } from "../../core/SettingsLayer";
 import { publishWorkspaceHandoff } from "../../core/WorkspaceHandoff";
+import { formatCauseMessage } from "../../utils/formatters";
 import { PdfPageSizeSchema } from "../workspace/Workspace.schema";
 import {
   type ScanCropMode,
@@ -336,12 +337,10 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
             onSuccess: (pdf) => UCamMessage.SucceededExportPdf({ pdf }),
             onFailure: (error) =>
               UCamMessage.FailedScanAction({
-                reason:
-                  typeof error === "string"
-                    ? error
-                    : error instanceof Error
-                      ? error.message
-                      : "Failed to export scanned PDF.",
+                reason: formatCauseMessage(
+                  error,
+                  "Failed to export scanned PDF.",
+                ),
               }),
           }),
         );

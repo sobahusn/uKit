@@ -2,6 +2,7 @@ import { Context, Data, Effect, Layer, Queue, Schema, Stream } from "effect";
 import * as AuthSession from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
+import { formatCauseMessage } from "../utils/formatters";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -340,10 +341,10 @@ export const AuthLive: Layer.Layer<AuthService> = Layer.succeed(AuthService, {
         : new AuthError({
             operation: "signInWithGoogle",
             provider: "google",
-            message:
-              cause instanceof Error
-                ? cause.message
-                : "Google sign-in failed unexpectedly.",
+            message: formatCauseMessage(
+              cause,
+              "Google sign-in failed unexpectedly.",
+            ),
             cause,
           }),
   }),
@@ -361,10 +362,10 @@ export const AuthLive: Layer.Layer<AuthService> = Layer.succeed(AuthService, {
         : new AuthError({
             operation: "signInWithGithub",
             provider: "github",
-            message:
-              cause instanceof Error
-                ? cause.message
-                : "GitHub sign-in failed unexpectedly.",
+            message: formatCauseMessage(
+              cause,
+              "GitHub sign-in failed unexpectedly.",
+            ),
             cause,
           }),
   }),

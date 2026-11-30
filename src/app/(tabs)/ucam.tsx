@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useCallback } from "react";
+import { useCallback } from "react";
 import { EffectNativeMount } from "../../core/EffectUiRuntime";
 import type { UCamEventsType } from "../../features/ucam/UCam.schema";
 import { UCamComponent } from "../../features/ucam/UCam.view";

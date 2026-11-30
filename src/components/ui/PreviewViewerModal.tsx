@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronLeft, ChevronRight, X } from "lucide-react-native";
-import React, { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   Modal as RNModal,
   Pressable,
@@ -39,8 +39,9 @@ export interface PreviewViewerModalHostProps {
 }
 
 const ZOOM_SPRING = {
-  damping: 22,
-  stiffness: 260,
+  damping: 26,
+  stiffness: 380,
+  mass: 0.8,
 } as const;
 
 function clampWorklet(val: number, min: number, max: number): number {

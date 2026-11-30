@@ -8,6 +8,7 @@ import {
   m3Button,
   m3Card,
   m3Chip,
+  m3ErrorBanner,
   m3ProgressBar,
   m3SettingsDivider,
   m3SettingsGroup,
@@ -27,13 +28,8 @@ import {
   uShareSessionChangesStream,
 } from "../../core/transfer/TransferServerLayer";
 import { uShareHandoffStream } from "../../core/UShareHandoff";
-import {
-  type AppTheme,
-  formatBytes,
-  getTheme,
-  layout,
-  makeTypography,
-} from "../../theme/themes";
+import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   CancelTransferCommand,
   InitializeUShareCommand,
@@ -572,33 +568,11 @@ export const UShareComponent = UShareDef.make({
                   : null,
 
                 // Error banner
-                model.errorMessage !== null
-                  ? m3Card(
-                      h,
-                      { theme, tone: "surface", padding: 12 },
-                      h.view
-                        .style({
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 10,
-                        })
-                        .children(
-                          h.text
-                            .style({
-                              ...typo.bodyMuted,
-                              color: theme.colors.status.danger,
-                              flex: 1,
-                            })
-                            .children(model.errorMessage),
-                          m3Chip(h, {
-                            label: "Dismiss",
-                            theme,
-                            onPress: UShareMessage.DismissedError(),
-                          }),
-                        ),
-                    )
-                  : null,
+                m3ErrorBanner(h, {
+                  message: model.errorMessage,
+                  onDismiss: UShareMessage.DismissedError(),
+                  theme,
+                }),
 
                 // Local Device Identity Card
                 m3Card(

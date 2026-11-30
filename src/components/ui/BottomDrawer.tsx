@@ -38,11 +38,12 @@ export interface BottomDrawerHostProps {
 }
 
 const DRAWER_SPRING = {
-  damping: 22,
-  stiffness: 260,
-  mass: 0.9,
+  damping: 26,
+  stiffness: 380,
+  mass: 0.8,
 } as const;
 
+const DRAWER_TRANSITION_MS = 150;
 const HEADER_HANDLE_HEIGHT = 44;
 
 export function BottomDrawerHost({
@@ -88,13 +89,17 @@ export function BottomDrawerHost({
     cancelAnimation(sheetHeight);
     cancelAnimation(backdropProgress);
     const targetDistance = Math.max(halfHeight, sheetHeight.get());
-    backdropProgress.set(withTiming(0, { duration: 180 }));
+    backdropProgress.set(withTiming(0, { duration: DRAWER_TRANSITION_MS }));
     translateY.set(
-      withTiming(targetDistance, { duration: 200 }, (finished) => {
-        if (finished) {
-          scheduleOnRN(notifyDismiss);
-        }
-      }),
+      withTiming(
+        targetDistance,
+        { duration: DRAWER_TRANSITION_MS },
+        (finished) => {
+          if (finished) {
+            scheduleOnRN(notifyDismiss);
+          }
+        },
+      ),
     );
   }, [
     backdropProgress,
@@ -115,11 +120,11 @@ export function BottomDrawerHost({
       backdropProgress.set(0);
 
       translateY.set(withSpring(0, DRAWER_SPRING));
-      backdropProgress.set(withTiming(1, { duration: 200 }));
+      backdropProgress.set(withTiming(1, { duration: DRAWER_TRANSITION_MS }));
     } else if (isClosing.get() === 0) {
       translateY.set(withSpring(0, DRAWER_SPRING));
       sheetHeight.set(withSpring(targetHeight, DRAWER_SPRING));
-      backdropProgress.set(withTiming(1, { duration: 180 }));
+      backdropProgress.set(withTiming(1, { duration: DRAWER_TRANSITION_MS }));
     }
   }, [
     backdropProgress,
@@ -145,7 +150,7 @@ export function BottomDrawerHost({
     const nextHeight = nextFullscreen ? fullHeight : halfHeight;
     translateY.set(withSpring(0, DRAWER_SPRING));
     sheetHeight.set(withSpring(nextHeight, DRAWER_SPRING));
-    backdropProgress.set(withTiming(1, { duration: 180 }));
+    backdropProgress.set(withTiming(1, { duration: DRAWER_TRANSITION_MS }));
     syncFullscreen(nextFullscreen);
   }, [
     backdropProgress,
@@ -211,13 +216,19 @@ export function BottomDrawerHost({
           if (shouldDismiss) {
             isClosing.set(1);
             const dropTarget = Math.max(halfHeight, currentHeight);
-            backdropProgress.set(withTiming(0, { duration: 170 }));
+            backdropProgress.set(
+              withTiming(0, { duration: DRAWER_TRANSITION_MS }),
+            );
             translateY.set(
-              withTiming(dropTarget, { duration: 190 }, (finished) => {
-                if (finished) {
-                  scheduleOnRN(notifyDismiss);
-                }
-              }),
+              withTiming(
+                dropTarget,
+                { duration: DRAWER_TRANSITION_MS },
+                (finished) => {
+                  if (finished) {
+                    scheduleOnRN(notifyDismiss);
+                  }
+                },
+              ),
             );
             return;
           }
@@ -230,7 +241,9 @@ export function BottomDrawerHost({
 
           translateY.set(withSpring(0, DRAWER_SPRING));
           sheetHeight.set(withSpring(snapHeight, DRAWER_SPRING));
-          backdropProgress.set(withTiming(1, { duration: 180 }));
+          backdropProgress.set(
+            withTiming(1, { duration: DRAWER_TRANSITION_MS }),
+          );
           scheduleOnRN(syncFullscreen, shouldExpand);
         })
         .onFinalize((_event, success) => {
@@ -241,7 +254,9 @@ export function BottomDrawerHost({
             sheetHeight.set(
               withSpring(snapFull ? fullHeight : halfHeight, DRAWER_SPRING),
             );
-            backdropProgress.set(withTiming(1, { duration: 180 }));
+            backdropProgress.set(
+              withTiming(1, { duration: DRAWER_TRANSITION_MS }),
+            );
           }
         }),
     [

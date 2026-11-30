@@ -8,7 +8,7 @@ import {
   isValidTransferPin,
   USHARE_PORT,
 } from "../../core/transfer/TransferProtocol.schema";
-import { formatBytes } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   ApplyServerPolicyCommand,
   CancelTransferCommand,

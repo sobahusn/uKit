@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Queue, Result, Schema, Stream } from "effect";
 import { File, FileMode } from "expo-file-system";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
+import { formatCauseMessage } from "../../utils/formatters";
 import { loadTcpSocketModule } from "./NativeTransferBridge";
 import {
   connectPinnedTlsSocket,
@@ -616,10 +617,10 @@ export const TransferClientLive: Layer.Layer<TransferClientService> = Layer.effe
           return new TransferAbortedError({
             sessionId: "client",
             reason: "outbound-transfer-failed",
-            message:
-              error instanceof Error
-                ? error.message
-                : `Transfer failed: ${String(error)}`,
+            message: formatCauseMessage(
+              error,
+              `Transfer failed: ${String(error)}`,
+            ),
           });
         },
       });

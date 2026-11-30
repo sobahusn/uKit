@@ -10,6 +10,11 @@ import {
   normalizeSha256Fingerprint,
 } from "./TlsSecurityLayer";
 import {
+  sanitizeCrossOsFileName,
+  sanitizeRelativeDirectoryPath,
+  splitFileNameAndExtension,
+} from "../../utils/pathSanitizer";
+import {
   type CancelTransferResponse,
   CancelTransferRequestSchema,
   type FavoritePeer,
@@ -35,8 +40,6 @@ import {
   USHARE_PIN_MAX_ATTEMPTS,
   USHARE_PIN_WINDOW_MS,
   USHARE_PORT,
-  sanitizeCrossOsFileName,
-  sanitizeRelativeDirectoryPath,
 } from "./TransferProtocol.schema";
 
 const MAX_HTTP_HEADER_BYTES = 64 * 1024;
@@ -801,10 +804,7 @@ function buildUniqueExportFile(
     return candidate;
   }
 
-  const lastDot = sanitizedName.lastIndexOf(".");
-  const hasExt = lastDot > 0 && lastDot < sanitizedName.length - 1;
-  const stem = hasExt ? sanitizedName.slice(0, lastDot) : sanitizedName;
-  const ext = hasExt ? sanitizedName.slice(lastDot) : "";
+  const { stem, dotExt: ext } = splitFileNameAndExtension(sanitizedName);
 
   for (let i = 1; i <= 9999; i += 1) {
     const suffixed = sanitizeCrossOsFileName(`${stem} (${i})${ext}`);

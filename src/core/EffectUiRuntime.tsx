@@ -32,6 +32,7 @@ import {
   LayoutGrid,
   Lock,
   LogOut,
+  type LucideProps,
   Maximize2,
   Minimize2,
   Palette,
@@ -68,18 +69,28 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import {
+  type AccessibilityRole,
+  type AccessibilityState,
+  type ImageStyle,
+  type KeyboardTypeOptions,
   Image as RNImage,
   Modal as RNModal,
   Pressable,
   ScrollView,
+  type SwitchProps,
   Switch as RNSwitch,
+  type TextInputProps,
   TextInput as RNTextInput,
+  type TextStyle,
+  type ViewStyle,
 } from "react-native";
 import Animated, {
+  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
@@ -191,7 +202,7 @@ interface BridgeNode {
   text: string;
   props: Record<string, unknown>;
   attrs: Record<string, string>;
-  handlers: Readonly<Record<string, EffectView.Handler<unknown, any>>>;
+  handlers: Readonly<Record<string, Parameters<Renderer.Dispatch>[1]>>;
   eventOptions: Readonly<Record<string, EffectView.EventOptions>>;
   dispatch: Renderer.Dispatch | undefined;
   parent: BridgeNode | undefined;
@@ -390,7 +401,7 @@ function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
   };
 }
 
-const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<any>>> = {
+const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<LucideProps>>> = {
   LayoutGrid,
   ScanLine,
   Camera,
@@ -468,7 +479,7 @@ function ThemedBridgeView({
   readonly borderToken: ThemeColorToken | null;
   readonly borderTopToken: ThemeColorToken | null;
   readonly borderBottomToken: ThemeColorToken | null;
-  readonly accessibilityRole?: any;
+  readonly accessibilityRole?: AccessibilityRole | undefined;
   readonly accessibilityLabel?: string | undefined;
   readonly children: React.ReactNode;
 }) {
@@ -493,7 +504,7 @@ function ThemedBridgeView({
 
   return (
     <Animated.View
-      style={[style as any, themeStyle]}
+      style={[style as ViewStyle, themeStyle]}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
     >
@@ -501,6 +512,13 @@ function ThemedBridgeView({
     </Animated.View>
   );
 }
+
+const BUTTON_PRESS_DURATION_MS = 80;
+const CONTROL_SPRING = {
+  damping: 26,
+  stiffness: 380,
+  mass: 0.8,
+} as const;
 
 function ThemedBridgePressable({
   style,
@@ -521,17 +539,20 @@ function ThemedBridgePressable({
   readonly borderToken: ThemeColorToken | null;
   readonly borderTopToken: ThemeColorToken | null;
   readonly hasHardShadow: boolean;
-  readonly accessibilityRole?: any;
+  readonly accessibilityRole?: AccessibilityRole | undefined;
   readonly accessibilityLabel?: string | undefined;
-  readonly accessibilityState?: any;
+  readonly accessibilityState?: AccessibilityState | undefined;
   readonly onPress: () => void;
   readonly children: React.ReactNode;
 }) {
   const animatedTheme = useAnimatedTheme();
-  const pressed = useSharedValue(0);
+  const pressProgress = useSharedValue(0);
 
   const animStyle = useAnimatedStyle(() => {
-    const out: Record<string, unknown> = {};
+    const t = pressProgress.get();
+    const out: Record<string, unknown> = {
+      opacity: interpolate(t, [0, 1], [baseOpacity, hasHardShadow ? 0.92 : 0.82]),
+    };
     if (animatedTheme) {
       if (bgToken !== null) {
         out.backgroundColor = animatedTheme.colors[bgToken].get();
@@ -543,14 +564,14 @@ function ThemedBridgePressable({
         out.borderTopColor = animatedTheme.colors[borderTopToken].get();
       }
     }
-    if (pressed.get() === 1) {
-      out.opacity = hasHardShadow ? 0.92 : 0.8;
-      if (hasHardShadow) {
-        out.transform = [{ translateX: 2 }, { translateY: 2 }];
-      }
-    } else {
-      out.opacity = baseOpacity;
-    }
+    const scale = interpolate(t, [0, 1], [1, 0.975]);
+    out.transform = hasHardShadow
+      ? [
+          { translateX: interpolate(t, [0, 1], [0, 2]) },
+          { translateY: interpolate(t, [0, 1], [0, 2]) },
+          { scale },
+        ]
+      : [{ scale }];
     return out;
   });
 
@@ -559,15 +580,19 @@ function ThemedBridgePressable({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
-      onPressIn={() => pressed.set(1)}
-      onPressOut={() => pressed.set(0)}
+      onPressIn={() =>
+        pressProgress.set(withTiming(1, { duration: BUTTON_PRESS_DURATION_MS }))
+      }
+      onPressOut={() =>
+        pressProgress.set(withTiming(0, { duration: BUTTON_PRESS_DURATION_MS }))
+      }
       onPress={() => {
         if (accessibilityRole === "button") {
           void triggerLightHaptic();
         }
         onPress();
       }}
-      style={[style as any, animStyle]}
+      style={[style as ViewStyle, animStyle]}
     >
       {children}
     </AnimatedPressable>
@@ -599,7 +624,7 @@ function ThemedBridgeText({
 
   return (
     <Animated.Text
-      style={[style as any, textStyle]}
+      style={[style as TextStyle, textStyle]}
       numberOfLines={numberOfLines}
       ellipsizeMode={ellipsizeMode}
       selectable={selectable}
@@ -627,7 +652,7 @@ function ThemedSafeAreaView({
   });
 
   return (
-    <AnimatedSafeArea style={[style as any, safeStyle]}>
+    <AnimatedSafeArea style={[style as ViewStyle, safeStyle]}>
       {children}
     </AnimatedSafeArea>
   );
@@ -657,10 +682,10 @@ function ThemedTextInputView({
   readonly placeholderTextColor?: string | undefined;
   readonly autoCapitalize?: "none" | "sentences" | "words" | "characters" | undefined;
   readonly autoCorrect?: boolean | undefined;
-  readonly keyboardType?: any;
+  readonly keyboardType?: KeyboardTypeOptions | undefined;
   readonly multiline?: boolean | undefined;
   readonly onChangeText?: ((value: string) => void) | undefined;
-  readonly onSubmitEditing?: ((evt: any) => void) | undefined;
+  readonly onSubmitEditing?: TextInputProps["onSubmitEditing"] | undefined;
 }) {
   const animatedTheme = useAnimatedTheme();
   const inputAnimStyle = useAnimatedStyle(() => {
@@ -680,7 +705,7 @@ function ThemedTextInputView({
 
   return (
     <AnimatedTextInput
-      style={[style as any, inputAnimStyle]}
+      style={[style as TextStyle, inputAnimStyle]}
       value={value}
       placeholder={placeholder}
       placeholderTextColor={placeholderTextColor}
@@ -711,12 +736,7 @@ function AnimatedThemeCardView({
   const scale = useSharedValue(selected ? 1.02 : 1);
 
   useEffect(() => {
-    scale.set(
-      withSpring(selected ? 1.02 : 1, {
-        damping: 16,
-        stiffness: 240,
-      }),
-    );
+    scale.set(withSpring(selected ? 1.02 : 1, CONTROL_SPRING));
   }, [selected, scale]);
 
   const cardAnimStyle = useAnimatedStyle(() => {
@@ -740,7 +760,7 @@ function AnimatedThemeCardView({
         void triggerLightHaptic();
         onPress?.();
       }}
-      style={[style as any, cardAnimStyle]}
+      style={[style as ViewStyle, cardAnimStyle]}
     >
       {children}
     </AnimatedPressable>
@@ -769,12 +789,7 @@ function AnimatedSwitchView({
   const progress = useSharedValue(checked ? 1 : 0);
 
   useEffect(() => {
-    progress.set(
-      withSpring(checked ? 1 : 0, {
-        damping: 17,
-        stiffness: 260,
-      }),
-    );
+    progress.set(withSpring(checked ? 1 : 0, CONTROL_SPRING));
   }, [checked, progress]);
 
   const trackStyle = useAnimatedStyle(() => ({
@@ -880,7 +895,7 @@ function renderBridgeNode(
           resizeMode={
             (rest.resizeMode as "cover" | "contain" | undefined) ?? "cover"
           }
-          style={style as any}
+          style={style as ImageStyle}
         />
       );
     }
@@ -1074,7 +1089,7 @@ function renderBridgeNode(
           placement={placement}
           icon={icon}
           durationMs={
-            typeof rest.durationMs === "number" ? rest.durationMs : 1800
+            typeof rest.durationMs === "number" ? rest.durationMs : 1100
           }
           topOffset={typeof rest.topOffset === "number" ? rest.topOffset : 10}
           backgroundColor={
@@ -1215,7 +1230,7 @@ function renderBridgeNode(
               | undefined
           }
           autoCorrect={rest.autoCorrect as boolean | undefined}
-          keyboardType={rest.keyboardType as any}
+          keyboardType={rest.keyboardType as KeyboardTypeOptions | undefined}
           multiline={rest.multiline as boolean | undefined}
           onChangeText={
             inputHandler && dispatch
@@ -1242,7 +1257,7 @@ function renderBridgeNode(
           value={Boolean(rest.value)}
           disabled={Boolean(rest.disabled)}
           thumbColor={rest.thumbColor as string | undefined}
-          trackColor={rest.trackColor as any}
+          trackColor={rest.trackColor as SwitchProps["trackColor"] | undefined}
           ios_backgroundColor={rest.iosBackgroundColor as string | undefined}
           onValueChange={
             changeHandler && dispatch
@@ -1259,9 +1274,11 @@ function renderBridgeNode(
       return (
         <ScrollView
           key={node.id}
-          style={style as any}
+          style={style as ViewStyle}
           horizontal={Boolean(rest.horizontal)}
-          contentContainerStyle={rest.contentContainerStyle as any}
+          contentContainerStyle={
+            rest.contentContainerStyle as ViewStyle | undefined
+          }
           keyboardShouldPersistTaps="handled"
         >
           {children}
@@ -1377,9 +1394,11 @@ function renderBridgeNode(
             borderToken={borderToken}
             borderTopToken={borderTopToken}
             hasHardShadow={hasHardShadow}
-            accessibilityRole={rest.role as any}
+            accessibilityRole={rest.role as AccessibilityRole | undefined}
             accessibilityLabel={rest.accessibilityLabel as string | undefined}
-            accessibilityState={rest.accessibilityState as any}
+            accessibilityState={
+              rest.accessibilityState as AccessibilityState | undefined
+            }
             onPress={() => dispatch("press", pressHandler, {})}
           >
             {children}
@@ -1394,7 +1413,7 @@ function renderBridgeNode(
           borderToken={borderToken}
           borderTopToken={borderTopToken}
           borderBottomToken={borderBottomToken}
-          accessibilityRole={rest.role as any}
+          accessibilityRole={rest.role as AccessibilityRole | undefined}
           accessibilityLabel={rest.accessibilityLabel as string | undefined}
         >
           {children}
@@ -1534,12 +1553,22 @@ export function EffectNativeMount<
   Msg,
   Events,
   R extends AppServices,
+  L = unknown,
 >({
   component,
   props,
   onEmit,
 }: {
-  readonly component: Component.Members<Name, Props, Model, Msg, Events, R, any, any>;
+  readonly component: Component.Members<
+    Name,
+    Props,
+    Model,
+    Msg,
+    Events,
+    R,
+    Native.Elements,
+    L
+  >;
   readonly props: Props;
   readonly onEmit?: ((event: Events) => void) | undefined;
 }) {
@@ -1571,8 +1600,8 @@ export function EffectNativeMount<
 
     const scope = Effect.runSync(Scope.make());
     const mountProgram = Renderer.mount(
-      component as any,
-      props as any,
+      component,
+      props,
       container,
       {
         onEmit: (event: Events) => {

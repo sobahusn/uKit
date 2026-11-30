@@ -9,7 +9,7 @@ import type {
 
 const statusPillElement = Native.defineView(
   () =>
-    new Native.Element<any, never, { press: never }, "ukit-status-pill">(
+    new Native.Element<never, never, { press: never }, "ukit-status-pill">(
       "ukit-status-pill",
     ),
   { viewName: "RCTView" },
@@ -17,9 +17,12 @@ const statusPillElement = Native.defineView(
 
 const animatedSwitchElement = Native.defineView(
   () =>
-    new Native.Element<any, never, { toggle: { readonly checked: boolean } }, "ukit-animated-switch">(
-      "ukit-animated-switch",
-    ),
+    new Native.Element<
+      never,
+      never,
+      { toggle: { readonly checked: boolean } },
+      "ukit-animated-switch"
+    >("ukit-animated-switch"),
   { viewName: "RCTView" },
 );
 
@@ -51,7 +54,7 @@ export function m3StatusToastPill<Msg>(
     .prop("label", options.label)
     .prop("placement", placement)
     .prop("icon", options.icon ?? "Check")
-    .prop("durationMs", options.durationMs ?? 1800)
+    .prop("durationMs", options.durationMs ?? 1100)
     .prop("topOffset", options.topOffset ?? 10)
     .prop(
       "backgroundColor",
@@ -81,7 +84,7 @@ export function m3SavedStatusPill<Msg>(
     label: options.label ?? "Saved",
     placement: "inline",
     icon: "Check",
-    durationMs: 1800,
+    durationMs: 1100,
     theme: options.theme,
   });
 }
@@ -151,7 +154,7 @@ export function m3AnimatedSwitch<Msg>(
 const bottomDrawerElement = Native.defineView(
   () =>
     new Native.ViewElement<
-      any,
+      never,
       never,
       {
         dismiss: Record<string, never>;
@@ -208,7 +211,7 @@ export function m3BottomDrawer<
 const imageCropperElement = Native.defineView(
   () =>
     new Native.Element<
-      any,
+      never,
       never,
       {
         cropChange: {
@@ -268,7 +271,7 @@ export function m3ImageCropper<Msg>(
 const previewViewerElement = Native.defineView(
   () =>
     new Native.Element<
-      any,
+      never,
       never,
       {
         close: Record<string, never>;
@@ -339,7 +342,7 @@ export function m3PreviewViewer<Msg>(
 const collapsibleElement = Native.defineView(
   () =>
     new Native.ViewElement<
-      any,
+      never,
       never,
       Record<string, never>,
       "ukit-collapsible"

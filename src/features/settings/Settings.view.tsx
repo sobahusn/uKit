@@ -6,6 +6,7 @@ import {
   m3AnimatedThemeCard,
   m3Chip,
   m3Collapsible,
+  m3ErrorBanner,
   m3SavedStatusPill,
   m3SettingsDivider,
   m3SettingsGroup,
@@ -17,13 +18,13 @@ import {
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import {
-  formatBytes,
   getTheme,
   layout,
   m3Elevation,
   makeTypography,
   THEME_LIST,
 } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   ClearSavedOutputsCommand,
   ClearTempCacheCommand,
@@ -38,11 +39,7 @@ import {
   SignOutCommand,
 } from "./Settings.commands";
 import { SettingsMessage } from "./Settings.schema";
-import {
-  initSettings,
-  SettingsDef,
-  updateSettings,
-} from "./Settings.update";
+import { initSettings, SettingsDef, updateSettings } from "./Settings.update";
 
 const SettingsThemeSub = Subscription.make(
   "settings/theme",
@@ -58,9 +55,7 @@ const SettingsAuthSub = Subscription.make(
   ),
 );
 
-function formatResolutionLabel(
-  mode: "original" | "2048" | "1080",
-): string {
+function formatResolutionLabel(mode: "original" | "2048" | "1080"): string {
   switch (mode) {
     case "2048":
       return "2048px";
@@ -71,9 +66,7 @@ function formatResolutionLabel(
   }
 }
 
-function formatPatternLabel(
-  pattern: "original" | "ukit" | "date",
-): string {
+function formatPatternLabel(pattern: "original" | "ukit" | "date"): string {
   switch (pattern) {
     case "ukit":
       return "uKit_";
@@ -144,46 +137,13 @@ export const SettingsComponent = SettingsDef.make({
               ),
 
             // Dismissible Error Banner
-            model.errorMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 8,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.dangerSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.danger,
-                      })
-                      .children(model.errorMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .on("press", SettingsMessage.DismissedNotice())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
+            m3ErrorBanner(h, {
+              message: model.errorMessage,
+              onDismiss: SettingsMessage.DismissedNotice(),
+              theme,
+              marginHorizontal: layout.screenPaddingH,
+              marginBottom: 8,
+            }),
 
             // Categorized Grouped Settings List
             h.scroll
@@ -369,27 +329,25 @@ export const SettingsComponent = SettingsDef.make({
                                     })
                                   : null,
                               ),
-                            h.view
-                              .style({ gap: 1 })
-                              .children(
-                                h.text
-                                  .prop("skipThemeTransition", true)
-                                  .style({
-                                    fontSize: 12.5,
-                                    fontWeight: "600",
-                                    color: candidate.colors.ink.primary,
-                                  })
-                                  .prop("numberOfLines", 1)
-                                  .children(candidate.name),
-                                h.text
-                                  .prop("skipThemeTransition", true)
-                                  .style({
-                                    fontSize: 10.5,
-                                    color: candidate.colors.ink.secondary,
-                                  })
-                                  .prop("numberOfLines", 1)
-                                  .children(candidate.subtitle),
-                              ),
+                            h.view.style({ gap: 1 }).children(
+                              h.text
+                                .prop("skipThemeTransition", true)
+                                .style({
+                                  fontSize: 12.5,
+                                  fontWeight: "600",
+                                  color: candidate.colors.ink.primary,
+                                })
+                                .prop("numberOfLines", 1)
+                                .children(candidate.name),
+                              h.text
+                                .prop("skipThemeTransition", true)
+                                .style({
+                                  fontSize: 10.5,
+                                  color: candidate.colors.ink.secondary,
+                                })
+                                .prop("numberOfLines", 1)
+                                .children(candidate.subtitle),
+                            ),
                           );
                         }),
                       ),
@@ -549,8 +507,7 @@ export const SettingsComponent = SettingsDef.make({
                   m3SettingsRow(h, {
                     icon: "FolderOpen",
                     title: "Default Save Location",
-                    valueLabel:
-                      model.saveDirectoryLabel ?? "Default Downloads",
+                    valueLabel: model.saveDirectoryLabel ?? "Default Downloads",
                     showChevron: true,
                     disabled:
                       h.isRunning(PickSaveDirectoryCommand) ||
@@ -661,7 +618,7 @@ export const SettingsComponent = SettingsDef.make({
               label: model.noticeMessage,
               placement: "top-overlay",
               icon: "CheckCircle2",
-              durationMs: 1800,
+              durationMs: 1100,
               topOffset: 10,
               theme,
             }),

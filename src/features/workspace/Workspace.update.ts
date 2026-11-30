@@ -15,6 +15,7 @@ import {
   getAvailableActions,
   type UkitActionId,
 } from "../../utils/mimeDetector";
+import { splitFileNameAndExtension } from "../../utils/pathSanitizer";
 import {
   InspectExifCommand,
   InspectPdfPagesCommand,
@@ -98,18 +99,13 @@ function moveItem<T>(
   return copy;
 }
 
-function stripFileExtension(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
-}
-
 export function suggestDefaultOutputName(
   action: UkitActionId | null,
   files: readonly WorkspaceFile[],
   pattern: FilenamePrefixPattern = "original",
 ): string {
   const first = files[0];
-  const stem = first ? stripFileExtension(first.name) : "ukit-output";
+  const stem = first ? splitFileNameAndExtension(first.name).stem : "ukit-output";
 
   let base = "";
   switch (action) {

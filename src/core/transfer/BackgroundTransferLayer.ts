@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Queue, Stream } from "effect";
 import * as BackgroundFetch from "expo-background-fetch";
 import * as TaskManager from "expo-task-manager";
 import { AppState, type AppStateStatus, NativeModules, Platform } from "react-native";
+import { formatBytes } from "../../utils/formatters";
 
 export const USHARE_BACKGROUND_TASK_NAME = "ukit.ushare.background-transfer";
 export const USHARE_ANDROID_NOTIFICATION_CHANNEL_ID = "ushare_transfers";
@@ -53,17 +54,6 @@ interface NativeForegroundServiceBridge {
   stopForegroundService?: () => Promise<void> | void;
 }
 
-function formatByteCount(bytes: number): string {
-  const safe = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
-  if (safe < 1024) return `${Math.round(safe)} B`;
-  const kb = safe / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
-}
-
 /**
  * Formats byte progress cleanly for notification status lines across >5 GB transfers.
  */
@@ -77,10 +67,10 @@ export function formatTransferProgressSummary(
     Math.max(0, Number.isFinite(bytesTransferred) ? bytesTransferred : 0),
   );
   if (safeTotal <= 0) {
-    return formatByteCount(safeTransferred);
+    return formatBytes(safeTransferred);
   }
   const pct = Math.min(100, Math.max(0, Math.round((safeTransferred / safeTotal) * 100)));
-  return `${formatByteCount(safeTransferred)} / ${formatByteCount(safeTotal)} · ${pct}%`;
+  return `${formatBytes(safeTransferred)} / ${formatBytes(safeTotal)} · ${pct}%`;
 }
 
 /**

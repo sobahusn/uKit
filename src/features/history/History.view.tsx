@@ -4,17 +4,14 @@ import { Stream } from "effect";
 import {
   m3Button,
   m3Card,
+  m3ErrorBanner,
   m3ProgressBar,
   m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
 import { themeChangesStream } from "../../core/SettingsLayer";
-import {
-  formatBytes,
-  getTheme,
-  layout,
-  makeTypography,
-} from "../../theme/themes";
+import { getTheme, layout, makeTypography } from "../../theme/themes";
+import { formatBytes, formatTimestamp } from "../../utils/formatters";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
@@ -32,12 +29,6 @@ const HistoryThemeSub = Subscription.make(
     Stream.map((themeId) => HistoryMessage.ThemeChanged({ themeId })),
   ),
 );
-
-function formatTimestamp(ms: number): string {
-  const date = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())} · ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 export const HistoryComponent = HistoryDef.make({
   init: initHistory,
@@ -157,46 +148,13 @@ export const HistoryComponent = HistoryDef.make({
               ),
 
             // Banners
-            model.errorMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginBottom: 10,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.dangerSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.danger,
-                      })
-                      .children(model.errorMessage),
-                    h.view
-                      .style({
-                        width: 28,
-                        height: 28,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .on("press", HistoryMessage.DismissedNotice())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
+            m3ErrorBanner(h, {
+              message: model.errorMessage,
+              onDismiss: HistoryMessage.DismissedNotice(),
+              theme,
+              marginHorizontal: layout.screenPaddingH,
+              marginBottom: 10,
+            }),
 
             // Recent Files Header
             h.view
@@ -369,7 +327,7 @@ export const HistoryComponent = HistoryDef.make({
               label: model.noticeMessage,
               placement: "top-overlay",
               icon: "Trash2",
-              durationMs: 1800,
+              durationMs: 1100,
               topOffset: 10,
               theme,
             }),

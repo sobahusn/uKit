@@ -27,7 +27,7 @@ export interface M3FileQueueOptions<Msg> {
 const draggableQueueElement = Native.defineView(
   () =>
     new Native.Element<
-      any,
+      never,
       never,
       {
         reorder: { readonly fromIndex: number; readonly toIndex: number };

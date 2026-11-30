@@ -1,4 +1,3 @@
-import React from "react";
 import { EffectNativeMount } from "../../core/EffectUiRuntime";
 import { SettingsComponent } from "../../features/settings/Settings.view";
 

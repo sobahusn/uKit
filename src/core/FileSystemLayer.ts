@@ -3,7 +3,12 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
+import { formatCauseMessage } from "../utils/formatters";
 import { detectFileType } from "../utils/mimeDetector";
+import {
+  sanitizeAsciiFileName,
+  splitFileNameAndExtension,
+} from "../utils/pathSanitizer";
 
 export class FileSystemError extends Data.TaggedError("FileSystemError")<{
   readonly operation: string;
@@ -199,14 +204,29 @@ export function buildUriCandidates(rawUri: string): readonly string[] {
   return candidates;
 }
 
-function formatCauseMessage(cause: unknown): string {
-  if (cause instanceof Error && cause.message.trim().length > 0) {
-    return cause.message;
+async function copyAndMeasureFile(
+  sourceUri: string,
+  targetUri: string,
+  fileName: string,
+): Promise<SavedFileResult> {
+  const copiedUri = await copyFileResilient(sourceUri, targetUri);
+  const finalFile = new File(copiedUri);
+  let size = 0;
+  try {
+    size = finalFile.exists ? finalFile.size : 0;
+  } catch {
+    const info = await FileSystemLegacy.getInfoAsync(copiedUri).catch(
+      () => null,
+    );
+    if (info && info.exists && "size" in info && typeof info.size === "number") {
+      size = info.size;
+    }
   }
-  if (typeof cause === "string" && cause.trim().length > 0) {
-    return cause;
-  }
-  return "Unknown I/O error";
+  return {
+    uri: copiedUri,
+    size,
+    fileName,
+  };
 }
 
 async function readBytesResilient(uri: string): Promise<Uint8Array> {
@@ -354,26 +374,6 @@ async function copyFileResilient(
     : new Error(formatCauseMessage(lastError));
 }
 
-function sanitizeFileName(fileName: string): string {
-  const trimmed = fileName.trim();
-  const base = trimmed.length > 0 ? trimmed : "output";
-  return base.replace(/[^a-zA-Z0-9._-]/g, "_");
-}
-
-function splitNameAndExtension(fileName: string): {
-  readonly stem: string;
-  readonly ext: string;
-} {
-  const dotIdx = fileName.lastIndexOf(".");
-  if (dotIdx <= 0 || dotIdx === fileName.length - 1) {
-    return { stem: fileName, ext: "" };
-  }
-  return {
-    stem: fileName.slice(0, dotIdx),
-    ext: fileName.slice(dotIdx + 1).toLowerCase(),
-  };
-}
-
 const MIME_EXTENSION_MAP: Readonly<Record<string, string>> = {
   "application/pdf": "pdf",
   "image/jpeg": "jpg",
@@ -427,9 +427,9 @@ export function resolveOutputFileName(
   fallbackName: string,
   lockedExtension?: string | null | undefined,
 ): string {
-  const safeFallback = sanitizeFileName(fallbackName);
+  const safeFallback = sanitizeAsciiFileName(fallbackName);
   const { stem: fallbackStem, ext: fallbackExt } =
-    splitNameAndExtension(safeFallback);
+    splitFileNameAndExtension(safeFallback);
   const expectedExt =
     normalizeLockedExtension(lockedExtension) || fallbackExt;
 
@@ -443,7 +443,7 @@ export function resolveOutputFileName(
     return normalizedFallback;
   }
 
-  const sanitizedCustom = sanitizeFileName(trimmedCustom).replace(/\.+$/, "");
+  const sanitizedCustom = sanitizeAsciiFileName(trimmedCustom).replace(/\.+$/, "");
   if (sanitizedCustom.length === 0) {
     return normalizedFallback;
   }
@@ -451,7 +451,7 @@ export function resolveOutputFileName(
     return sanitizedCustom;
   }
 
-  const { stem, ext } = splitNameAndExtension(sanitizedCustom);
+  const { stem, ext } = splitFileNameAndExtension(sanitizedCustom);
   if (ext === expectedExt) {
     return sanitizedCustom;
   }
@@ -578,7 +578,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
       Effect.map(
         ensureDirectoryExists(getWorkDirectory(), "createTempFileUri"),
         (dir) => {
-          const safeName = sanitizeFileName(fileName);
+          const safeName = sanitizeAsciiFileName(fileName);
           const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
           return new File(dir, uniqueName).uri;
         },
@@ -742,12 +742,12 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
       lockedExtension,
     ) =>
       Effect.gen(function* () {
-        const sourceSegment = sanitizeFileName(
+        const sourceSegment = sanitizeAsciiFileName(
           sourceUri.split("/").pop()?.split("?")[0] ?? "",
         );
-        const sourceExt = splitNameAndExtension(sourceSegment).ext;
-        const customExt = splitNameAndExtension(
-          sanitizeFileName(customFileName),
+        const sourceExt = splitFileNameAndExtension(sourceSegment).ext;
+        const customExt = splitFileNameAndExtension(
+          sanitizeAsciiFileName(customFileName),
         ).ext;
         const enforcedExt =
           normalizeLockedExtension(lockedExtension) ||
@@ -768,7 +768,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
           return yield* Effect.tryPromise({
             try: async (): Promise<SavedFileResult> => {
               const bytes = await readBytesResilient(sourceUri);
-              const { stem } = splitNameAndExtension(resolvedName);
+              const { stem } = splitFileNameAndExtension(resolvedName);
               const resolvedMime =
                 mimeType ??
                 detectFileType({ name: resolvedName }).mimeType;
@@ -808,31 +808,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
             );
         const target = new File(exportDir, resolvedName);
         return yield* Effect.tryPromise({
-          try: async (): Promise<SavedFileResult> => {
-            const copiedUri = await copyFileResilient(sourceUri, target.uri);
-            const finalFile = new File(copiedUri);
-            let size = 0;
-            try {
-              size = finalFile.exists ? finalFile.size : 0;
-            } catch {
-              const info = await FileSystemLegacy.getInfoAsync(copiedUri).catch(
-                () => null,
-              );
-              if (
-                info &&
-                info.exists &&
-                "size" in info &&
-                typeof info.size === "number"
-              ) {
-                size = info.size;
-              }
-            }
-            return {
-              uri: copiedUri,
-              size,
-              fileName: resolvedName,
-            };
-          },
+          try: () => copyAndMeasureFile(sourceUri, target.uri, resolvedName),
           catch: (cause) =>
             new FileSystemError({
               operation: "saveToDevice",
@@ -849,29 +825,10 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
           getExportDirectory(),
           "saveToDocuments",
         );
-        const resolvedName = sanitizeFileName(fileName);
+        const resolvedName = sanitizeAsciiFileName(fileName);
         const target = new File(exportDir, resolvedName);
         return yield* Effect.tryPromise({
-          try: async () => {
-            const copiedUri = await copyFileResilient(sourceUri, target.uri);
-            const finalFile = new File(copiedUri);
-            let size = 0;
-            try {
-              size = finalFile.exists ? finalFile.size : 0;
-            } catch {
-              const info = await FileSystemLegacy.getInfoAsync(copiedUri).catch(
-                () => null,
-              );
-              if (info && info.exists && "size" in info && typeof info.size === "number") {
-                size = info.size;
-              }
-            }
-            return {
-              uri: copiedUri,
-              size,
-              fileName: resolvedName,
-            };
-          },
+          try: () => copyAndMeasureFile(sourceUri, target.uri, resolvedName),
           catch: (cause) =>
             new FileSystemError({
               operation: "saveToDocuments",

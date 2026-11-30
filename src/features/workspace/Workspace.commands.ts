@@ -20,6 +20,7 @@ import {
   SettingsService,
 } from "../../core/SettingsLayer";
 import { publishUShareHandoff } from "../../core/UShareHandoff";
+import { formatCauseMessage } from "../../utils/formatters";
 import { detectFileType, extractExtension } from "../../utils/mimeDetector";
 import {
   ActionIdSchema,
@@ -569,12 +570,10 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
               }),
             onFailure: (error) =>
               WorkspaceMessage.FailedProcess({
-                reason:
-                  typeof error === "string"
-                    ? error
-                    : error instanceof Error
-                      ? error.message
-                      : "Conversion failed on device.",
+                reason: formatCauseMessage(
+                  error,
+                  "Conversion failed on device.",
+                ),
               }),
           }),
         );

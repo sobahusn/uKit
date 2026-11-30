@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useCallback } from "react";
+import { useCallback } from "react";
 import { EffectNativeMount } from "../../core/EffectUiRuntime";
 import type { HomeEventsType } from "../../features/home/Home.schema";
 import { HomeComponent } from "../../features/home/Home.view";

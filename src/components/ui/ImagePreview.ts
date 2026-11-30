@@ -1,7 +1,7 @@
 import { Native } from "@effect/ui-native";
 
 const imageElement = Native.defineView(
-  () => new Native.Element<any, never, object, "ukit-image">("ukit-image"),
+  () => new Native.Element<never, never, object, "ukit-image">("ukit-image"),
   { viewName: "RCTImageView" },
 );
 

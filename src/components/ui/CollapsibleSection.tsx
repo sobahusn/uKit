@@ -13,7 +13,7 @@ export interface CollapsibleSectionHostProps {
   readonly children: React.ReactNode;
 }
 
-const COLLAPSE_DURATION_MS = 220;
+const COLLAPSE_DURATION_MS = 130;
 
 export function CollapsibleSectionHost({
   expanded,

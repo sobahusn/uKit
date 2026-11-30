@@ -6,6 +6,7 @@ import {
   m3Button,
   m3Card,
   m3Chip,
+  m3ErrorBanner,
   m3FileQueue,
   m3ImageCropper,
   m3PreviewViewer,
@@ -18,14 +19,8 @@ import {
 import { parseSelectedPages } from "../../core/EnginesLayer";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
-import {
-  type AppTheme,
-  formatBytes,
-  formatSizeDeltaPercent,
-  getTheme,
-  layout,
-  makeTypography,
-} from "../../theme/themes";
+import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
+import { formatBytes, formatSizeDeltaPercent } from "../../utils/formatters";
 import type { UkitActionId } from "../../utils/mimeDetector";
 import {
   InspectExifCommand,
@@ -1543,47 +1538,13 @@ export const WorkspaceComponent = WorkspaceDef.make({
               ),
 
             // Error banner
-            model.errorMessage !== null
-              ? h.view
-                  .style({
-                    marginHorizontal: layout.screenPaddingH,
-                    marginTop: 12,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderRadius: layout.radiusMd,
-                    backgroundColor: theme.colors.status.dangerSoft,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                  })
-                  .children(
-                    h.text
-                      .style({
-                        flex: 1,
-                        fontSize: 13,
-                        color: theme.colors.status.danger,
-                      })
-                      .children(model.errorMessage),
-                    h.view
-                      .style({
-                        width: 30,
-                        height: 30,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", "Dismiss error")
-                      .on("press", WorkspaceMessage.DismissedError())
-                      .children(
-                        ukitIcon(h, {
-                          name: "X",
-                          size: 16,
-                          color: theme.colors.status.danger,
-                        }),
-                      ),
-                  )
-              : null,
+            m3ErrorBanner(h, {
+              message: model.errorMessage,
+              onDismiss: WorkspaceMessage.DismissedError(),
+              theme,
+              marginHorizontal: layout.screenPaddingH,
+              marginTop: 12,
+            }),
 
             // Body Scroll
             h.scroll
@@ -1776,13 +1737,13 @@ export const WorkspaceComponent = WorkspaceDef.make({
                   )
               : null,
 
-            // Top-anchored smooth status toast pill (auto-dismisses after 1.8s)
+            // Top-anchored smooth status toast pill (auto-dismisses after 1.1s)
             m3StatusToastPill(h, {
               revision: model.statusRevision,
               label: model.statusNotice,
               placement: "top-overlay",
               icon: "CheckCircle2",
-              durationMs: 1800,
+              durationMs: 1100,
               topOffset: 10,
               theme,
             }),

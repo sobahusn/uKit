@@ -15,6 +15,7 @@ export {
   type M3ButtonOptions,
 } from "./Button";
 export { type CardTone, m3Card, type M3CardOptions } from "./Card";
+export { m3ErrorBanner, type M3ErrorBannerOptions } from "./ErrorBanner";
 export { type UkitIconName, ukitIcon } from "./Icon";
 export { ukitImage } from "./ImagePreview";
 export {

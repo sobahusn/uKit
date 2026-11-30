@@ -1,4 +1,3 @@
-import React from "react";
 import { EffectNativeMount } from "../../core/EffectUiRuntime";
 import { UShareComponent } from "../../features/ushare/UShare.view";
 

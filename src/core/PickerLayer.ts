@@ -3,6 +3,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
+import { sanitizeAsciiFileName } from "../utils/pathSanitizer";
 
 export class PickerCanceledError extends Data.TaggedError(
   "PickerCanceledError",
@@ -68,12 +69,6 @@ function extractFileNameFromUri(uri: string, fallback: string): string {
   return segment && segment.length > 0 ? segment : fallback;
 }
 
-function sanitizePickedFileName(fileName: string): string {
-  const trimmed = fileName.trim();
-  const base = trimmed.length > 0 ? trimmed : "document";
-  return base.replace(/[^a-zA-Z0-9._-]/g, "_");
-}
-
 function buildPickedUriCandidates(rawUri: string): readonly string[] {
   const list: string[] = [rawUri];
   try {
@@ -102,7 +97,7 @@ async function stabilizePickedUri(
     if (!workDir.exists) {
       workDir.create({ intermediates: true, idempotent: true });
     }
-    const targetName = `picked-${Date.now()}-${index}-${sanitizePickedFileName(fileName)}`;
+    const targetName = `picked-${Date.now()}-${index}-${sanitizeAsciiFileName(fileName, "document")}`;
     const targetFile = new File(workDir, targetName);
 
     for (const candidate of buildPickedUriCandidates(sourceUri)) {

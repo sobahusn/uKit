@@ -60,7 +60,7 @@ export type UkitIconName =
   | "FolderPlus";
 
 const iconElement = Native.defineView(
-  () => new Native.Element<any, never, object, "ukit-icon">("ukit-icon"),
+  () => new Native.Element<never, never, object, "ukit-icon">("ukit-icon"),
   { viewName: "RCTView" },
 );
 

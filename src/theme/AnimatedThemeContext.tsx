@@ -19,7 +19,7 @@ import {
   type ThemeColorToken,
 } from "./themes";
 
-export const THEME_TRANSITION_DURATION_MS = 240;
+export const THEME_TRANSITION_DURATION_MS = 130;
 
 export type AnimatedThemeColorMap = Readonly<
   Record<ThemeColorToken, SharedValue<string>>

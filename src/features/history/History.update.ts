@@ -1,7 +1,7 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
-import { formatBytes } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
