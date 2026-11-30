@@ -35,6 +35,8 @@
       }
     },
     "android": {
+      "package": "com.sobahusn.ukit",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -43,12 +45,17 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.CHANGE_WIFI_MULTICAST_STATE",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         "android.permission.WAKE_LOCK",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.ACCESS_WIFI_STATE",
-        "android.permission.CHANGE_WIFI_MULTICAST_STATE"
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "intentFilters": [
         {
@@ -96,10 +103,26 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sharing",
       "expo-router",
-      "expo-web-browser",
       "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow uKit Mobile to access your camera to scan documents and capture photos offline.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow uKit Mobile to access your photo library for offline image and PDF conversion.",
+          "cameraPermission": "Allow uKit Mobile to capture photos for offline scanning and conversion.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker",
+      "expo-sharing",
+      "expo-web-browser",
       "expo-task-manager",
       "expo-background-fetch"
     ]
