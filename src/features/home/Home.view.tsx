@@ -351,36 +351,74 @@ export const HomeComponent = HomeDef.make({
                   ),
                 h.view
                   .style({
-                    minHeight: 38,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: layout.radiusPill,
-                    borderWidth: layout.borderWidth,
-                    borderColor: theme.colors.border.subtle,
-                    backgroundColor: theme.colors.bg.surface,
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 6,
+                    gap: 8,
                   })
-                  .prop("role", "button")
-                  .prop("accessibilityLabel", "Account and theme settings")
-                  .on("press", HomeMessage.ClickedProfileChip())
                   .children(
-                    ukitIcon(h, {
-                      name: "User",
-                      size: 15,
-                      color:
-                        model.authUser !== null
-                          ? theme.colors.accent.primary
-                          : theme.colors.ink.secondary,
-                    }),
-                    h.text
+                    h.view
                       .style({
-                        ...typo.bodyMuted,
-                        fontWeight: "600",
-                        color: theme.colors.ink.primary,
+                        minHeight: 38,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: layout.radiusPill,
+                        borderWidth: layout.borderWidth,
+                        borderColor: theme.colors.border.subtle,
+                        backgroundColor: theme.colors.bg.tonal,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
                       })
-                      .children(firstName),
+                      .prop("role", "button")
+                      .prop("accessibilityLabel", "Open uShare LAN transfer")
+                      .on("press", HomeMessage.RequestedOpenUShare())
+                      .children(
+                        ukitIcon(h, {
+                          name: "Radio",
+                          size: 14,
+                          color: theme.colors.accent.primary,
+                        }),
+                        h.text
+                          .style({
+                            ...typo.bodyMuted,
+                            fontWeight: "600",
+                            color: theme.colors.accent.primary,
+                          })
+                          .children("uShare"),
+                      ),
+                    h.view
+                      .style({
+                        minHeight: 38,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: layout.radiusPill,
+                        borderWidth: layout.borderWidth,
+                        borderColor: theme.colors.border.subtle,
+                        backgroundColor: theme.colors.bg.surface,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                      })
+                      .prop("role", "button")
+                      .prop("accessibilityLabel", "Account and theme settings")
+                      .on("press", HomeMessage.ClickedProfileChip())
+                      .children(
+                        ukitIcon(h, {
+                          name: "User",
+                          size: 15,
+                          color:
+                            model.authUser !== null
+                              ? theme.colors.accent.primary
+                              : theme.colors.ink.secondary,
+                        }),
+                        h.text
+                          .style({
+                            ...typo.bodyMuted,
+                            fontWeight: "600",
+                            color: theme.colors.ink.primary,
+                          })
+                          .children(firstName),
+                      ),
                   ),
               ),
 

@@ -1,11 +1,11 @@
 import { Command } from "@effect/ui";
-import * as Clipboard from "expo-clipboard";
 import { Directory } from "expo-file-system";
-import { Effect, Schema } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { triggerLightHaptic, triggerSuccessHaptic } from "../../core/Haptics";
 import { PickerService } from "../../core/PickerLayer";
 import { BackgroundTransferService } from "../../core/transfer/BackgroundTransferLayer";
 import { DiscoveryService } from "../../core/transfer/DiscoveryLayer";
+import { checkLanSocketAvailability } from "../../core/transfer/NativeTransferBridge";
 import {
   buildLocalDeviceInfo,
   DeviceOsSchema,
@@ -13,6 +13,7 @@ import {
   isValidTransferPin,
   type PeerDevice,
   type SenderPeerInfo,
+  type TransferProtocolScheme,
   TransferProtocolSchemeSchema,
   USHARE_PORT,
   sanitizeCrossOsFileName,
@@ -27,11 +28,47 @@ import { detectFileType } from "../../utils/mimeDetector";
 import {
   DiscoveredPeerItemSchema,
   FavoritePeerItemSchema,
+  type LanEngineStatus,
   QueuedTransferItemSchema,
   type QueuedTransferItem,
   SendModeSchema,
   UShareMessage,
 } from "./UShare.schema";
+
+export interface UShareRuntimeStatusEvent {
+  readonly localIp: string | null;
+  readonly localPort: number;
+  readonly localProtocol: TransferProtocolScheme;
+  readonly localFingerprint: string;
+  readonly availableDiskBytes: number;
+  readonly lanStatus: LanEngineStatus;
+  readonly lanStatusMessage: string | null;
+  readonly serverRunning: boolean;
+  readonly multicastBlocked: boolean;
+}
+
+const runtimeStatusListeners = new Set<
+  (event: UShareRuntimeStatusEvent) => void
+>();
+
+function publishRuntimeStatus(event: UShareRuntimeStatusEvent): void {
+  for (const listener of runtimeStatusListeners) {
+    listener(event);
+  }
+}
+
+export const uShareRuntimeStatusStream: Stream.Stream<UShareRuntimeStatusEvent> =
+  Stream.callback<UShareRuntimeStatusEvent>((queue) =>
+    Effect.sync(() => {
+      const listener = (event: UShareRuntimeStatusEvent) => {
+        Queue.offerUnsafe(queue, event);
+      };
+      runtimeStatusListeners.add(listener);
+      return Effect.sync(() => {
+        runtimeStatusListeners.delete(listener);
+      });
+    }),
+  );
 
 async function collectDirectoryFilesRecursively(
   dir: Directory,
@@ -101,55 +138,130 @@ export class InitializeUShareCommand extends Command.Service<InitializeUShareCom
             requiresPin: pinEnabled && isValidTransferPin(pinCode),
           });
 
-          const startRes = yield* server.startServer(baseInfo, {
-            port: USHARE_PORT,
-            ...(pinEnabled && isValidTransferPin(pinCode) ? { pin: pinCode } : {}),
-            autoAccept: false,
-            quickSaveFavorites,
-            autoCopyClipboard,
-            enableTls: true,
-          });
-
-          const advertisedInfo = {
-            ...baseInfo,
-            port: startRes.port,
-            protocol: startRes.protocol,
-            fingerprint: startRes.fingerprint,
-          };
-
-          const localIpOption = yield* discovery.getLocalLanIp.pipe(
-            Effect.map((ip) => ip as string | null),
-            Effect.catch(() => Effect.succeed(null)),
-          );
-
-          let multicastBlocked = localIpOption === null;
-          if (!multicastBlocked) {
-            const mcastExit = yield* discovery
-              .startMulticastDiscovery(advertisedInfo)
-              .pipe(
-                Effect.map(() => false),
-                Effect.catch(() => Effect.succeed(true)),
-              );
-            multicastBlocked = mcastExit;
-          }
-
           const availableDiskBytes = yield* getFreeDiskBytes.pipe(
             Effect.catch(() => Effect.succeed(0)),
           );
-          const favorites = yield* server.loadFavoritePeers;
+          const favorites = yield* server.loadFavoritePeers.pipe(
+            Effect.catch(() => Effect.succeed([])),
+          );
           const handoff = consumePendingUShareHandoff();
 
+          // Fork heavy TLS keygen, TCP listen, and UDP multicast setup in a detached
+          // daemon after yielding so navigation transitions & initial UI render never block.
+          yield* Effect.forkDetach(
+            Effect.gen(function* () {
+              yield* Effect.sleep("30 millis");
+
+              const availability = yield* Effect.promise(() =>
+                checkLanSocketAvailability(),
+              );
+              if (!availability.available) {
+                publishRuntimeStatus({
+                  localIp: null,
+                  localPort: USHARE_PORT,
+                  localProtocol: "https",
+                  localFingerprint: "",
+                  availableDiskBytes,
+                  lanStatus: "dev-build-required",
+                  lanStatusMessage:
+                    availability.message ??
+                    "Development Build Required for LAN Sockets",
+                  serverRunning: false,
+                  multicastBlocked: true,
+                });
+                return;
+              }
+
+              const startRes = yield* server.startServer(baseInfo, {
+                port: USHARE_PORT,
+                ...(pinEnabled && isValidTransferPin(pinCode)
+                  ? { pin: pinCode }
+                  : {}),
+                autoAccept: false,
+                quickSaveFavorites,
+                autoCopyClipboard,
+                enableTls: true,
+              });
+
+              const advertisedInfo = {
+                ...baseInfo,
+                port: startRes.port,
+                protocol: startRes.protocol,
+                fingerprint: startRes.fingerprint,
+              };
+
+              const localIpOption = yield* discovery.getLocalLanIp.pipe(
+                Effect.map((ip) => ip as string | null),
+                Effect.catch(() => Effect.succeed(null)),
+              );
+
+              let multicastBlocked = localIpOption === null;
+              if (!multicastBlocked) {
+                const mcastBlocked = yield* discovery
+                  .startMulticastDiscovery(advertisedInfo)
+                  .pipe(
+                    Effect.map(() => false),
+                    Effect.catch(() => Effect.succeed(true)),
+                  );
+                multicastBlocked = mcastBlocked;
+              }
+
+              publishRuntimeStatus({
+                localIp: localIpOption,
+                localPort: startRes.port,
+                localProtocol: startRes.protocol,
+                localFingerprint: startRes.fingerprint,
+                availableDiskBytes,
+                lanStatus: "ready",
+                lanStatusMessage: null,
+                serverRunning: true,
+                multicastBlocked,
+              });
+            }).pipe(
+              Effect.catch((error) =>
+                Effect.sync(() => {
+                  const message =
+                    error !== null &&
+                    typeof error === "object" &&
+                    "message" in error
+                      ? String(error.message)
+                      : String(error);
+                  const isDevBuildMissing =
+                    message.includes("Development Build Required") ||
+                    message.includes("native-sockets-unavailable");
+                  publishRuntimeStatus({
+                    localIp: null,
+                    localPort: USHARE_PORT,
+                    localProtocol: "https",
+                    localFingerprint: "",
+                    availableDiskBytes,
+                    lanStatus: isDevBuildMissing
+                      ? "dev-build-required"
+                      : "error",
+                    lanStatusMessage: isDevBuildMissing
+                      ? "Development Build Required for LAN Sockets"
+                      : message,
+                    serverRunning: false,
+                    multicastBlocked: true,
+                  });
+                }),
+              ),
+            ),
+          );
+
           return UShareMessage.SucceededInitialize({
-            localAlias: advertisedInfo.alias,
-            localOs: advertisedInfo.os,
-            localDeviceModel: advertisedInfo.deviceModel,
-            localIp: localIpOption,
-            localPort: startRes.port,
-            localProtocol: startRes.protocol,
-            localFingerprint: startRes.fingerprint,
+            localAlias: baseInfo.alias,
+            localOs: baseInfo.os,
+            localDeviceModel: baseInfo.deviceModel,
+            localIp: null,
+            localPort: USHARE_PORT,
+            localProtocol: "https",
+            localFingerprint: baseInfo.fingerprint,
             availableDiskBytes,
-            serverRunning: true,
-            multicastBlocked,
+            lanStatus: "starting",
+            lanStatusMessage: null,
+            serverRunning: false,
+            multicastBlocked: false,
             favorites: [...favorites],
             handoffMode: handoff ? handoff.mode : null,
             handoffItems: handoff
@@ -158,11 +270,15 @@ export class InitializeUShareCommand extends Command.Service<InitializeUShareCom
             handoffText: handoff?.text ?? null,
           });
         }).pipe(
-          Effect.catch((error) =>
+          Effect.catch((error: unknown) =>
             Effect.succeed(
               UShareMessage.FailedInitialize({
                 reason:
-                  "message" in error ? String(error.message) : String(error),
+                  error !== null &&
+                  typeof error === "object" &&
+                  "message" in error
+                    ? String((error as { readonly message: unknown }).message)
+                    : String(error),
               }),
             ),
           ),
@@ -200,6 +316,12 @@ export class ApplyServerPolicyCommand extends Command.Service<ApplyServerPolicyC
         autoCopyClipboard,
       }) =>
         Effect.gen(function* () {
+          const availability = yield* Effect.promise(() =>
+            checkLanSocketAvailability(),
+          );
+          if (!availability.available) {
+            return UShareMessage.AppliedServerPolicy();
+          }
           const baseInfo = buildLocalDeviceInfo({
             alias: localAlias || generateRandomDeviceAlias(),
             fingerprint: localFingerprint,
@@ -629,7 +751,7 @@ export class ToggleFavoritePeerCommand extends Command.Service<ToggleFavoritePee
           yield* Effect.sync(() => {
             void triggerLightHaptic();
           });
-          return UShareMessage.FavoritesUpdated({ favorites: [...next] });
+          return UShareMessage.SucceededToggleFavorite({ favorites: [...next] });
         });
     }),
   );
@@ -645,7 +767,8 @@ export class CopyTextToClipboardCommand extends Command.Service<CopyTextToClipbo
   static readonly layer = this.toLayer(
     Effect.sync(() => ({ text }) =>
       Effect.promise(async () => {
-        await Clipboard.setStringAsync(text);
+        const clipboardMod = await import("expo-clipboard");
+        await clipboardMod.setStringAsync(text);
         void triggerLightHaptic();
         return UShareMessage.SucceededCopyText();
       }),

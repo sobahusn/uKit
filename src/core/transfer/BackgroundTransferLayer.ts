@@ -165,8 +165,6 @@ export function ensureBackgroundTaskDefined(): boolean {
   }
 }
 
-ensureBackgroundTaskDefined();
-
 function getNativeForegroundBridge(): NativeForegroundServiceBridge | null {
   try {
     const modules = NativeModules as Record<string, unknown> | undefined;

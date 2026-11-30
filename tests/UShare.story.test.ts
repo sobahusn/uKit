@@ -164,6 +164,8 @@ const INIT_SUCCESS = UShareMessage.SucceededInitialize({
   localProtocol: "https",
   localFingerprint: "AA".repeat(32),
   availableDiskBytes: 8_000_000_000,
+  lanStatus: "ready",
+  lanStatusMessage: null,
   serverRunning: true,
   multicastBlocked: false,
   favorites: [],
@@ -173,6 +175,65 @@ const INIT_SUCCESS = UShareMessage.SucceededInitialize({
 });
 
 describe("UShareComponent story", () => {
+  it("mounts immediately in idle/starting state and degrades gracefully when native LAN sockets are missing", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(UShareComponent, {});
+
+      // Before init resolves, screen renders immediately with local identity
+      expect(s.model.lanStatus).toBe("starting");
+      expect(s.model.localAlias.length).toBeGreaterThan(0);
+
+      // Duplicate refresh while starting must NOT re-trigger InitializeUShareCommand (prevents loops)
+      s.send(UShareMessage.RequestedInitialize());
+
+      s.expectExact(InitializeUShareCommand).resolve(
+        InitializeUShareCommand,
+        UShareMessage.SucceededInitialize({
+          localAlias: "Amber Falcon",
+          localOs: "android",
+          localDeviceModel: "Pixel 9",
+          localIp: null,
+          localPort: 53317,
+          localProtocol: "https",
+          localFingerprint: "init-pending",
+          availableDiskBytes: 8_000_000_000,
+          lanStatus: "starting",
+          lanStatusMessage: null,
+          serverRunning: false,
+          multicastBlocked: false,
+          favorites: [],
+          handoffMode: null,
+          handoffItems: [],
+          handoffText: null,
+        }),
+      );
+
+      // Background forkDaemon emits Expo Go / missing dev build status cleanly
+      s.send(
+        UShareMessage.RuntimeStatusUpdated({
+          localIp: null,
+          localPort: 53317,
+          localProtocol: "https",
+          localFingerprint: "",
+          availableDiskBytes: 8_000_000_000,
+          lanStatus: "dev-build-required",
+          lanStatusMessage: "Development Build Required for LAN Sockets",
+          serverRunning: false,
+          multicastBlocked: true,
+        }),
+      );
+      expect(s.model.lanStatus).toBe("dev-build-required");
+      expect(s.model.lanStatusMessage).toBe(
+        "Development Build Required for LAN Sockets",
+      );
+      expect(s.model.serverRunning).toBe(false);
+
+      // Policy toggles in dev-build-required mode do not invoke socket restart commands
+      s.send(UShareMessage.ToggledPinEnabled({ enabled: true }));
+      expect(s.model.pinEnabled).toBe(true);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
   it("drives Request -> Accepted -> Uploading -> Finished lifecycle cleanly", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(UShareComponent, {});

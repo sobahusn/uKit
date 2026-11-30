@@ -13,7 +13,7 @@ export default function HomeTabScreen() {
       if (event._tag === "RequestedOpenSettings") {
         router.navigate("/settings");
       } else if (event._tag === "RequestedOpenUShare") {
-        router.navigate("/ushare");
+        router.push("/(tabs)/ushare");
       }
     },
     [router],

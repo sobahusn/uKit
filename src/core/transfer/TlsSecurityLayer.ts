@@ -1,9 +1,13 @@
 import { Context, Effect, Layer } from "effect";
 import * as Crypto from "expo-crypto";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
-import forge from "node-forge";
-import TcpSocket from "react-native-tcp-socket";
+import type forge from "node-forge";
 import type TLSSocket from "react-native-tcp-socket/lib/types/TLSSocket";
+import {
+  getLoadedNodeForgeSync,
+  loadNodeForgeModule,
+  loadTcpSocketModule,
+} from "./NativeTransferBridge";
 import { CertificateMismatchError } from "./TransferProtocol.schema";
 
 const DEFAULT_TLS_CONNECT_TIMEOUT_MS = 5_000;
@@ -44,7 +48,11 @@ export function formatFingerprintColonHex(fingerprint: string): string {
  * Computes normalized SHA-256 hex digest from a binary DER byte string.
  */
 export function computeDerCertificateFingerprint(derBytes: string): string {
-  const md = forge.md.sha256.create();
+  const forgeLib = getLoadedNodeForgeSync();
+  if (forgeLib === null) {
+    throw new Error("Crypto module has not finished initializing yet.");
+  }
+  const md = forgeLib.md.sha256.create();
   md.update(derBytes, "raw");
   return md.digest().toHex().toUpperCase();
 }
@@ -53,8 +61,14 @@ export function computeDerCertificateFingerprint(derBytes: string): string {
  * Parses an X.509 PEM certificate and computes its normalized SHA-256 fingerprint.
  */
 export function computePemCertificateFingerprint(certPem: string): string {
-  const cert = forge.pki.certificateFromPem(certPem);
-  const derBytes = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+  const forgeLib = getLoadedNodeForgeSync();
+  if (forgeLib === null) {
+    throw new Error("Crypto module has not finished initializing yet.");
+  }
+  const cert = forgeLib.pki.certificateFromPem(certPem);
+  const derBytes = forgeLib.asn1
+    .toDer(forgeLib.pki.certificateToAsn1(cert))
+    .getBytes();
   return computeDerCertificateFingerprint(derBytes);
 }
 
@@ -74,15 +88,17 @@ function forgeBinaryStringToUint8(binary: string): Uint8Array {
   return bytes;
 }
 
-function seedForgePrngSync(): void {
+function seedForgePrngSync(forgeLib: typeof forge): void {
   try {
     const entropy = Crypto.getRandomBytes(32);
-    const prng = forge.random as unknown as {
+    const prng = forgeLib.random as unknown as {
       seedFileSync?: (needed: number) => string;
       collect?: (bytes: string) => void;
     };
     prng.seedFileSync = (needed: number) =>
-      uint8ToForgeBinaryString(Crypto.getRandomBytes(Math.min(1024, Math.max(1, needed))));
+      uint8ToForgeBinaryString(
+        Crypto.getRandomBytes(Math.min(1024, Math.max(1, needed))),
+      );
     prng.collect?.(uint8ToForgeBinaryString(entropy));
   } catch {
     // Fallback if runtime provides native WebCrypto getRandomValues directly.
@@ -152,7 +168,10 @@ function persistPkcs12Keystore(sessionId: string, p12Bytes: Uint8Array): string 
 export async function generateEphemeralTlsIdentity(
   options?: GenerateTlsIdentityOptions,
 ): Promise<EphemeralTlsIdentity> {
-  seedForgePrngSync();
+  // Yield a frame before lazy crypto load + key generation so UI mounts uninterrupted.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const forgeLib = await loadNodeForgeModule();
+  seedForgePrngSync(forgeLib);
 
   const keyBits = options?.keyBits ?? 2048;
   const commonName = options?.commonName?.trim() || "uKit uShare Peer";
@@ -162,7 +181,7 @@ export async function generateEphemeralTlsIdentity(
     `tls-${nowMs.toString(36)}-${Math.floor(Math.random() * 1_000_000).toString(36)}`;
 
   const keys = await new Promise<forge.pki.rsa.KeyPair>((resolve, reject) => {
-    forge.pki.rsa.generateKeyPair({ bits: keyBits, workers: -1 }, (err, pair) => {
+    forgeLib.pki.rsa.generateKeyPair({ bits: keyBits }, (err, pair) => {
       if (err) {
         reject(err);
         return;
@@ -171,7 +190,7 @@ export async function generateEphemeralTlsIdentity(
     });
   });
 
-  const cert = forge.pki.createCertificate();
+  const cert = forgeLib.pki.createCertificate();
   cert.publicKey = keys.publicKey;
   cert.serialNumber = generatePositiveSerialHex();
   cert.validity.notBefore = new Date(nowMs - CLOCK_SKEW_LEEWAY_MS);
@@ -214,20 +233,22 @@ export async function generateEphemeralTlsIdentity(
     },
   ]);
 
-  cert.sign(keys.privateKey, forge.md.sha256.create());
+  cert.sign(keys.privateKey, forgeLib.md.sha256.create());
 
-  const derBytes = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+  const derBytes = forgeLib.asn1
+    .toDer(forgeLib.pki.certificateToAsn1(cert))
+    .getBytes();
   const fingerprint = computeDerCertificateFingerprint(derBytes);
   const formattedFingerprint = formatFingerprintColonHex(fingerprint);
-  const certPem = forge.pki.certificateToPem(cert);
-  const privateKeyPem = forge.pki.privateKeyToPem(keys.privateKey);
+  const certPem = forgeLib.pki.certificateToPem(cert);
+  const privateKeyPem = forgeLib.pki.privateKeyToPem(keys.privateKey);
 
-  const p12Asn1 = forge.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], "", {
+  const p12Asn1 = forgeLib.pkcs12.toPkcs12Asn1(keys.privateKey, [cert], "", {
     algorithm: "3des",
     generateLocalKeyId: true,
     friendlyName: "ushare-ephemeral",
   });
-  const p12Der = forge.asn1.toDer(p12Asn1).getBytes();
+  const p12Der = forgeLib.asn1.toDer(p12Asn1).getBytes();
   const p12Bytes = forgeBinaryStringToUint8(p12Der);
   const keystoreUri = persistPkcs12Keystore(sessionId, p12Bytes);
 
@@ -293,7 +314,9 @@ export function extractSocketPeerFingerprint(peerCertInfo: unknown): string | nu
   }
   if (typeof raw === "string" && raw.length > 0) {
     try {
-      const der = forge.util.decode64(raw);
+      const forgeLib = getLoadedNodeForgeSync();
+      if (forgeLib === null) return null;
+      const der = forgeLib.util.decode64(raw);
       return computeDerCertificateFingerprint(der);
     } catch {
       return null;
@@ -356,8 +379,20 @@ export function connectPinnedTlsSocket(
   options: ConnectPinnedTlsOptions,
 ): Effect.Effect<TLSSocket, CertificateMismatchError> {
   return Effect.tryPromise({
-    try: () =>
-      new Promise<TLSSocket>((resolve, reject) => {
+    try: async () => {
+      const tcpSocket = await loadTcpSocketModule();
+      if (tcpSocket === null || typeof tcpSocket.connectTLS !== "function") {
+        throw new CertificateMismatchError({
+          peerIp: options.host,
+          expectedFingerprint: normalizeSha256Fingerprint(
+            options.expectedFingerprint,
+          ),
+          actualFingerprint: "UNAVAILABLE",
+          message: "Development Build Required for LAN Sockets",
+        });
+      }
+
+      return new Promise<TLSSocket>((resolve, reject) => {
         let settled = false;
         const timeoutMs = options.timeoutMs ?? DEFAULT_TLS_CONNECT_TIMEOUT_MS;
 
@@ -393,7 +428,7 @@ export function connectPinnedTlsSocket(
           ...(options.caCertPem !== undefined ? { ca: options.caCertPem } : {}),
         };
 
-        const socket = TcpSocket.connectTLS(tlsOptions, async () => {
+        const socket = tcpSocket.connectTLS(tlsOptions, async () => {
           if (settled) return;
           try {
             const peerCert = await Promise.resolve(socket.getPeerCertificate());
@@ -469,7 +504,8 @@ export function connectPinnedTlsSocket(
             }),
           );
         });
-      }),
+      });
+    },
     catch: (error) =>
       error instanceof CertificateMismatchError
         ? error

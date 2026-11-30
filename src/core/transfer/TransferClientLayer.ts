@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Queue, Result, Schema, Stream } from "effect";
 import { File, FileMode } from "expo-file-system";
-import TcpSocket from "react-native-tcp-socket";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
+import { loadTcpSocketModule } from "./NativeTransferBridge";
 import {
   connectPinnedTlsSocket,
   exchangeJsonOverPinnedTlsSocket,
@@ -68,11 +68,16 @@ export interface SendTransferResult {
   readonly bytesTransferred: number;
 }
 
-function connectPlainSocket(
+async function connectPlainSocket(
   host: string,
   port: number,
   timeoutMs = 5_000,
 ): Promise<Socket> {
+  const tcpSocket = await loadTcpSocketModule();
+  if (tcpSocket === null) {
+    throw new Error("Development Build Required for LAN Sockets");
+  }
+
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -86,7 +91,7 @@ function connectPlainSocket(
       reject(new Error(`TCP connection timed out to ${host}:${port}`));
     }, timeoutMs);
 
-    const sock = TcpSocket.createConnection({ host, port }, () => {
+    const sock = tcpSocket.createConnection({ host, port }, () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);

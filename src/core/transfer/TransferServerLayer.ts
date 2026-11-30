@@ -1,10 +1,9 @@
 import { Context, Effect, Layer, Queue, Result, Schema, Stream } from "effect";
-import * as Clipboard from "expo-clipboard";
 import { Directory, File, type FileHandle, FileMode, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
-import TcpSocket from "react-native-tcp-socket";
 import type Server from "react-native-tcp-socket/lib/types/Server";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
+import { loadTcpSocketModule } from "./NativeTransferBridge";
 import {
   type EphemeralTlsIdentity,
   generateEphemeralTlsIdentity,
@@ -1692,7 +1691,8 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
                 let copiedToClipboard = false;
                 if (activeOptions.autoCopyClipboard ?? true) {
                   try {
-                    await Clipboard.setStringAsync(resolvedTextContent);
+                    const clipboardMod = await import("expo-clipboard");
+                    await clipboardMod.setStringAsync(resolvedTextContent);
                     copiedToClipboard = true;
                   } catch {
                     copiedToClipboard = false;
@@ -1866,6 +1866,17 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
           yield* Effect.promise(() => loadFavoritesFromDiskAsync());
         }
 
+        const tcpSocket = yield* Effect.promise(() => loadTcpSocketModule());
+        if (tcpSocket === null) {
+          return yield* Effect.fail(
+            new TransferAbortedError({
+              sessionId: "server",
+              reason: "native-sockets-unavailable",
+              message: "Development Build Required for LAN Sockets",
+            }),
+          );
+        }
+
         const enableTls = options?.enableTls ?? true;
         let resolvedProtocol: TransferProtocolScheme = localInfo.protocol;
         let resolvedFingerprint = localInfo.fingerprint;
@@ -1907,17 +1918,33 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
           try: () =>
             new Promise<number>((resolve, reject) => {
               let settled = false;
+              const listenTimeout = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                try {
+                  server.close();
+                } catch {
+                  // Ignore cleanup error on timeout.
+                }
+                reject(
+                  new Error(
+                    `Timed out waiting for TCP socket listen on ${listenHost}:${listenPort}`,
+                  ),
+                );
+              }, 3_000);
+
               const server: Server =
                 tlsIdentity !== null
-                  ? TcpSocket.createTLSServer(
+                  ? tcpSocket.createTLSServer(
                       { keystore: { uri: tlsIdentity.keystoreUri } },
                       handleTcpConnection,
                     )
-                  : TcpSocket.createServer(handleTcpConnection);
+                  : tcpSocket.createServer(handleTcpConnection);
 
               server.on("error", (err: Error) => {
                 if (!settled) {
                   settled = true;
+                  clearTimeout(listenTimeout);
                   try {
                     server.close();
                   } catch {
@@ -1941,6 +1968,7 @@ export const TransferServerLive: Layer.Layer<TransferServerService> = Layer.effe
                   }
                   if (!settled) {
                     settled = true;
+                    clearTimeout(listenTimeout);
                     resolve(resolvedPort);
                   }
                 },

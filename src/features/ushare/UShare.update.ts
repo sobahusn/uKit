@@ -1,7 +1,13 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
-import { isValidTransferPin, USHARE_PORT } from "../../core/transfer/TransferProtocol.schema";
+import {
+  detectDeviceModel,
+  detectDeviceOs,
+  generateRandomDeviceAlias,
+  isValidTransferPin,
+  USHARE_PORT,
+} from "../../core/transfer/TransferProtocol.schema";
 import { formatBytes } from "../../theme/themes";
 import {
   ApplyServerPolicyCommand,
@@ -29,14 +35,16 @@ import {
 function makeInitialUShareModel(): UShareModelType {
   return {
     themeId: getCurrentThemeId(),
-    localAlias: "Local Device",
-    localOs: "android",
-    localDeviceModel: "Mobile Device",
+    localAlias: generateRandomDeviceAlias(),
+    localOs: detectDeviceOs(),
+    localDeviceModel: detectDeviceModel(),
     localIp: null,
     localPort: USHARE_PORT,
     localProtocol: "https",
     localFingerprint: "",
     availableDiskBytes: 0,
+    lanStatus: "starting",
+    lanStatusMessage: null,
     serverRunning: false,
     multicastBlocked: false,
     quickSaveFavorites: true,
@@ -192,15 +200,19 @@ export const updateUShare = UShareDef.update(($, message) =>
   UShareMessage.match(message, {
     ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
 
-    RequestedInitialize: () =>
-      $.evolve({ errorMessage: null }).run(
+    RequestedInitialize: () => {
+      if ($.model.lanStatus === "starting") {
+        return $.model;
+      }
+      return $.evolve({ lanStatus: "starting", lanStatusMessage: null, errorMessage: null }).run(
         InitializeUShareCommand.make({
           pinEnabled: $.model.pinEnabled,
           pinCode: $.model.pinCode,
           quickSaveFavorites: $.model.quickSaveFavorites,
           autoCopyClipboard: $.model.autoCopyClipboard,
         }),
-      ),
+      );
+    },
 
     SucceededInitialize: (payload) =>
       $.evolve({
@@ -212,6 +224,8 @@ export const updateUShare = UShareDef.update(($, message) =>
         localProtocol: payload.localProtocol,
         localFingerprint: payload.localFingerprint,
         availableDiskBytes: payload.availableDiskBytes,
+        lanStatus: payload.lanStatus,
+        lanStatusMessage: payload.lanStatusMessage,
         serverRunning: payload.serverRunning,
         multicastBlocked: payload.multicastBlocked,
         favorites: [...payload.favorites],
@@ -228,48 +242,78 @@ export const updateUShare = UShareDef.update(($, message) =>
           : {}),
       }),
 
-    FailedInitialize: ({ reason }) => $.evolve({ errorMessage: reason }),
-
-    ToggledQuickSave: ({ enabled }) =>
+    FailedInitialize: ({ reason }) =>
       $.evolve({
+        lanStatus: "error",
+        lanStatusMessage: reason,
+        errorMessage: reason,
+      }),
+
+    RuntimeStatusUpdated: (payload) =>
+      $.evolve({
+        localIp: payload.localIp,
+        localPort: payload.localPort,
+        localProtocol: payload.localProtocol,
+        localFingerprint: payload.localFingerprint,
+        availableDiskBytes: payload.availableDiskBytes,
+        lanStatus: payload.lanStatus,
+        lanStatusMessage: payload.lanStatusMessage,
+        serverRunning: payload.serverRunning,
+        multicastBlocked: payload.multicastBlocked,
+      }),
+
+    ToggledQuickSave: ({ enabled }) => {
+      const next = $.evolve({
         quickSaveFavorites: enabled,
         ...bumpToast($.model, enabled ? "Quick Save enabled" : "Quick Save disabled"),
-      }).run(
-        ApplyServerPolicyCommand.make({
-          localAlias: $.model.localAlias,
-          localFingerprint: $.model.localFingerprint,
-          localPort: $.model.localPort,
-          pinEnabled: $.model.pinEnabled,
-          pinCode: $.model.pinCode,
-          quickSaveFavorites: enabled,
-          autoCopyClipboard: $.model.autoCopyClipboard,
-        }),
-      ),
+      });
+      return $.model.lanStatus === "ready"
+        ? next.run(
+            ApplyServerPolicyCommand.make({
+              localAlias: $.model.localAlias,
+              localFingerprint: $.model.localFingerprint,
+              localPort: $.model.localPort,
+              pinEnabled: $.model.pinEnabled,
+              pinCode: $.model.pinCode,
+              quickSaveFavorites: enabled,
+              autoCopyClipboard: $.model.autoCopyClipboard,
+            }),
+          )
+        : next;
+    },
 
-    ToggledPinEnabled: ({ enabled }) =>
-      $.evolve({
+    ToggledPinEnabled: ({ enabled }) => {
+      const next = $.evolve({
         pinEnabled: enabled,
         errorMessage: null,
         ...bumpToast(
           $.model,
           enabled ? `PIN lock enabled (${$.model.pinCode})` : "PIN lock disabled",
         ),
-      }).run(
-        ApplyServerPolicyCommand.make({
-          localAlias: $.model.localAlias,
-          localFingerprint: $.model.localFingerprint,
-          localPort: $.model.localPort,
-          pinEnabled: enabled,
-          pinCode: $.model.pinCode,
-          quickSaveFavorites: $.model.quickSaveFavorites,
-          autoCopyClipboard: $.model.autoCopyClipboard,
-        }),
-      ),
+      });
+      return $.model.lanStatus === "ready"
+        ? next.run(
+            ApplyServerPolicyCommand.make({
+              localAlias: $.model.localAlias,
+              localFingerprint: $.model.localFingerprint,
+              localPort: $.model.localPort,
+              pinEnabled: enabled,
+              pinCode: $.model.pinCode,
+              quickSaveFavorites: $.model.quickSaveFavorites,
+              autoCopyClipboard: $.model.autoCopyClipboard,
+            }),
+          )
+        : next;
+    },
 
     UpdatedPinCode: ({ pin }) => {
       const digitsOnly = pin.replace(/[^0-9]/g, "").slice(0, 6);
       const next = $.evolve({ pinCode: digitsOnly, errorMessage: null });
-      if ($.model.pinEnabled && isValidTransferPin(digitsOnly)) {
+      if (
+        $.model.lanStatus === "ready" &&
+        $.model.pinEnabled &&
+        isValidTransferPin(digitsOnly)
+      ) {
         return next.run(
           ApplyServerPolicyCommand.make({
             localAlias: $.model.localAlias,
@@ -285,25 +329,29 @@ export const updateUShare = UShareDef.update(($, message) =>
       return next;
     },
 
-    ToggledAutoCopyClipboard: ({ enabled }) =>
-      $.evolve({
+    ToggledAutoCopyClipboard: ({ enabled }) => {
+      const next = $.evolve({
         autoCopyClipboard: enabled,
         ...bumpToast(
           $.model,
           enabled ? "Auto-copy clipboard on" : "Auto-copy clipboard off",
           "Copy",
         ),
-      }).run(
-        ApplyServerPolicyCommand.make({
-          localAlias: $.model.localAlias,
-          localFingerprint: $.model.localFingerprint,
-          localPort: $.model.localPort,
-          pinEnabled: $.model.pinEnabled,
-          pinCode: $.model.pinCode,
-          quickSaveFavorites: $.model.quickSaveFavorites,
-          autoCopyClipboard: enabled,
-        }),
-      ),
+      });
+      return $.model.lanStatus === "ready"
+        ? next.run(
+            ApplyServerPolicyCommand.make({
+              localAlias: $.model.localAlias,
+              localFingerprint: $.model.localFingerprint,
+              localPort: $.model.localPort,
+              pinEnabled: $.model.pinEnabled,
+              pinCode: $.model.pinCode,
+              quickSaveFavorites: $.model.quickSaveFavorites,
+              autoCopyClipboard: enabled,
+            }),
+          )
+        : next;
+    },
 
     AppliedServerPolicy: () => $.model,
     FailedServerPolicy: ({ reason }) => $.evolve({ errorMessage: reason }),
@@ -361,6 +409,17 @@ export const updateUShare = UShareDef.update(($, message) =>
     },
 
     FavoritesUpdated: ({ favorites }) => {
+      const favKeys = new Set(favorites.map((f) => f.fingerprint.toUpperCase()));
+      return $.evolve({
+        favorites: [...favorites],
+        peers: $.model.peers.map((peer) => ({
+          ...peer,
+          isFavorite: favKeys.has(peer.fingerprint.toUpperCase()),
+        })),
+      });
+    },
+
+    SucceededToggleFavorite: ({ favorites }) => {
       const favKeys = new Set(favorites.map((f) => f.fingerprint.toUpperCase()));
       return $.evolve({
         favorites: [...favorites],

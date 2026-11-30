@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Option, Queue, Result, Schema, Stream } from "effect";
 import * as Network from "expo-network";
-import UdpSockets from "react-native-udp";
 import type UdpSocket from "react-native-udp/lib/types/UdpSocket";
+import { loadUdpSocketModule } from "./NativeTransferBridge";
 import {
   connectPinnedTlsSocket,
   exchangeJsonOverPinnedTlsSocket,
@@ -389,19 +389,36 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
         const peerTtlMs = options?.peerTtlMs ?? DEFAULT_PEER_TTL_MS;
 
         yield* Effect.tryPromise({
-          try: () =>
-            new Promise<void>((resolve, reject) => {
+          try: async () => {
+            const udpSockets = await loadUdpSocketModule();
+            if (udpSockets === null) {
+              throw new MulticastBlockedError({
+                interfaceIp: localIp,
+                reason: "native-sockets-unavailable",
+                message: "Development Build Required for LAN Sockets",
+              });
+            }
+
+            return new Promise<void>((resolve, reject) => {
               let settled = false;
-              const socket = UdpSockets.createSocket({
+              const socket = udpSockets.createSocket({
                 type: "udp4",
                 reusePort: true,
               });
+
+              const startupTimeout = setTimeout(() => {
+                failStartup(
+                  "udp-bind-timeout",
+                  `Timed out waiting for UDP multicast socket on ${localIp}:${port}.`,
+                );
+              }, 3_000);
 
               const failStartup = (reason: string, message: string, cause?: unknown) => {
                 if (settled) {
                   return;
                 }
                 settled = true;
+                clearTimeout(startupTimeout);
                 try {
                   socket.close();
                 } catch {
@@ -513,6 +530,7 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
 
                 if (!settled) {
                   settled = true;
+                  clearTimeout(startupTimeout);
                   resolve();
                 }
               });
@@ -534,7 +552,8 @@ export const DiscoveryLive: Layer.Layer<DiscoveryService> = Layer.effect(
                   err,
                 );
               }
-            }),
+            });
+          },
           catch: (error) =>
             error instanceof MulticastBlockedError
               ? error

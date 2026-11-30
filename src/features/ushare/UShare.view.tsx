@@ -43,6 +43,7 @@ import {
   RespondIncomingCommand,
   SendFilesCommand,
   SendTextCommand,
+  uShareRuntimeStatusStream,
 } from "./UShare.commands";
 import { UShareMessage, type UShareModelType } from "./UShare.schema";
 import { initUShare, updateUShare, UShareDef } from "./UShare.update";
@@ -193,6 +194,13 @@ const UShareHandoffSub = Subscription.make(
         text: payload.text ?? null,
       }),
     ),
+  ),
+);
+
+const UShareRuntimeStatusSub = Subscription.make(
+  "ushare/runtimeStatus",
+  uShareRuntimeStatusStream.pipe(
+    Stream.map((status) => UShareMessage.RuntimeStatusUpdated(status)),
   ),
 );
 
@@ -459,6 +467,7 @@ export const UShareComponent = UShareDef.make({
     UShareReceivedTextSub,
     UShareSendProgressSub,
     UShareHandoffSub,
+    UShareRuntimeStatusSub,
   ],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
@@ -525,6 +534,43 @@ export const UShareComponent = UShareDef.make({
                 gap: 14,
               })
               .children(
+                // Native Socket Availability Banner (e.g. Expo Go)
+                model.lanStatus === "dev-build-required"
+                  ? m3Card(
+                      h,
+                      { theme, tone: "surface", padding: 14 },
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "flex-start",
+                          gap: 10,
+                        })
+                        .children(
+                          ukitIcon(h, {
+                            name: "ShieldAlert",
+                            size: 19,
+                            color: theme.colors.accent.primary,
+                          }),
+                          h.view.style({ flex: 1, gap: 4 }).children(
+                            h.text
+                              .style({ ...typo.bodyFileName, fontWeight: "700" })
+                              .children(
+                                model.lanStatusMessage ??
+                                  "Development Build Required for LAN Sockets",
+                              ),
+                            h.text
+                              .style({
+                                ...typo.bodyMuted,
+                                color: theme.colors.ink.secondary,
+                              })
+                              .children(
+                                "Expo Go does not include custom TCP/UDP sockets. Use an Expo Development Build to discover devices and stream files over Wi-Fi.",
+                              ),
+                          ),
+                        ),
+                    )
+                  : null,
+
                 // Error banner
                 model.errorMessage !== null
                   ? m3Card(
@@ -636,7 +682,11 @@ export const UShareComponent = UShareDef.make({
                                 .children(
                                   model.serverRunning
                                     ? model.localProtocol.toUpperCase()
-                                    : "OFFLINE",
+                                    : model.lanStatus === "starting"
+                                      ? "STARTING"
+                                      : model.lanStatus === "dev-build-required"
+                                        ? "EXPO GO"
+                                        : "OFFLINE",
                                 ),
                             ),
                         ),

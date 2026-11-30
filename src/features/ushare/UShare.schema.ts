@@ -89,6 +89,15 @@ export const UShareToastIconSchema = Schema.Literals([
   "Copy",
 ]);
 
+export const LanEngineStatusSchema = Schema.Literals([
+  "idle",
+  "starting",
+  "ready",
+  "dev-build-required",
+  "error",
+]);
+export type LanEngineStatus = typeof LanEngineStatusSchema.Type;
+
 export const UShareSessionSnapshotSchema = Schema.Struct({
   sessionId: Schema.String,
   senderAlias: Schema.String,
@@ -118,6 +127,8 @@ export const UShareModel = Schema.Struct({
   localProtocol: TransferProtocolSchemeSchema,
   localFingerprint: Schema.String,
   availableDiskBytes: Schema.Number,
+  lanStatus: LanEngineStatusSchema,
+  lanStatusMessage: Schema.NullOr(Schema.String),
   serverRunning: Schema.Boolean,
   multicastBlocked: Schema.Boolean,
   quickSaveFavorites: Schema.Boolean,
@@ -155,6 +166,8 @@ export const UShareMessage = UiSchema.TaggedEnum({
     localProtocol: TransferProtocolSchemeSchema,
     localFingerprint: Schema.String,
     availableDiskBytes: Schema.Number,
+    lanStatus: LanEngineStatusSchema,
+    lanStatusMessage: Schema.NullOr(Schema.String),
     serverRunning: Schema.Boolean,
     multicastBlocked: Schema.Boolean,
     favorites: Schema.Array(FavoritePeerItemSchema),
@@ -163,6 +176,17 @@ export const UShareMessage = UiSchema.TaggedEnum({
     handoffText: Schema.NullOr(Schema.String),
   },
   FailedInitialize: { reason: Schema.String },
+  RuntimeStatusUpdated: {
+    localIp: Schema.NullOr(Schema.String),
+    localPort: Schema.Number,
+    localProtocol: TransferProtocolSchemeSchema,
+    localFingerprint: Schema.String,
+    availableDiskBytes: Schema.Number,
+    lanStatus: LanEngineStatusSchema,
+    lanStatusMessage: Schema.NullOr(Schema.String),
+    serverRunning: Schema.Boolean,
+    multicastBlocked: Schema.Boolean,
+  },
 
   ToggledQuickSave: { enabled: Schema.Boolean },
   ToggledPinEnabled: { enabled: Schema.Boolean },
@@ -186,6 +210,7 @@ export const UShareMessage = UiSchema.TaggedEnum({
 
   PeersUpdated: { peers: Schema.Array(DiscoveredPeerItemSchema) },
   FavoritesUpdated: { favorites: Schema.Array(FavoritePeerItemSchema) },
+  SucceededToggleFavorite: { favorites: Schema.Array(FavoritePeerItemSchema) },
   ToggledFavoritePeer: {
     fingerprint: Schema.String,
     alias: Schema.String,
