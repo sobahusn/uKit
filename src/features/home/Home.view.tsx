@@ -62,12 +62,20 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "SPLIT",
   },
   {
+    action: "organize-pdf",
+    category: "PDF",
+    title: "Organize PDF",
+    description: "Reorder or remove pages visually",
+    icon: "LayoutGrid",
+    tag: "ORGANIZE",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
-    title: "Rotate & Organize",
+    title: "Rotate PDF",
     description: "Rotate pages 90°, 180°, or 270°",
     icon: "RotateCw",
-    tag: "ORGANIZE",
+    tag: "ROTATE",
   },
   {
     action: "pdf-watermark",

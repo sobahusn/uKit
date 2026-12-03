@@ -22,6 +22,7 @@ import { themeChangesStream } from "../../core/SettingsLayer";
 import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatSizeDeltaPercent } from "../../utils/formatters";
 import type { UkitActionId } from "../../utils/mimeDetector";
+import { renderOrganizePdfControls } from "./OrganizePdfView";
 import {
   InspectExifCommand,
   InspectPdfPagesCommand,
@@ -45,6 +46,7 @@ import { initWorkspace, updateWorkspace, WorkspaceDef } from "./Workspace.update
 const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "pdf-merge": "Merge PDF",
   "pdf-split": "Split PDF",
+  "organize-pdf": "Organize PDF",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -587,6 +589,9 @@ function renderToolControls(
           "Documents will be combined in queue order. Use the arrows above to reorder files.",
         );
 
+    case "organize-pdf":
+      return renderOrganizePdfControls(h, model, theme);
+
     case "markup-to-pdf":
       return h.text
         .style({ ...typo.bodyMuted })
@@ -715,7 +720,7 @@ function renderPreConversionPreview(
   const allPdfs =
     model.files.length > 0 &&
     model.files.every((file) => file.category === "pdf");
-  if (allPdfs) {
+  if (allPdfs && model.selectedAction !== "organize-pdf") {
     const isInspecting = h.isRunning(InspectPdfPagesCommand);
     const isSplitMode = model.selectedAction === "pdf-split";
     const selectedPages = parseSelectedPages(
@@ -1143,6 +1148,7 @@ function renderOutputSettingsCard(
     model.pdfPageCount,
     model.zipSummary,
     model.defaultMaxImageResolution,
+    model.organizePages.filter((p) => p.kept).length,
   );
 
   return m3Card(

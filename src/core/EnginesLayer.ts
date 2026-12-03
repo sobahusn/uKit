@@ -6,6 +6,7 @@ import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import PdfThumbnail from "react-native-pdf-thumbnail";
 import { formatCauseMessage } from "../utils/formatters";
+import { buildOrganizedPdfBytes } from "./pdf/organizePdf";
 import { detectFileType, extractExtension } from "../utils/mimeDetector";
 import {
   deduplicateArchiveName,
@@ -387,6 +388,12 @@ export interface EnginesServiceShape {
     pageRange: string,
     outputName?: string | undefined,
   ) => Effect.Effect<EngineOutput, PdfEngineError | InvalidPageRangeError>;
+
+  readonly organizePdf: (
+    uri: string,
+    keptPageIndices: readonly number[],
+    outputName?: string | undefined,
+  ) => Effect.Effect<EngineOutput, PdfEngineError>;
 
   readonly rotatePdf: (
     uri: string,
@@ -1433,6 +1440,33 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
               outputName ?? "extracted.pdf",
               "splitPdf",
               selectedIndices.length,
+            );
+          }),
+
+        organizePdf: (uri, keptPageIndices, outputName) =>
+          Effect.gen(function* () {
+            const bytes = yield* fs
+              .readBytes(uri)
+              .pipe(Effect.mapError((e) => mapFsToPdfError("organizePdf", e)));
+
+            const outBytes = yield* Effect.tryPromise({
+              try: () => buildOrganizedPdfBytes(bytes, keptPageIndices),
+              catch: (cause) =>
+                new PdfEngineError({
+                  operation: "organizePdf",
+                  message:
+                    cause instanceof Error
+                      ? cause.message
+                      : "Failed to organize PDF pages",
+                  cause,
+                }),
+            });
+
+            return yield* writePdfBytes(
+              outBytes,
+              outputName ?? "organized.pdf",
+              "organizePdf",
+              keptPageIndices.length,
             );
           }),
 

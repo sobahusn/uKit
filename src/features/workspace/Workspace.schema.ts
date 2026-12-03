@@ -18,6 +18,7 @@ export const FileCategorySchema = Schema.Literals([
 export const ActionIdSchema = Schema.Literals([
   "pdf-merge",
   "pdf-split",
+  "organize-pdf",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -105,6 +106,16 @@ export const PdfThumbnailItemSchema = Schema.Struct({
 });
 export type PdfThumbnailItem = typeof PdfThumbnailItemSchema.Type;
 
+export const OrganizePageItemSchema = Schema.Struct({
+  pageIndex: Schema.Number,
+  pageNumber: Schema.Number,
+  uri: Schema.NullOr(Schema.String),
+  width: Schema.Number,
+  height: Schema.Number,
+  kept: Schema.Boolean,
+});
+export type OrganizePageItem = typeof OrganizePageItemSchema.Type;
+
 export const ImageCropRectSchema = Schema.Struct({
   originX: Schema.Number,
   originY: Schema.Number,
@@ -155,6 +166,7 @@ export function resolveLockedOutputExtension(
   switch (action) {
     case "pdf-merge":
     case "pdf-split":
+    case "organize-pdf":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -195,6 +207,7 @@ export function estimateOutputSizeSummary(
   pdfPageCount: number | null,
   zipSummary: ZipSummary | null,
   defaultMaxImageResolution: "original" | "2048" | "1080" = "original",
+  organizeKeptCount?: number,
 ): { readonly bytes: number; readonly label: string; readonly isExact: boolean } {
   const totalInputBytes = files.reduce(
     (sum, file) => sum + Math.max(0, file.size),
@@ -225,6 +238,25 @@ export function estimateOutputSizeSummary(
         label: formatBytes(totalInputBytes),
         isExact: true,
       };
+    case "organize-pdf": {
+      const totalPages = pdfPageCount ?? 0;
+      const keptCount = organizeKeptCount ?? totalPages;
+      if (totalPages > 0) {
+        const ratio = Math.min(1, Math.max(0, keptCount) / totalPages);
+        const est =
+          keptCount <= 0 ? 0 : Math.max(1024, Math.round(totalInputBytes * ratio));
+        return {
+          bytes: est,
+          label: keptCount <= 0 ? "0 B" : `~${formatBytes(est)} (Est.)`,
+          isExact: false,
+        };
+      }
+      return {
+        bytes: totalInputBytes,
+        label: `~${formatBytes(totalInputBytes)} (Est.)`,
+        isExact: false,
+      };
+    }
     case "pdf-split": {
       const totalPages = pdfPageCount ?? 0;
       let ratio = 0.5;
@@ -346,6 +378,7 @@ export const WorkspaceModel = Schema.Struct({
   defaultFilenamePattern: Schema.Literals(["original", "ukit", "date"]),
   pdfPageCount: Schema.NullOr(Schema.Number),
   pdfThumbnails: Schema.Array(PdfThumbnailItemSchema),
+  organizePages: Schema.Array(OrganizePageItemSchema),
   inspectedPdfPage: Schema.NullOr(Schema.Number),
   inspectedImageIndex: Schema.NullOr(Schema.Number),
   exifSummary: Schema.NullOr(ExifSummarySchema),
@@ -385,6 +418,14 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   ToggledPreviewPage: { pageNumber: Schema.Number },
   ClickedSelectAllPages: {},
   ClickedClearPageSelection: {},
+  ReorderedOrganizePages: {
+    fromIndex: Schema.Number,
+    toIndex: Schema.Number,
+  },
+  ToggledOrganizePage: { pageIndex: Schema.Number },
+  ClickedOrganizeSelectAll: {},
+  ClickedOrganizeResetOrder: {},
+  ClickedOrganizeDeleteSelected: {},
   LoadedExifSummary: { summary: Schema.NullOr(ExifSummarySchema) },
   LoadedZipSummary: { summary: Schema.NullOr(ZipSummarySchema) },
   RemovedFile: { id: Schema.String },

@@ -114,6 +114,9 @@ export function suggestDefaultOutputName(
     case "pdf-split":
       base = `${stem}-split`;
       break;
+    case "organize-pdf":
+      base = `${stem}-organized`;
+      break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
       break;
@@ -168,6 +171,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     defaultFilenamePattern: "original",
     pdfPageCount: null,
     pdfThumbnails: [],
+    organizePages: [],
     inspectedPdfPage: null,
     inspectedImageIndex: null,
     exifSummary: null,
@@ -329,6 +333,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         selectedAction,
         pdfPageCount: allPdf ? $.model.pdfPageCount : null,
         pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
+        organizePages: allPdf ? [...$.model.organizePages] : [],
         inspectedPdfPage: null,
         inspectedImageIndex: null,
         exifSummary: null,
@@ -401,17 +406,27 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
               : [],
       }),
 
-    LoadedPdfPreview: ({ pageCount, thumbnails }) =>
-      $.evolve({
+    LoadedPdfPreview: ({ pageCount, thumbnails }) => {
+      const organizePages = thumbnails.map((thumb) => ({
+        pageIndex: thumb.pageNumber - 1,
+        pageNumber: thumb.pageNumber,
+        uri: thumb.uri,
+        width: thumb.width,
+        height: thumb.height,
+        kept: true,
+      }));
+      return $.evolve({
         pdfPageCount: pageCount,
         pdfThumbnails: [...thumbnails],
+        organizePages,
         inspectedPdfPage:
           $.model.inspectedPdfPage !== null &&
           pageCount !== null &&
           $.model.inspectedPdfPage <= pageCount
             ? $.model.inspectedPdfPage
             : null,
-      }),
+      });
+    },
 
     InspectedPdfPage: ({ pageNumber }) =>
       $.evolve({
@@ -466,6 +481,77 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         }),
       }),
 
+    ReorderedOrganizePages: ({ fromIndex, toIndex }) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= $.model.organizePages.length ||
+        toIndex >= $.model.organizePages.length
+      ) {
+        return $.model;
+      }
+      const next = [...$.model.organizePages];
+      const [moved] = next.splice(fromIndex, 1);
+      if (!moved) {
+        return $.model;
+      }
+      next.splice(toIndex, 0, moved);
+      return $.evolve({
+        organizePages: next,
+        errorMessage: null,
+      });
+    },
+
+    ToggledOrganizePage: ({ pageIndex }) =>
+      $.evolve({
+        organizePages: $.model.organizePages.map((item) =>
+          item.pageIndex === pageIndex ? { ...item, kept: !item.kept } : item,
+        ),
+        errorMessage: null,
+      }),
+
+    ClickedOrganizeSelectAll: () =>
+      $.evolve({
+        organizePages: $.model.organizePages.map((item) => ({
+          ...item,
+          kept: true,
+        })),
+        errorMessage: null,
+      }),
+
+    ClickedOrganizeResetOrder: () =>
+      $.evolve({
+        organizePages: $.model.pdfThumbnails.map((thumb) => ({
+          pageIndex: thumb.pageNumber - 1,
+          pageNumber: thumb.pageNumber,
+          uri: thumb.uri,
+          width: thumb.width,
+          height: thumb.height,
+          kept: true,
+        })),
+        errorMessage: null,
+      }),
+
+    ClickedOrganizeDeleteSelected: () => {
+      const keptPages = $.model.organizePages.filter((item) => item.kept);
+      if (keptPages.length === $.model.organizePages.length) {
+        return $.evolve({
+          statusNotice: "Tap the check icon on pages to mark them for removal",
+          statusRevision: $.model.statusRevision + 1,
+        });
+      }
+      if (keptPages.length === 0) {
+        return $.evolve({
+          errorMessage: "Keep at least one page in the PDF.",
+        });
+      }
+      return $.evolve({
+        organizePages: keptPages,
+        errorMessage: null,
+      });
+    },
+
     LoadedExifSummary: ({ summary }) =>
       $.evolve({ exifSummary: summary }),
 
@@ -492,6 +578,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         selectedAction,
         pdfPageCount: allPdf ? $.model.pdfPageCount : null,
         pdfThumbnails: allPdf ? [...$.model.pdfThumbnails] : [],
+        organizePages: allPdf ? [...$.model.organizePages] : [],
         inspectedPdfPage: null,
         inspectedImageIndex: null,
         exifSummary: null,
@@ -716,6 +803,20 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           errorMessage: "Enter text or a URL to generate a QR code.",
         });
       }
+      const organizeKeptIndices =
+        action === "organize-pdf"
+          ? $.model.organizePages
+              .filter((item) => item.kept)
+              .map((item) => item.pageIndex)
+          : undefined;
+      if (
+        action === "organize-pdf" &&
+        (!organizeKeptIndices || organizeKeptIndices.length === 0)
+      ) {
+        return $.evolve({
+          errorMessage: "Keep at least one page to organize the PDF.",
+        });
+      }
 
       const activeFileName =
         action === "qr-generate"
@@ -734,6 +835,9 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           files: $.model.files,
           params: $.model.params,
           maxResolution: $.model.defaultMaxImageResolution,
+          ...(organizeKeptIndices !== undefined
+            ? { organizePageIndices: organizeKeptIndices }
+            : {}),
         }),
       );
     },

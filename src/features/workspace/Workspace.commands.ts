@@ -297,6 +297,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
       maxResolution: Schema.optional(
         Schema.Literals(["original", "2048", "1080"]),
       ),
+      organizePageIndices: Schema.optional(Schema.Array(Schema.Number)),
     },
     success: WorkspaceMessage,
     mode: "switch",
@@ -308,7 +309,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
       const fs = yield* FileSystemService;
       const history = yield* HistoryService;
 
-      return ({ action, files, params, maxResolution }) =>
+      return ({ action, files, params, maxResolution, organizePageIndices }) =>
         Effect.gen(function* () {
           const maxDimension = resolveMaxDimensionPixels(maxResolution);
           let rawOutputs: readonly EngineOutput[] = [];
@@ -341,6 +342,19 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   first.uri,
                   params.splitPageRange,
                   buildOutputName(first.name, "split", "pdf"),
+                );
+                rawOutputs = [out];
+                break;
+              }
+              case "organize-pdf": {
+                const indices =
+                  organizePageIndices && organizePageIndices.length > 0
+                    ? organizePageIndices
+                    : [0];
+                const out = yield* engines.organizePdf(
+                  first.uri,
+                  indices,
+                  buildOutputName(first.name, "organized", "pdf"),
                 );
                 rawOutputs = [out];
                 break;

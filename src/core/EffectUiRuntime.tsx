@@ -104,6 +104,8 @@ import {
   type StatusToastPillPlacement,
   StatusToastPillHost,
 } from "../components/ui/StatusToastPill";
+import { OrganizePdfGridHost } from "../components/ui/OrganizePdfGrid";
+import type { OrganizePageItem } from "../features/workspace/Workspace.schema";
 import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
   ClearCacheCommand,
@@ -962,6 +964,32 @@ function renderBridgeNode(
           onRemove={(id) => {
             if (removeHandler && dispatch) {
               dispatch("remove", removeHandler, { id });
+            }
+          }}
+        />
+      );
+    }
+
+    case "ukit-organize-pdf-grid": {
+      const reorderHandler = node.handlers.reorder;
+      const toggleHandler = node.handlers.togglePage;
+      const pages = Array.isArray(rest.pages)
+        ? (rest.pages as readonly OrganizePageItem[])
+        : [];
+      const gridTheme = (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <OrganizePdfGridHost
+          key={node.id}
+          pages={pages}
+          theme={gridTheme}
+          onReorder={(fromIndex, toIndex) => {
+            if (reorderHandler && dispatch) {
+              dispatch("reorder", reorderHandler, { fromIndex, toIndex });
+            }
+          }}
+          onTogglePage={(pageIndex) => {
+            if (toggleHandler && dispatch) {
+              dispatch("togglePage", toggleHandler, { pageIndex });
             }
           }}
         />

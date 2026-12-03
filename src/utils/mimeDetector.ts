@@ -8,6 +8,7 @@ export type FileCategory =
 export type UkitActionId =
   | "pdf-merge"
   | "pdf-split"
+  | "organize-pdf"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -93,6 +94,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "pdf-split",
     label: "Split PDF",
     description: "Extract selected page ranges into a new PDF",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "organize-pdf": {
+    id: "organize-pdf",
+    label: "Organize PDF",
+    description: "Reorder or remove pages visually",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -348,7 +357,14 @@ export function getAvailableActions(
     case "pdf":
       return files.length >= 2
         ? ["pdf-merge", "zip-compress"]
-        : ["pdf-split", "pdf-rotate", "pdf-watermark", "pdf-to-images", "zip-compress"];
+        : [
+            "organize-pdf",
+            "pdf-split",
+            "pdf-rotate",
+            "pdf-watermark",
+            "pdf-to-images",
+            "zip-compress",
+          ];
     case "image":
       return files.length === 1
         ? [
