@@ -7,6 +7,11 @@ import QRCode from "qrcode";
 import PdfThumbnail from "react-native-pdf-thumbnail";
 import { formatCauseMessage } from "../utils/formatters";
 import { buildOrganizedPdfBytes } from "./pdf/organizePdf";
+import {
+  computePdfFileKey,
+  ensureLocalReadablePdfUri,
+  normalizeFileUri,
+} from "./pdf/pdfThumbnails";
 import { detectFileType, extractExtension } from "../utils/mimeDetector";
 import {
   deduplicateArchiveName,
@@ -1693,16 +1698,31 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
         getPdfPageThumbnails: (uri, options) =>
           Effect.gen(function* () {
-            const rawQuality = options?.quality ?? 88;
+            const rawQuality = options?.quality ?? 75;
             const thumbQuality =
               rawQuality <= 1 ? Math.round(rawQuality * 100) : rawQuality;
+            const fileKey = computePdfFileKey(uri);
+            const localUri = yield* ensureLocalReadablePdfUri(
+              uri,
+              fileKey,
+            ).pipe(
+              Effect.provideService(FileSystemService, fs),
+              Effect.mapError(
+                (cause) =>
+                  new PdfEngineError({
+                    operation: "getPdfPageThumbnails",
+                    message: cause.message,
+                    cause,
+                  }),
+              ),
+            );
 
             const thumbnails = yield* Effect.tryPromise({
               try: () =>
-                PdfThumbnail.generateAllPages(uri, {
+                PdfThumbnail.generateAllPages(localUri, {
                   quality: Math.min(100, Math.max(10, Math.round(thumbQuality))),
-                  maxWidth: options?.maxWidth ?? 720,
-                  maxHeight: options?.maxHeight ?? 960,
+                  maxWidth: options?.maxWidth ?? 540,
+                  maxHeight: options?.maxHeight ?? 720,
                 }),
               catch: (cause) =>
                 new PdfEngineError({
@@ -1714,7 +1734,7 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
 
             return thumbnails.map((thumb, index) => ({
               pageNumber: index + 1,
-              uri: thumb.uri,
+              uri: normalizeFileUri(thumb.uri),
               width: thumb.width,
               height: thumb.height,
             }));

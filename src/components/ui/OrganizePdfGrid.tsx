@@ -1,4 +1,5 @@
-import { Check, FileText } from "lucide-react-native";
+import { Check, FileText, ZoomIn } from "lucide-react-native";
+import { useEffect } from "react";
 import {
   Image,
   Pressable,
@@ -12,7 +13,9 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { triggerSelectionHaptic } from "../../core/Haptics";
@@ -32,6 +35,44 @@ function fireGridHaptic() {
   void triggerSelectionHaptic();
 }
 
+function ThumbnailSkeleton({
+  theme,
+  pageNumber,
+}: {
+  readonly theme: AppTheme;
+  readonly pageNumber: number;
+}) {
+  const pulse = useSharedValue(0.35);
+
+  useEffect(() => {
+    pulse.set(withRepeat(withTiming(0.75, { duration: 650 }), -1, true));
+  }, [pulse]);
+
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.skeletonBox,
+        { backgroundColor: theme.colors.bg.tonal },
+        shimmerStyle,
+      ]}
+    >
+      <Text
+        style={{
+          fontSize: 10,
+          fontWeight: "600",
+          color: theme.colors.ink.secondary,
+        }}
+      >
+        {`Page ${pageNumber}`}
+      </Text>
+    </Animated.View>
+  );
+}
+
 interface OrganizePageCardProps {
   readonly item: OrganizePageItem;
   readonly index: number;
@@ -45,6 +86,7 @@ interface OrganizePageCardProps {
   readonly dragY: SharedValue<number>;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onTogglePage: (pageIndex: number) => void;
+  readonly onInspectPage: (pageNumber: number) => void;
 }
 
 function OrganizePageCard({
@@ -60,10 +102,19 @@ function OrganizePageCard({
   dragY,
   onReorder,
   onTogglePage,
+  onInspectPage,
 }: OrganizePageCardProps) {
   const colStep = cardWidth + GRID_GAP;
   const rowStep = cardHeight + GRID_GAP;
   const maxRow = Math.max(0, Math.ceil(itemCount / COLUMNS) - 1);
+
+  const longPressGesture = Gesture.LongPress()
+    .minDuration(340)
+    .maxDistance(10)
+    .onStart(() => {
+      scheduleOnRN(fireGridHaptic);
+      scheduleOnRN(onInspectPage, item.pageNumber);
+    });
 
   const panGesture = Gesture.Pan()
     .minDistance(8)
@@ -127,6 +178,8 @@ function OrganizePageCard({
       }
     });
 
+  const composedGesture = Gesture.Race(longPressGesture, panGesture);
+
   const animatedStyle = useAnimatedStyle(() => {
     const isDragging = activeIndex.value === index;
     const originCol = index % COLUMNS;
@@ -189,7 +242,7 @@ function OrganizePageCard({
 
   return (
     <Animated.View style={animatedStyle}>
-      <GestureDetector gesture={panGesture}>
+      <GestureDetector gesture={composedGesture}>
         <View
           style={[
             styles.card,
@@ -208,6 +261,8 @@ function OrganizePageCard({
               resizeMode="cover"
               style={styles.thumbnail}
             />
+          ) : item.loading ? (
+            <ThumbnailSkeleton theme={theme} pageNumber={item.pageNumber} />
           ) : (
             <View style={styles.fallbackBody}>
               <FileText
@@ -232,6 +287,28 @@ function OrganizePageCard({
             </View>
           )}
 
+          {/* Top-left Zoom / Inspect button */}
+          <Pressable
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Zoom page ${item.pageNumber}`}
+            onPress={() => onInspectPage(item.pageNumber)}
+            style={[
+              styles.zoomToggle,
+              {
+                backgroundColor: theme.colors.bg.surface,
+                borderColor: theme.colors.border.subtle,
+              },
+            ]}
+          >
+            <ZoomIn
+              size={12}
+              color={theme.colors.ink.primary}
+              strokeWidth={2.2}
+            />
+          </Pressable>
+
+          {/* Top-right selection check toggle */}
           <Pressable
             hitSlop={8}
             accessibilityRole="checkbox"
@@ -259,6 +336,7 @@ function OrganizePageCard({
             ) : null}
           </Pressable>
 
+          {/* Bottom centered page number badge */}
           <View
             style={[
               styles.pageBadge,
@@ -289,6 +367,7 @@ export interface OrganizePdfGridHostProps {
   readonly theme: AppTheme;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onTogglePage: (pageIndex: number) => void;
+  readonly onInspectPage: (pageNumber: number) => void;
 }
 
 export function OrganizePdfGridHost({
@@ -296,6 +375,7 @@ export function OrganizePdfGridHost({
   theme,
   onReorder,
   onTogglePage,
+  onInspectPage,
 }: OrganizePdfGridHostProps) {
   const { width: windowWidth } = useWindowDimensions();
   const availableWidth = Math.max(
@@ -333,6 +413,7 @@ export function OrganizePdfGridHost({
           dragY={dragY}
           onReorder={onReorder}
           onTogglePage={onTogglePage}
+          onInspectPage={onInspectPage}
         />
       ))}
     </View>
@@ -352,9 +433,26 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
+  skeletonBox: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   fallbackBody: {
     flex: 1,
     width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomToggle: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },

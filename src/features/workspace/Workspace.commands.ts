@@ -13,6 +13,12 @@ import {
 } from "../../core/FileSystemLayer";
 import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
+import {
+  computePdfFileKey,
+  ensureLocalReadablePdfUri,
+  getCachedPdfThumbnail,
+  renderPdfThumbnailsProgressive,
+} from "../../core/pdf/pdfThumbnails";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
@@ -142,7 +148,6 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
-      const engines = yield* EnginesService;
       return ({ uri, sources }) =>
         Effect.gen(function* () {
           const targets =
@@ -151,67 +156,92 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
               : [{ uri, name: "" }];
 
           const combinedThumbnails: PdfThumbnailItem[] = [];
+          const progressiveTargets: {
+            readonly localFileUri: string;
+            readonly fileKey: string;
+            readonly pageCount: number;
+            readonly pageOffset: number;
+          }[] = [];
           let totalPages = 0;
 
           for (const target of targets) {
-            const docPageCount = yield* Effect.gen(function* () {
-              const bytes = yield* fs.readBytes(target.uri);
-              const doc = yield* Effect.tryPromise({
-                try: () =>
-                  PDFDocument.load(bytes, { ignoreEncryption: true }),
-                catch: () => null,
-              });
-              return doc.getPageCount();
-            }).pipe(Effect.option);
-
-            const thumbResult = yield* engines
-              .getPdfPageThumbnails(target.uri, {
-                quality: 88,
-                maxWidth: 720,
-                maxHeight: 960,
-              })
+            const bytesOpt = yield* fs
+              .readBytes(target.uri)
               .pipe(Effect.option);
-
-            const rawThumbs =
-              thumbResult._tag === "Some" ? thumbResult.value : [];
-            const pageCountForDoc =
-              docPageCount._tag === "Some" && docPageCount.value > 0
-                ? docPageCount.value
-                : rawThumbs.length;
-
-            if (rawThumbs.length > 0) {
-              for (const thumb of rawThumbs) {
-                totalPages += 1;
-                combinedThumbnails.push({
-                  pageNumber: totalPages,
-                  uri: thumb.uri,
-                  width: thumb.width,
-                  height: thumb.height,
-                  ...(target.name.length > 0
-                    ? {
-                        sourceName: target.name,
-                        sourcePageNumber: thumb.pageNumber,
-                      }
-                    : {}),
-                });
-              }
-            } else if (pageCountForDoc > 0) {
-              for (let idx = 0; idx < pageCountForDoc; idx += 1) {
-                totalPages += 1;
-                combinedThumbnails.push({
-                  pageNumber: totalPages,
-                  uri: null,
-                  width: 540,
-                  height: 720,
-                  ...(target.name.length > 0
-                    ? {
-                        sourceName: target.name,
-                        sourcePageNumber: idx + 1,
-                      }
-                    : {}),
-                });
-              }
+            if (bytesOpt._tag === "None") {
+              continue;
             }
+            const bytes = bytesOpt.value;
+            const fileKey = computePdfFileKey(target.uri, bytes.byteLength);
+
+            const docPageCount = yield* Effect.tryPromise({
+              try: async () => {
+                const doc = await PDFDocument.load(bytes, {
+                  ignoreEncryption: true,
+                });
+                return doc.getPageCount();
+              },
+              catch: () => 0,
+            }).pipe(Effect.catch(() => Effect.succeed(0)));
+
+            if (docPageCount <= 0) {
+              continue;
+            }
+
+            const localUriOpt = yield* ensureLocalReadablePdfUri(
+              target.uri,
+              fileKey,
+              bytes,
+            ).pipe(
+              Effect.provideService(FileSystemService, fs),
+              Effect.option,
+            );
+
+            const pageOffset = totalPages;
+            const localFileUri =
+              localUriOpt._tag === "Some" ? localUriOpt.value : null;
+
+            for (let idx = 0; idx < docPageCount; idx += 1) {
+              totalPages += 1;
+              const cached = getCachedPdfThumbnail(fileKey, idx);
+              combinedThumbnails.push({
+                pageNumber: totalPages,
+                uri: cached?.uri ?? null,
+                width: cached?.width ?? 540,
+                height: cached?.height ?? 720,
+                loading: cached === undefined && localFileUri !== null,
+                ...(target.name.length > 0
+                  ? {
+                      sourceName: target.name,
+                      sourcePageNumber: idx + 1,
+                    }
+                  : {}),
+              });
+            }
+
+            if (localFileUri !== null) {
+              progressiveTargets.push({
+                localFileUri,
+                fileKey,
+                pageCount: docPageCount,
+                pageOffset,
+              });
+            }
+          }
+
+          if (progressiveTargets.length > 0) {
+            const inspectionId = `pdf-insp-${Date.now().toString(36)}`;
+            yield* renderPdfThumbnailsProgressive(
+              inspectionId,
+              progressiveTargets,
+              {
+                quality: 75,
+                maxWidth: 540,
+                maxHeight: 720,
+                batchSize: 6,
+                concurrency: 3,
+              },
+            ).pipe(Effect.forkDetach);
           }
 
           return WorkspaceMessage.LoadedPdfPreview({

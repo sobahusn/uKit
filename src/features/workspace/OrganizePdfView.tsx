@@ -16,6 +16,7 @@ const organizeGridElement = Native.defineView(
       {
         reorder: { readonly fromIndex: number; readonly toIndex: number };
         togglePage: { readonly pageIndex: number };
+        inspectPage: { readonly pageNumber: number };
       },
       "ukit-organize-pdf-grid"
     >("ukit-organize-pdf-grid"),
@@ -29,6 +30,7 @@ function ukitOrganizePdfGrid(
     readonly theme: AppTheme;
     readonly onReorder: (fromIndex: number, toIndex: number) => WorkspaceMessageType;
     readonly onTogglePage: (pageIndex: number) => WorkspaceMessageType;
+    readonly onInspectPage: (pageNumber: number) => WorkspaceMessageType;
   },
 ) {
   return (
@@ -38,6 +40,7 @@ function ukitOrganizePdfGrid(
       {
         reorder: { readonly fromIndex: number; readonly toIndex: number };
         togglePage: { readonly pageIndex: number };
+        inspectPage: { readonly pageNumber: number };
       },
       "ukit-organize-pdf-grid"
     >
@@ -49,6 +52,9 @@ function ukitOrganizePdfGrid(
     )
     .on("togglePage", (event) =>
       options.onTogglePage(event.pageIndex),
+    )
+    .on("inspectPage", (event) =>
+      options.onInspectPage(event.pageNumber),
     );
 }
 
@@ -147,6 +153,8 @@ export function renderOrganizePdfControls(
               WorkspaceMessage.ReorderedOrganizePages({ fromIndex, toIndex }),
             onTogglePage: (pageIndex) =>
               WorkspaceMessage.ToggledOrganizePage({ pageIndex }),
+            onInspectPage: (pageNumber) =>
+              WorkspaceMessage.InspectedPdfPage({ pageNumber }),
           }),
     );
 }

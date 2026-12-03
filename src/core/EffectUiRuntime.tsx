@@ -973,6 +973,7 @@ function renderBridgeNode(
     case "ukit-organize-pdf-grid": {
       const reorderHandler = node.handlers.reorder;
       const toggleHandler = node.handlers.togglePage;
+      const inspectHandler = node.handlers.inspectPage;
       const pages = Array.isArray(rest.pages)
         ? (rest.pages as readonly OrganizePageItem[])
         : [];
@@ -990,6 +991,11 @@ function renderBridgeNode(
           onTogglePage={(pageIndex) => {
             if (toggleHandler && dispatch) {
               dispatch("togglePage", toggleHandler, { pageIndex });
+            }
+          }}
+          onInspectPage={(pageNumber) => {
+            if (inspectHandler && dispatch) {
+              dispatch("inspectPage", inspectHandler, { pageNumber });
             }
           }}
         />

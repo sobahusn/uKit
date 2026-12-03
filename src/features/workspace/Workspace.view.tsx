@@ -18,6 +18,7 @@ import {
 } from "../../components/ui";
 import { parseSelectedPages } from "../../core/EnginesLayer";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
+import { pdfThumbnailUpdatesStream } from "../../core/pdf/pdfThumbnails";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatSizeDeltaPercent } from "../../utils/formatters";
@@ -67,6 +68,17 @@ const WorkspaceThemeSub = Subscription.make(
   "workspace/theme",
   themeChangesStream.pipe(
     Stream.map((themeId) => WorkspaceMessage.ThemeChanged({ themeId })),
+  ),
+);
+
+const WorkspacePdfThumbnailsSub = Subscription.make(
+  "workspace/pdfThumbnails",
+  pdfThumbnailUpdatesStream.pipe(
+    Stream.map((event) =>
+      WorkspaceMessage.UpdatedPdfThumbnailsBatch({
+        updates: [...event.updates],
+      }),
+    ),
   ),
 );
 
@@ -872,24 +884,42 @@ function renderPreConversionPreview(
                               borderRadius: 10,
                               resizeMode: "cover",
                             })
-                          : h.view
-                              .style({
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 4,
-                              })
-                              .children(
-                                ukitIcon(h, {
-                                  name: "FileImage",
-                                  size: 22,
-                                  color: highlighted
-                                    ? theme.colors.accent.primary
-                                    : theme.colors.ink.secondary,
-                                }),
-                                h.text
-                                  .style({ ...typo.monoMeta, fontSize: 11 })
-                                  .children(`p.${thumb.pageNumber}`),
-                              ),
+                          : thumb.loading
+                            ? h.view
+                                .style({
+                                  width: "100%",
+                                  height: "100%",
+                                  backgroundColor: theme.colors.bg.tonal,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                })
+                                .children(
+                                  h.text
+                                    .style({
+                                      ...typo.monoMeta,
+                                      fontSize: 10,
+                                      color: theme.colors.ink.secondary,
+                                    })
+                                    .children(`Page ${thumb.pageNumber}`),
+                                )
+                            : h.view
+                                .style({
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: 4,
+                                })
+                                .children(
+                                  ukitIcon(h, {
+                                    name: "FileImage",
+                                    size: 22,
+                                    color: highlighted
+                                      ? theme.colors.accent.primary
+                                      : theme.colors.ink.secondary,
+                                  }),
+                                  h.text
+                                    .style({ ...typo.monoMeta, fontSize: 11 })
+                                    .children(`p.${thumb.pageNumber}`),
+                                ),
                       ),
                     h.view
                       .style({
@@ -1420,7 +1450,7 @@ function renderCompletedView(
 export const WorkspaceComponent = WorkspaceDef.make({
   init: initWorkspace,
   update: updateWorkspace,
-  subscriptions: () => [WorkspaceThemeSub],
+  subscriptions: () => [WorkspaceThemeSub, WorkspacePdfThumbnailsSub],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);

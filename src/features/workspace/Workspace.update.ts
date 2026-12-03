@@ -413,6 +413,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         uri: thumb.uri,
         width: thumb.width,
         height: thumb.height,
+        ...(thumb.loading !== undefined ? { loading: thumb.loading } : {}),
         kept: true,
       }));
       return $.evolve({
@@ -425,6 +426,39 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           $.model.inspectedPdfPage <= pageCount
             ? $.model.inspectedPdfPage
             : null,
+      });
+    },
+
+    UpdatedPdfThumbnailsBatch: ({ updates }) => {
+      if (updates.length === 0) {
+        return $.model;
+      }
+      const updateMap = new Map(updates.map((u) => [u.pageNumber, u]));
+      const nextThumbnails = $.model.pdfThumbnails.map((thumb) => {
+        const hit = updateMap.get(thumb.pageNumber);
+        if (!hit) return thumb;
+        return {
+          ...thumb,
+          uri: hit.uri,
+          width: hit.width,
+          height: hit.height,
+          loading: false,
+        };
+      });
+      const nextOrganizePages = $.model.organizePages.map((page) => {
+        const hit = updateMap.get(page.pageNumber);
+        if (!hit) return page;
+        return {
+          ...page,
+          uri: hit.uri,
+          width: hit.width,
+          height: hit.height,
+          loading: false,
+        };
+      });
+      return $.evolve({
+        pdfThumbnails: nextThumbnails,
+        organizePages: nextOrganizePages,
       });
     },
 

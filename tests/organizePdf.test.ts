@@ -11,7 +11,19 @@ vi.mock("../src/core/FileSystemLayer", () => ({
   FileSystemService: {},
 }));
 
+vi.mock("expo-file-system", () => ({
+  Directory: class {},
+  File: class {},
+  Paths: { cache: "file:///cache" },
+}));
+
 import { buildOrganizedPdfBytes } from "../src/core/pdf/organizePdf";
+import {
+  computePdfFileKey,
+  getCachedPdfThumbnail,
+  normalizeFileUri,
+  setCachedPdfThumbnail,
+} from "../src/core/pdf/pdfThumbnails";
 
 async function makeMultiPagePdf(widths: readonly number[]): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -46,5 +58,29 @@ describe("organizePdfPages / buildOrganizedPdfBytes", () => {
     await expect(buildOrganizedPdfBytes(sourceBytes, [-1])).rejects.toThrow(
       /Invalid page index -1/,
     );
+  });
+
+  it("normalizes file:// URIs and caches PDF thumbnails in the Effect Atom store", () => {
+    expect(normalizeFileUri("/data/user/0/ukit/thumb_0.jpg")).toBe(
+      "file:///data/user/0/ukit/thumb_0.jpg",
+    );
+    expect(normalizeFileUri("file:///data/user/0/ukit/thumb_1.jpg")).toBe(
+      "file:///data/user/0/ukit/thumb_1.jpg",
+    );
+
+    const key = computePdfFileKey("content://media/external/file/42", 12345);
+    expect(key.length).toBeGreaterThan(0);
+    expect(getCachedPdfThumbnail(key, 0)).toBeUndefined();
+
+    setCachedPdfThumbnail(key, 0, {
+      uri: "file:///cache/ukit_temp/thumbs/page_0.jpg",
+      width: 540,
+      height: 720,
+    });
+    expect(getCachedPdfThumbnail(key, 0)).toEqual({
+      uri: "file:///cache/ukit_temp/thumbs/page_0.jpg",
+      width: 540,
+      height: 720,
+    });
   });
 });
