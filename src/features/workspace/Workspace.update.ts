@@ -187,6 +187,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     savingOutputId: null,
     saveErrorId: null,
     saveProgress: 0,
+    processProgress: 0,
     errorMessage: null,
     statusNotice: null,
     statusRevision: 0,
@@ -875,6 +876,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
       return $.evolve({
         activeFileName,
+        processProgress: 0,
         errorMessage: null,
         statusNotice: null,
       }).run(
@@ -890,9 +892,13 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       );
     },
 
+    UpdatedProcessProgress: ({ progress }) =>
+      $.evolve({ processProgress: progress }),
+
     ClickedCancelProcessing: () =>
       $.evolve({
         activeFileName: "",
+        processProgress: 0,
       }).run(Command.interrupt(ProcessFilesCommand)),
 
     SucceededProcess: ({ outputs, totalOutputBytes }) =>
@@ -900,6 +906,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         status: "completed",
         outputs: [...outputs],
         totalOutputBytes,
+        processProgress: 1,
         errorMessage: null,
         statusNotice: "Conversion Complete",
         statusRevision: $.model.statusRevision + 1,
@@ -908,6 +915,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     FailedProcess: ({ reason }) =>
       $.evolve({
         status: "configuring",
+        processProgress: 0,
         errorMessage: reason,
       }),
 
@@ -925,7 +933,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({
         savingOutputId: id,
         saveErrorId: null,
-        saveProgress: 0.65,
+        saveProgress: 0,
         errorMessage: null,
         statusNotice: null,
       }).run(

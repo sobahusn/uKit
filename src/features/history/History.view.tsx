@@ -273,7 +273,7 @@ export const HistoryComponent = HistoryDef.make({
                                       : isErrorThis
                                         ? "error"
                                         : "idle",
-                                  progress: isSavingThis ? 0.65 : isSaved ? 1 : 0,
+                                  progress: isSavingThis ? 0 : isSaved ? 1 : 0,
                                   idleLabel: "Save",
                                   downloadingLabel: "Saving",
                                   completedLabel: "Saved",

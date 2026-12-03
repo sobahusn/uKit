@@ -93,6 +93,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  type AnimatedButtonIcon,
   AnimatedDownloadButtonHost,
   type DownloadButtonStatus,
   ShimmerProgressBarHost,
@@ -1012,11 +1013,15 @@ function renderBridgeNode(
         typeof rest.status === "string" ? rest.status : "idle"
       ) as DownloadButtonStatus;
       const progress = typeof rest.progress === "number" ? rest.progress : 0;
+      const icon = (
+        typeof rest.icon === "string" ? rest.icon : "download"
+      ) as AnimatedButtonIcon;
       return (
         <AnimatedDownloadButtonHost
           key={node.id}
           status={status}
           progress={progress}
+          icon={icon}
           idleLabel={
             typeof rest.idleLabel === "string" ? rest.idleLabel : undefined
           }

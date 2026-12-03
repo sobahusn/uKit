@@ -20,6 +20,7 @@ import {
 import { parseSelectedPages } from "../../core/EnginesLayer";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { pdfThumbnailUpdatesStream } from "../../core/pdf/pdfThumbnails";
+import { workspaceProgressUpdatesStream } from "../../core/ProgressBus";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatSizeDeltaPercent } from "../../utils/formatters";
@@ -88,6 +89,15 @@ const WorkspacePdfThumbnailsSub = Subscription.make(
         ...(u.error !== undefined ? { error: u.error } : {}),
       })),
       }),
+    ),
+  ),
+);
+
+const WorkspaceProgressSub = Subscription.make(
+  "workspace/progress",
+  workspaceProgressUpdatesStream.pipe(
+    Stream.map((event) =>
+      WorkspaceMessage.UpdatedProcessProgress({ progress: event.progress }),
     ),
   ),
 );
@@ -1165,7 +1175,7 @@ function renderCompletedView(
                                   : "idle",
                           progress:
                             isSaving && model.savingOutputId === out.id
-                              ? Math.max(0.65, model.saveProgress)
+                              ? model.saveProgress
                               : out.savedUri !== null
                                 ? 1
                                 : 0,
@@ -1216,7 +1226,11 @@ function renderCompletedView(
 export const WorkspaceComponent = WorkspaceDef.make({
   init: initWorkspace,
   update: updateWorkspace,
-  subscriptions: () => [WorkspaceThemeSub, WorkspacePdfThumbnailsSub],
+  subscriptions: () => [
+    WorkspaceThemeSub,
+    WorkspacePdfThumbnailsSub,
+    WorkspaceProgressSub,
+  ],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
@@ -1328,7 +1342,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
                             .style({ ...typo.tileLabel })
                             .children("Processing on device..."),
                           m3ProgressBar(h, {
-                            progress: 65,
+                            progress: Math.round(model.processProgress * 100),
                             label: model.activeFileName,
                             theme,
                           }),
@@ -1476,8 +1490,8 @@ export const WorkspaceComponent = WorkspaceDef.make({
                       : renderCompletedView(h, model, theme),
               ),
 
-            // Bottom Execution Bar
-            model.status === "configuring" && !isProcessing
+            // Bottom Execution Bar (unified AnimatedDownloadButton for 0%->100% progress)
+            model.status === "configuring"
               ? h.view
                   .style({
                     paddingHorizontal: layout.screenPaddingH,
@@ -1487,13 +1501,16 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     backgroundColor: theme.colors.bg.canvas,
                   })
                   .children(
-                    m3Button(h, {
-                      label: primaryCtaLabel(model.selectedAction),
-                      variant: "filled",
-                      fullWidth: true,
+                    m3AnimatedDownloadButton(h, {
+                      status: isProcessing ? "downloading" : "idle",
+                      progress: isProcessing ? model.processProgress : 0,
+                      icon: "play",
+                      idleLabel: primaryCtaLabel(model.selectedAction),
+                      downloadingLabel: "Processing",
+                      completedLabel: "Done",
+                      errorLabel: "Retry",
                       disabled: model.selectedAction === null,
                       theme,
-                      style: { height: 52, borderRadius: 14 },
                       onPress: WorkspaceMessage.ClickedProcess(),
                     }),
                   )

@@ -1,8 +1,16 @@
-import { ArrowDown, Check, RotateCcw } from "lucide-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ArrowDown, Check, Play, RotateCcw } from "lucide-react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  type TextInputProps,
+  View,
+} from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
+  useAnimatedProps,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
@@ -25,6 +33,8 @@ export type DownloadButtonStatus =
   | "completed"
   | "error";
 
+export type AnimatedButtonIcon = "download" | "play";
+
 const TACTILE_SPRING = {
   damping: 24,
   stiffness: 380,
@@ -36,6 +46,8 @@ const FILL_SPRING = {
   stiffness: 260,
   mass: 0.85,
 } as const;
+
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
 function fireLightHaptic() {
   void triggerLightHaptic();
@@ -64,24 +76,43 @@ export function ShimmerProgressBarHost({
 }: ShimmerProgressBarHostProps) {
   const clamped = Math.max(0, Math.min(100, progress));
   const trackWidth = useSharedValue(0);
-  const fillRatio = useSharedValue(clamped / 100);
+  const fillRatio = useSharedValue(0);
   const shimmerPos = useSharedValue(-0.35);
 
   useAnimatedReaction(
     () => clamped,
-    (next) => {
-      fillRatio.set(withSpring(next / 100, FILL_SPRING));
-      if (next > 0 && next < 100) {
-        shimmerPos.set(
-          withRepeat(
-            withTiming(1.35, {
-              duration: 950,
-              easing: Easing.inOut(Easing.ease),
+    (next, prev) => {
+      if (next === 0 || (prev !== null && next < prev)) {
+        cancelAnimation(fillRatio);
+        fillRatio.set(next / 100);
+      } else {
+        const targetRatio = Math.max(next / 100, 0.08);
+        if (next < 88) {
+          fillRatio.set(
+            withTiming(Math.max(targetRatio, 0.88), {
+              duration: 1500,
+              easing: Easing.out(Easing.cubic),
             }),
-            -1,
-            false,
-          ),
-        );
+          );
+        } else {
+          fillRatio.set(withSpring(next / 100, FILL_SPRING));
+        }
+      }
+
+      if (next >= 0 && next < 100) {
+        if (prev === null || prev === 100 || prev === 0) {
+          shimmerPos.set(-0.35);
+          shimmerPos.set(
+            withRepeat(
+              withTiming(1.35, {
+                duration: 950,
+                easing: Easing.inOut(Easing.ease),
+              }),
+              -1,
+              false,
+            ),
+          );
+        }
       } else {
         cancelAnimation(shimmerPos);
         shimmerPos.set(-0.35);
@@ -91,7 +122,10 @@ export function ShimmerProgressBarHost({
   );
 
   const fillStyle = useAnimatedStyle(() => ({
-    width: trackWidth.value > 0 ? trackWidth.value * fillRatio.value : `${clamped}%`,
+    width:
+      trackWidth.value > 0
+        ? trackWidth.value * fillRatio.value
+        : `${Math.round(fillRatio.value * 100)}%`,
     backgroundColor: color,
     height: "100%",
     borderRadius: layout.radiusPill,
@@ -138,6 +172,7 @@ export function ShimmerProgressBarHost({
 export interface AnimatedDownloadButtonHostProps {
   readonly status: DownloadButtonStatus;
   readonly progress: number; // 0..1
+  readonly icon?: AnimatedButtonIcon | undefined;
   readonly idleLabel?: string | undefined;
   readonly downloadingLabel?: string | undefined;
   readonly completedLabel?: string | undefined;
@@ -151,6 +186,7 @@ export interface AnimatedDownloadButtonHostProps {
 export function AnimatedDownloadButtonHost({
   status,
   progress,
+  icon = "download",
   idleLabel = "Save Output",
   downloadingLabel = "Saving",
   completedLabel = "Saved",
@@ -161,13 +197,10 @@ export function AnimatedDownloadButtonHost({
   onPress,
 }: AnimatedDownloadButtonHostProps) {
   const clampedProgress = Math.max(0, Math.min(1, progress));
-  const pct = Math.round(clampedProgress * 100);
 
   const containerWidth = useSharedValue(0);
   const pressScale = useSharedValue(1);
-  const fillRatio = useSharedValue(
-    status === "completed" ? 1 : status === "downloading" ? clampedProgress : 0,
-  );
+  const fillRatio = useSharedValue(status === "completed" ? 1 : 0);
   const shimmerPos = useSharedValue(-0.3);
   const arrowBounceY = useSharedValue(0);
   const checkScale = useSharedValue(status === "completed" ? 1 : 0.4);
@@ -178,8 +211,10 @@ export function AnimatedDownloadButtonHost({
     () => ({ status, clampedProgress }),
     (next, prev) => {
       if (next.status === "downloading") {
-        fillRatio.set(withSpring(Math.max(0.08, next.clampedProgress), FILL_SPRING));
-        if (prev?.status !== "downloading") {
+        const enteringDownloading = prev?.status !== "downloading";
+        if (enteringDownloading) {
+          cancelAnimation(fillRatio);
+          fillRatio.set(0);
           shimmerPos.set(-0.3);
           shimmerPos.set(
             withRepeat(
@@ -200,6 +235,19 @@ export function AnimatedDownloadButtonHost({
               -1,
               true,
             ),
+          );
+        }
+
+        // Smooth asymptotic glide from 0% toward 88%, or spring to real milestones >88%
+        if (next.clampedProgress >= 0.88) {
+          fillRatio.set(withSpring(next.clampedProgress, FILL_SPRING));
+        } else if (enteringDownloading || next.clampedProgress > fillRatio.value) {
+          const target = Math.max(next.clampedProgress, 0.88);
+          fillRatio.set(
+            withTiming(target, {
+              duration: 1500,
+              easing: Easing.out(Easing.cubic),
+            }),
           );
         }
       } else if (next.status === "completed") {
@@ -235,17 +283,14 @@ export function AnimatedDownloadButtonHost({
         cancelAnimation(shimmerPos);
         cancelAnimation(arrowBounceY);
         arrowBounceY.set(0);
-        fillRatio.set(withTiming(0, { duration: 160 }));
+        fillRatio.set(withTiming(0, { duration: 140 }));
       }
     },
     [status, clampedProgress],
   );
 
   const containerAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: shakeX.value },
-      { scale: pressScale.value },
-    ],
+    transform: [{ translateX: shakeX.value }, { scale: pressScale.value }],
   }));
 
   const fillTrackStyle = useAnimatedStyle(() => {
@@ -299,6 +344,12 @@ export function AnimatedDownloadButtonHost({
     ],
   }));
 
+  const downloadingTextAnimatedProps = useAnimatedProps(() => {
+    const pct = Math.max(0, Math.min(100, Math.round(fillRatio.value * 100)));
+    const text = compact ? `${pct}%` : `${downloadingLabel} ${pct}%...`;
+    return { text } as Partial<TextInputProps>;
+  });
+
   const isDisabled = disabled || status === "downloading";
 
   const backgroundColor =
@@ -328,24 +379,25 @@ export function AnimatedDownloadButtonHost({
           ? theme.colors.ink.primary
           : theme.colors.accent.ink;
 
-  const activeLabel =
-    status === "downloading"
-      ? compact
-        ? `${pct}%`
-        : `${downloadingLabel} ${pct}%...`
-      : status === "completed"
-        ? completedLabel
-        : status === "error"
-          ? errorLabel
-          : idleLabel;
+  const staticLabel =
+    status === "completed"
+      ? completedLabel
+      : status === "error"
+        ? errorLabel
+        : idleLabel;
 
   return (
     <Animated.View style={containerAnimatedStyle}>
       <Pressable
         disabled={isDisabled}
         accessibilityRole="button"
-        accessibilityState={{ disabled: isDisabled, busy: status === "downloading" }}
-        accessibilityLabel={activeLabel}
+        accessibilityState={{
+          disabled: isDisabled,
+          busy: status === "downloading",
+        }}
+        accessibilityLabel={
+          status === "downloading" ? `${downloadingLabel} in progress` : staticLabel
+        }
         onLayout={(event) => {
           containerWidth.set(event.nativeEvent.layout.width);
         }}
@@ -381,27 +433,65 @@ export function AnimatedDownloadButtonHost({
         <View style={styles.contentRow}>
           {status === "completed" ? (
             <Animated.View style={checkAnimatedStyle}>
-              <Check size={compact ? 14 : 16} color={foregroundColor} strokeWidth={2.5} />
+              <Check
+                size={compact ? 14 : 16}
+                color={foregroundColor}
+                strokeWidth={2.5}
+              />
             </Animated.View>
           ) : status === "error" ? (
-            <RotateCcw size={compact ? 14 : 15} color={foregroundColor} strokeWidth={2.2} />
+            <RotateCcw
+              size={compact ? 14 : 15}
+              color={foregroundColor}
+              strokeWidth={2.2}
+            />
+          ) : icon === "play" ? (
+            <Animated.View style={arrowAnimatedStyle}>
+              <Play
+                size={compact ? 13 : 15}
+                color={foregroundColor}
+                strokeWidth={2.3}
+              />
+            </Animated.View>
           ) : (
             <Animated.View style={arrowAnimatedStyle}>
-              <ArrowDown size={compact ? 14 : 16} color={foregroundColor} strokeWidth={2.3} />
+              <ArrowDown
+                size={compact ? 14 : 16}
+                color={foregroundColor}
+                strokeWidth={2.3}
+              />
             </Animated.View>
           )}
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.label,
-              {
-                color: foregroundColor,
-                fontSize: compact ? 12 : 14,
-              },
-            ]}
-          >
-            {activeLabel}
-          </Text>
+
+          {status === "downloading" ? (
+            <AnimatedTextInput
+              editable={false}
+              defaultValue={compact ? "0%" : `${downloadingLabel} 0%...`}
+              animatedProps={downloadingTextAnimatedProps}
+              style={[
+                styles.label,
+                {
+                  color: foregroundColor,
+                  fontSize: compact ? 12 : 14,
+                  padding: 0,
+                  margin: 0,
+                },
+              ]}
+            />
+          ) : (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.label,
+                {
+                  color: foregroundColor,
+                  fontSize: compact ? 12 : 14,
+                },
+              ]}
+            >
+              {staticLabel}
+            </Text>
+          )}
         </View>
       </Pressable>
     </Animated.View>
@@ -417,7 +507,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   buttonRegular: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 16,
     width: "100%",
   },

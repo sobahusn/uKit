@@ -20,6 +20,10 @@ import {
   registerActivePdfTargets,
   requestVisiblePdfThumbnails,
 } from "../../core/pdf/pdfThumbnails";
+import {
+  publishWorkspaceProgress,
+  resetWorkspaceProgress,
+} from "../../core/ProgressBus";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
@@ -324,6 +328,8 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
 
       return ({ action, files, params, maxResolution, organizePageIndices }) =>
         Effect.gen(function* () {
+          resetWorkspaceProgress();
+          publishWorkspaceProgress(0.05);
           const maxDimension = resolveMaxDimensionPixels(maxResolution);
           let rawOutputs: readonly EngineOutput[] = [];
           const first = files[0];
@@ -413,7 +419,9 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
               }
               case "image-compress": {
                 const results: EngineOutput[] = [];
-                for (const file of files) {
+                for (let i = 0; i < files.length; i += 1) {
+                  const file = files[i];
+                  if (!file) continue;
                   const ext = extractExtension(file.name);
                   const format =
                     ext === "png" ? "png" : ext === "webp" ? "webp" : "jpeg";
@@ -428,6 +436,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                     ),
                   });
                   results.push(out);
+                  publishWorkspaceProgress(0.15 + 0.7 * ((i + 1) / files.length));
                 }
                 rawOutputs = results;
                 break;
@@ -436,7 +445,9 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                 const results: EngineOutput[] = [];
                 const ext =
                   params.convertFormat === "jpeg" ? "jpg" : params.convertFormat;
-                for (const file of files) {
+                for (let i = 0; i < files.length; i += 1) {
+                  const file = files[i];
+                  if (!file) continue;
                   const out = yield* engines.manipulateImage(file.uri, {
                     format: params.convertFormat,
                     quality: 90,
@@ -444,6 +455,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                     outputName: buildOutputName(file.name, "converted", ext),
                   });
                   results.push(out);
+                  publishWorkspaceProgress(0.15 + 0.7 * ((i + 1) / files.length));
                 }
                 rawOutputs = results;
                 break;
@@ -534,6 +546,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
             }
           }
 
+          publishWorkspaceProgress(0.92);
           const lockedExt = resolveLockedOutputExtension(action, files, params);
           const mappedOutputs: readonly OutputFile[] = rawOutputs.map(
             (out, idx) => {
@@ -659,7 +672,7 @@ export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
       const fs = yield* FileSystemService;
       return ({ id, uri, name, mimeType, targetDirUri }) =>
         Effect.sync(() => {
-          setDownloadButtonState(id, { status: "downloading", progress: 0.4 });
+          setDownloadButtonState(id, { status: "downloading", progress: 0 });
         }).pipe(
           Effect.andThen(fs.saveToDevice(uri, name, targetDirUri, mimeType)),
           Effect.match({

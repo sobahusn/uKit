@@ -398,6 +398,7 @@ export const WorkspaceModel = Schema.Struct({
   savingOutputId: Schema.NullOr(Schema.String),
   saveErrorId: Schema.NullOr(Schema.String),
   saveProgress: Schema.Number,
+  processProgress: Schema.Number,
   errorMessage: Schema.NullOr(Schema.String),
   statusNotice: Schema.NullOr(Schema.String),
   statusRevision: Schema.Number,
@@ -480,6 +481,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   },
   FailedPickSaveDirectory: { reason: Schema.String },
   ClickedProcess: {},
+  UpdatedProcessProgress: { progress: Schema.Number },
   ClickedCancelProcessing: {},
   SucceededProcess: {
     outputs: Schema.Array(OutputFileSchema),

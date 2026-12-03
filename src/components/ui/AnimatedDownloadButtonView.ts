@@ -1,7 +1,10 @@
 import { Native } from "@effect/ui-native";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { type AppTheme, THEMES } from "../../theme/themes";
-import type { DownloadButtonStatus } from "./AnimatedDownloadButton";
+import type {
+  AnimatedButtonIcon,
+  DownloadButtonStatus,
+} from "./AnimatedDownloadButton";
 
 export interface DownloadButtonAtomEntry {
   readonly status: DownloadButtonStatus;
@@ -50,6 +53,7 @@ const animatedDownloadButtonElement = Native.defineView(
 export interface M3AnimatedDownloadButtonOptions<Msg> {
   readonly status: DownloadButtonStatus;
   readonly progress: number;
+  readonly icon?: AnimatedButtonIcon | undefined;
   readonly idleLabel?: string | undefined;
   readonly downloadingLabel?: string | undefined;
   readonly completedLabel?: string | undefined;
@@ -75,6 +79,7 @@ export function m3AnimatedDownloadButton<Msg>(
   )
     .prop("status", options.status)
     .prop("progress", options.progress)
+    .prop("icon", options.icon ?? "download")
     .prop("idleLabel", options.idleLabel)
     .prop("downloadingLabel", options.downloadingLabel)
     .prop("completedLabel", options.completedLabel)
