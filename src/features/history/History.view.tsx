@@ -6,7 +6,6 @@ import {
   m3Button,
   m3Card,
   m3ErrorBanner,
-  m3ProgressBar,
   m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
@@ -77,9 +76,12 @@ export const HistoryComponent = HistoryDef.make({
                     width: 40,
                     height: 40,
                     borderRadius: layout.radiusPill,
+                    overflow: "hidden",
                     backgroundColor: theme.colors.bg.surface,
                     borderWidth: layout.borderWidth,
-                    borderColor: theme.colors.border.subtle,
+                    borderColor: theme.isLight
+                      ? "rgba(0, 0, 0, 0.08)"
+                      : "rgba(255, 255, 255, 0.08)",
                     alignItems: "center",
                     justifyContent: "center",
                   })
@@ -149,11 +151,24 @@ export const HistoryComponent = HistoryDef.make({
                         })
                         .children(cacheMetrics.summaryLabel),
                     ),
-                  m3ProgressBar(h, {
-                    progress: cacheMetrics.barPercent,
-                    label: `${cacheMetrics.percentLabel} used`,
-                    theme,
-                  }),
+                  h.view
+                    .style({
+                      width: "100%",
+                      height: 8,
+                      borderRadius: layout.radiusPill,
+                      backgroundColor: theme.colors.bg.elevated,
+                      overflow: "hidden",
+                    })
+                    .children(
+                      cacheMetrics.barPercent > 0
+                        ? h.view.style({
+                            width: `${cacheMetrics.barPercent}%`,
+                            height: "100%",
+                            borderRadius: layout.radiusPill,
+                            backgroundColor: theme.colors.accent.primary,
+                          })
+                        : null,
+                    ),
                   m3Button(h, {
                     label: isClearing ? "Clearing..." : "Clear Cache",
                     variant: "danger",
