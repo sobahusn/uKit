@@ -45,6 +45,7 @@ let webViewRef: WebViewHandle | null = null;
 let isWebViewLoaded = false;
 let requestCounter = 0;
 
+let webViewInitError: string | null = null;
 const cachedKeysInWebView = new Set<string>();
 const pendingRequests = new Map<string, PendingRenderRequest>();
 const queuedPayloads: string[] = [];
@@ -61,6 +62,7 @@ export function registerPdfWebViewRef(ref: WebViewHandle | null): void {
   webViewRef = ref;
   if (ref === null) {
     isWebViewLoaded = false;
+    webViewInitError = null;
     cachedKeysInWebView.clear();
   }
 }
@@ -124,6 +126,16 @@ export function handlePdfWebViewMessage(rawData: string): void {
     return;
   }
 
+  if (msg.type === "init-error") {
+    webViewInitError = msg.error || "Failed to initialize pdf.js in WebView.";
+    for (const [id, req] of pendingRequests.entries()) {
+      clearTimeout(req.timeoutId);
+      pendingRequests.delete(id);
+      req.reject(new Error(webViewInitError));
+    }
+    return;
+  }
+
   const requestId = msg.requestId;
   if (!requestId) return;
 
@@ -177,6 +189,9 @@ export function renderPdfPageViaWebView(
   targetWidth = 540,
   quality = 0.8,
 ): Promise<RenderedPdfPage> {
+  if (webViewInitError !== null) {
+    return Promise.reject(new Error(webViewInitError));
+  }
   return new Promise<RenderedPdfPage>((resolve, reject) => {
     requestCounter += 1;
     const requestId = `pdfreq_${requestCounter}`;
@@ -192,7 +207,7 @@ export function renderPdfPageViaWebView(
           ),
         );
       }
-    }, 15000);
+    }, 30000);
 
     pendingRequests.set(requestId, {
       resolve,
@@ -226,6 +241,32 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <canvas id="pdf-canvas"></canvas>
+  <script>
+    (function () {
+      if (typeof Promise.withResolvers !== "function") {
+        Promise.withResolvers = function () {
+          var resolve, reject;
+          var promise = new Promise(function (res, rej) {
+            resolve = res;
+            reject = rej;
+          });
+          return { promise: promise, resolve: resolve, reject: reject };
+        };
+      }
+      if (typeof Object.hasOwn !== "function") {
+        Object.hasOwn = function (obj, prop) {
+          return Object.prototype.hasOwnProperty.call(obj, prop);
+        };
+      }
+      window.onerror = function (message) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(
+            JSON.stringify({ type: "init-error", error: String(message) })
+          );
+        }
+      };
+    })();
+  </script>
   <script>${PDFJS_IIFE_SOURCE}</script>
   <script>
     (function () {
@@ -237,6 +278,14 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
         if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
           window.ReactNativeWebView.postMessage(JSON.stringify(obj));
         }
+      }
+
+      if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== "function") {
+        post({
+          type: "init-error",
+          error: "pdfjsLib.getDocument is unavailable inside WebView."
+        });
+        return;
       }
 
       function base64ToUint8Array(b64) {
@@ -259,8 +308,9 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
           throw err;
         }
         var data = base64ToUint8Array(base64Pdf);
-        var loadingTask = globalThis.ukitPdfJs.getDocument({
+        var loadingTask = window.pdfjsLib.getDocument({
           data: data,
+          disableWorker: true,
           disableAutoFetch: true,
           disableStream: true
         });
