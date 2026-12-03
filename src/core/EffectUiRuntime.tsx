@@ -83,6 +83,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
   interpolateColor,
@@ -843,6 +844,16 @@ function AnimatedSwitchView({
   );
 }
 
+const EMPTY_VIRTUALIZED_DATA: readonly never[] = [];
+
+function renderNullVirtualizedItem(): null {
+  return null;
+}
+
+function virtualizedKeyExtractor(_item: never, index: number): string {
+  return String(index);
+}
+
 function renderBridgeNode(
   node: BridgeNode,
   activeTheme: AppTheme,
@@ -1391,6 +1402,24 @@ function renderBridgeNode(
     }
 
     case "scroll":
+      if (rest.virtualized) {
+        return (
+          <GestureFlatList
+            key={node.id}
+            style={style as ViewStyle}
+            horizontal={Boolean(rest.horizontal)}
+            data={EMPTY_VIRTUALIZED_DATA}
+            renderItem={renderNullVirtualizedItem}
+            keyExtractor={virtualizedKeyExtractor}
+            ListHeaderComponent={<>{children}</>}
+            ListHeaderComponentStyle={
+              rest.contentContainerStyle as ViewStyle | undefined
+            }
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          />
+        );
+      }
       return (
         <ScrollView
           key={node.id}

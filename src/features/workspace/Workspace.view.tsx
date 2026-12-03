@@ -1375,6 +1375,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
                   .children(renderPdfPageGridSection(h, model, theme))
               : h.scroll
                   .style({ flex: 1 })
+                  .prop("virtualized", true)
                   .prop("contentContainerStyle", {
                     padding: layout.screenPaddingH,
                     paddingBottom: 32,
