@@ -1,4 +1,4 @@
-import { UiSchema } from "@effect/ui";
+import { UiSchema } from "effect/ui";
 import { Schema } from "effect";
 import { AuthUserSchema } from "../../core/AuthLayer";
 import { ThemeIdSchema } from "../../theme/themes";

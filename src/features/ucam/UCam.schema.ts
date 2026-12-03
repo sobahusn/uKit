@@ -1,4 +1,4 @@
-import { UiSchema } from "@effect/ui";
+import { UiSchema } from "effect/ui";
 import { Schema } from "effect";
 import { ThemeIdSchema } from "../../theme/themes";
 import { PdfPageSizeSchema } from "../workspace/Workspace.schema";

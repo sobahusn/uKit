@@ -1,4 +1,4 @@
-import { type Component, Renderer, type View as EffectView } from "@effect/ui";
+import { type Component, Renderer, type View as EffectView } from "effect/ui";
 import { Native } from "@effect/ui-native";
 import { Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
 import {
@@ -1531,7 +1531,7 @@ export function EffectNativeMount<
     Native.Elements,
     L
   >;
-  readonly props: Props;
+  readonly props: Component.PropsInput<Props>;
   readonly onEmit?: ((event: Events) => void) | undefined;
 }) {
   const runtime = useAppRuntime();

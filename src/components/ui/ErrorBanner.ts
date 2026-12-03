@@ -1,5 +1,5 @@
 import { Native } from "@effect/ui-native";
-import type * as View from "@effect/ui/View";
+import type * as View from "effect/ui/View";
 import { type AppTheme, layout, THEMES } from "../../theme/themes";
 import { ukitIcon } from "./Icon";
 

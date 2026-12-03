@@ -1,4 +1,4 @@
-import { Subscription } from "@effect/ui";
+import { Subscription } from "effect/ui";
 import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {

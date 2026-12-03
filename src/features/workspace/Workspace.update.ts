@@ -1,4 +1,4 @@
-import { Command, UiStruct } from "@effect/ui";
+import { Command, UiStruct } from "effect/ui";
 import { Native } from "@effect/ui-native";
 import {
   computeAspectCropRect,

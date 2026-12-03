@@ -1,4 +1,4 @@
-import { Command } from "@effect/ui";
+import { Command } from "effect/ui";
 import { Effect, Schema } from "effect";
 import { FileSystemService } from "../../core/FileSystemLayer";
 import { HistoryService } from "../../core/HistoryLayer";

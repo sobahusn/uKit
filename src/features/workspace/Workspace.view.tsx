@@ -1,4 +1,4 @@
-import { Subscription } from "@effect/ui";
+import { Subscription } from "effect/ui";
 import type { Native } from "@effect/ui-native";
 import { Stream } from "effect";
 import {

@@ -1,5 +1,5 @@
 import { Native } from "@effect/ui-native";
-import type * as View from "@effect/ui/View";
+import type * as View from "effect/ui/View";
 import type { CropAspectOption, ImageCropRect } from "../../core/EnginesLayer";
 import { type AppTheme, THEMES } from "../../theme/themes";
 import type {
