@@ -219,5 +219,17 @@ export function renderOrganizePdfControls(
             onInspectPage: (pageNumber) =>
               WorkspaceMessage.InspectedPdfPage({ pageNumber }),
           }),
+      !isFullscreen && totalCount > 9
+        ? h.text
+            .style({
+              ...typo.monoMeta,
+              fontSize: 11,
+              color: theme.colors.accent.primary,
+              textAlign: "center",
+            })
+            .children(
+              `Showing 9 of ${totalCount} pages · Tap Full Screen to organize all pages`,
+            )
+        : null,
     );
 }

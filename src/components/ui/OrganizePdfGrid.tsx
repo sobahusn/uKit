@@ -322,10 +322,11 @@ export function OrganizePdfGridHost({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const numColumns = fullscreen ? 2 : 3;
   const targetThumbWidth = fullscreen ? 420 : 280;
+  const displayPages = !fullscreen && pages.length > 9 ? pages.slice(0, 9) : pages;
   const horizontalContainerPadding = fullscreen
     ? layout.screenPaddingH * 2
     : layout.screenPaddingH * 2 + 32;
-  const showScrollbar = pages.length > numColumns * 2;
+  const showScrollbar = fullscreen && displayPages.length > numColumns * 2;
   const scrollbarAllowance = showScrollbar ? SCROLLBAR_TRACK_WIDTH + 6 : 0;
 
   const availableWidth = Math.max(
@@ -338,12 +339,12 @@ export function OrganizePdfGridHost({
   // 2-col Full-Screen uses crisp A4 ~1.414 ratio; 3-col Compact uses 1.32 ratio
   const cardHeight = Math.round(cardWidth * (fullscreen ? 1.414 : 1.32));
   const rowHeight = cardHeight + GRID_GAP;
-  const totalRows = Math.max(1, Math.ceil(pages.length / numColumns));
+  const totalRows = Math.max(1, Math.ceil(displayPages.length / numColumns));
   const contentHeight = totalRows * rowHeight;
 
   const viewportHeight = fullscreen
     ? Math.max(320, windowHeight - 250)
-    : Math.min(440, Math.max(260, contentHeight));
+    : contentHeight;
   const maxScrollOffset = Math.max(1, contentHeight - viewportHeight);
 
   const activeIndex = useSharedValue(-1);
@@ -405,7 +406,7 @@ export function OrganizePdfGridHost({
   }));
 
   const pillTextAnimatedProps = useAnimatedProps(() => {
-    const total = Math.max(1, pages.length);
+    const total = Math.max(1, displayPages.length);
     const currentPage = Math.max(
       1,
       Math.min(total, Math.round(scrollRatio.value * (total - 1)) + 1),
@@ -452,14 +453,15 @@ export function OrganizePdfGridHost({
         ref={(node) => {
           listRegistry.flatList = node;
         }}
-        data={pages}
+        data={displayPages}
         numColumns={numColumns}
+        scrollEnabled={fullscreen}
         keyExtractor={(item) => `org-page-${item.pageIndex}`}
         windowSize={5}
         maxToRenderPerBatch={6}
         initialNumToRender={8}
         removeClippedSubviews
-        showsVerticalScrollIndicator={!showScrollbar}
+        showsVerticalScrollIndicator={!showScrollbar && fullscreen}
         scrollEventThrottle={16}
         onScroll={handleScroll}
         viewabilityConfig={{ itemVisiblePercentThreshold: 15 }}
@@ -475,13 +477,13 @@ export function OrganizePdfGridHost({
         }}
         contentContainerStyle={{
           paddingRight: scrollbarAllowance,
-          paddingBottom: 12,
+          paddingBottom: fullscreen ? 12 : 0,
         }}
         renderItem={({ item, index }) => (
           <OrganizePageCard
             item={item}
             index={index}
-            itemCount={pages.length}
+            itemCount={displayPages.length}
             numColumns={numColumns}
             cardWidth={cardWidth}
             cardHeight={cardHeight}
