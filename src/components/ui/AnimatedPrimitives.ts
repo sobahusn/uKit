@@ -171,6 +171,7 @@ export function m3BottomDrawer<
 >(
   _h: Native.H<Msg>,
   options: {
+    readonly visible?: boolean | undefined;
     readonly fullscreen?: boolean | undefined;
     readonly onDismiss: View.Handler<Msg, Record<string, never>>;
     readonly onToggleFullscreen?: View.Handler<
@@ -193,6 +194,7 @@ export function m3BottomDrawer<
       "ukit-bottom-drawer"
     >
   )
+    .prop("visible", options.visible ?? true)
     .prop("fullscreen", options.fullscreen ?? false)
     .prop("backgroundColor", theme.colors.bg.canvas)
     .prop("handleColor", theme.colors.ink.muted)
@@ -371,4 +373,44 @@ export function m3Collapsible<Msg, R = never>(
     .prop("expanded", options.expanded)
     .prop("fallbackHeight", options.fallbackHeight ?? 56)
     .children(...children);
+}
+
+const backgroundConversionPillElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      { press: Record<string, never> },
+      "ukit-background-conversion-pill"
+    >("ukit-background-conversion-pill"),
+  { viewName: "RCTView" },
+);
+
+export function m3BackgroundConversionPill<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly visible: boolean;
+    readonly status: "processing" | "completed" | "error";
+    readonly progress: number;
+    readonly title: string;
+    readonly subtitle: string;
+    readonly theme: AppTheme;
+    readonly onPress: View.Handler<Msg, Record<string, never>>;
+  },
+) {
+  return (
+    backgroundConversionPillElement as Native.Element<
+      Msg,
+      never,
+      { press: Record<string, never> },
+      "ukit-background-conversion-pill"
+    >
+  )
+    .prop("visible", options.visible)
+    .prop("status", options.status)
+    .prop("progress", options.progress)
+    .prop("title", options.title)
+    .prop("subtitle", options.subtitle)
+    .prop("theme", options.theme)
+    .on("press", options.onPress);
 }

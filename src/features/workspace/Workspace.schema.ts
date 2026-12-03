@@ -496,6 +496,8 @@ export const WorkspaceModel = Schema.Struct({
   saveErrorId: Schema.NullOr(Schema.String),
   saveProgress: Schema.Number,
   processProgress: Schema.Number,
+  isProcessing: Schema.Boolean,
+  isBackgroundMinimized: Schema.Boolean,
   errorMessage: Schema.NullOr(Schema.String),
   statusNotice: Schema.NullOr(Schema.String),
   statusRevision: Schema.Number,
@@ -636,6 +638,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
     ClickedReset: {},
   ClickedClose: {},
   ClosedDrawer: {},
+  RestoredFromBackground: {},
   ToggledDrawerFullscreen: { fullscreen: Schema.optional(Schema.Boolean) },
   DismissedError: {},
 });

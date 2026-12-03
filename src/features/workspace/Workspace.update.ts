@@ -205,6 +205,8 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     saveErrorId: null,
     saveProgress: 0,
     processProgress: 0,
+    isProcessing: false,
+    isBackgroundMinimized: false,
     errorMessage: null,
     statusNotice: null,
     statusRevision: 0,
@@ -1105,6 +1107,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       return $.evolve({
         activeFileName,
         processProgress: 0,
+        isProcessing: true,
         errorMessage: null,
         statusNotice: null,
       }).run(
@@ -1127,6 +1130,8 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({
         activeFileName: "",
         processProgress: 0,
+        isProcessing: false,
+        isBackgroundMinimized: false,
       }).run(Command.interrupt(ProcessFilesCommand)),
 
     SucceededProcess: ({ outputs, totalOutputBytes, ghostRedactReport }) =>
@@ -1135,6 +1140,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         outputs: [...outputs],
         totalOutputBytes,
         processProgress: 1,
+        isProcessing: false,
         params: UiStruct.evolve({
           ghostRedactReport: ghostRedactReport ?? null,
         }),
@@ -1147,6 +1153,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({
         status: "configuring",
         processProgress: 0,
+        isProcessing: false,
         errorMessage: reason,
       }),
 
@@ -1215,9 +1222,32 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         },
       }),
 
-    ClickedClose: () => $.emit(WorkspaceEvents.Closed()),
+    ClickedClose: () => {
+      if ($.model.isProcessing) {
+        return $.evolve({
+          isBackgroundMinimized: true,
+          isDrawerFullscreen: false,
+          isOrganizeFullscreen: false,
+        });
+      }
+      return $.emit(WorkspaceEvents.Closed());
+    },
 
-    ClosedDrawer: () => $.emit(WorkspaceEvents.Closed()),
+    ClosedDrawer: () => {
+      if ($.model.isProcessing) {
+        return $.evolve({
+          isBackgroundMinimized: true,
+          isDrawerFullscreen: false,
+          isOrganizeFullscreen: false,
+        });
+      }
+      return $.emit(WorkspaceEvents.Closed());
+    },
+
+    RestoredFromBackground: () =>
+      $.evolve({
+        isBackgroundMinimized: false,
+      }),
 
     ToggledDrawerFullscreen: ({ fullscreen }) => {
       const next =

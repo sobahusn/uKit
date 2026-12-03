@@ -11,6 +11,7 @@ export {
 export {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
+  m3BackgroundConversionPill,
   m3BottomDrawer,
   m3Collapsible,
   m3ImageCropper,

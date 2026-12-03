@@ -103,6 +103,9 @@ import {
   type DownloadButtonStatus,
   ShimmerProgressBarHost,
 } from "../components/ui/AnimatedDownloadButton";
+import {
+  BackgroundConversionPillHost,
+} from "../components/ui/BackgroundConversionPill";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
@@ -924,12 +927,38 @@ function renderBridgeNode(
       );
     }
 
+    case "ukit-background-conversion-pill": {
+      const pressHandler = node.handlers.press;
+      const pillTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <BackgroundConversionPillHost
+          key={node.id}
+          visible={Boolean(rest.visible)}
+          status={
+            (rest.status as "processing" | "completed" | "error" | undefined) ??
+            "processing"
+          }
+          progress={typeof rest.progress === "number" ? rest.progress : 0}
+          title={typeof rest.title === "string" ? rest.title : "Processing..."}
+          subtitle={typeof rest.subtitle === "string" ? rest.subtitle : ""}
+          theme={pillTheme}
+          onPress={() => {
+            if (pressHandler && dispatch) {
+              dispatch("press", pressHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
     case "ukit-bottom-drawer": {
       const dismissHandler = node.handlers.dismiss;
       const toggleFullscreenHandler = node.handlers.toggleFullscreen;
       return (
         <BottomDrawerHost
           key={node.id}
+          visible={rest.visible !== false}
           fullscreen={Boolean(rest.fullscreen)}
           backgroundColor={
             typeof rest.backgroundColor === "string"

@@ -25,6 +25,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useAnimatedTheme } from "../../theme/AnimatedThemeContext";
 
 export interface BottomDrawerHostProps {
+  readonly visible?: boolean | undefined;
   readonly fullscreen: boolean;
   readonly backgroundColor: string;
   readonly handleColor: string;
@@ -45,6 +46,7 @@ const DRAWER_SPRING = {
 const DRAWER_TRANSITION_MS = 150;
 
 export function BottomDrawerHost({
+  visible = true,
   fullscreen,
   backgroundColor,
   handleColor,
@@ -107,6 +109,10 @@ export function BottomDrawerHost({
   ]);
 
   useEffect(() => {
+    if (!visible) {
+      hasAnimatedInRef.current = false;
+      return;
+    }
     const targetHeight = fullscreen ? fullHeight : halfHeight;
     if (!hasAnimatedInRef.current) {
       hasAnimatedInRef.current = true;
@@ -130,6 +136,7 @@ export function BottomDrawerHost({
     isClosing,
     sheetHeight,
     translateY,
+    visible,
   ]);
 
   useEffect(() => {
@@ -290,7 +297,7 @@ export function BottomDrawerHost({
 
   return (
     <RNModal
-      visible
+      visible={visible}
       transparent
       animationType="none"
       statusBarTranslucent

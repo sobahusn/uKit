@@ -3,6 +3,7 @@ import { Native } from "@effect/ui-native";
 import { Stream } from "effect";
 import {
   m3AnimatedDownloadButton,
+  m3BackgroundConversionPill,
   m3BottomDrawer,
   m3Button,
   m3Card,
@@ -2120,17 +2121,55 @@ export const WorkspaceComponent = WorkspaceDef.make({
       model.status === "configuring" &&
       !isProcessing;
 
-    return m3BottomDrawer(
-      h,
-      {
-        theme,
-        fullscreen: model.isDrawerFullscreen || isOrganizeFullscreen,
-        onDismiss: WorkspaceMessage.ClosedDrawer(),
-        onToggleFullscreen: ({ fullscreen }) =>
-          WorkspaceMessage.ToggledDrawerFullscreen({ fullscreen }),
-      },
-      h.view
-        .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
+    const showBackgroundPill =
+      model.isBackgroundMinimized &&
+      (isProcessing || model.status === "completed" || model.errorMessage !== null);
+    const pillStatus: "processing" | "completed" | "error" =
+      model.status === "completed"
+        ? "completed"
+        : model.errorMessage !== null && !isProcessing
+          ? "error"
+          : "processing";
+    const actionLabel =
+      model.selectedAction !== null
+        ? ACTION_LABELS[model.selectedAction]
+        : "Processing";
+    const pillTitle =
+      pillStatus === "completed"
+        ? "Conversion Complete"
+        : pillStatus === "error"
+          ? "Conversion Failed"
+          : `${actionLabel}...`;
+    const pillSubtitle =
+      pillStatus === "completed"
+        ? "Tap to view output"
+        : pillStatus === "error"
+          ? "Tap to view details"
+          : model.activeFileName || "Running in background";
+
+    return h.view
+      .prop("pointerEvents", "box-none")
+      .style({
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 999,
+      })
+      .children(
+        m3BottomDrawer(
+          h,
+          {
+            theme,
+            visible: !model.isBackgroundMinimized,
+            fullscreen: model.isDrawerFullscreen || isOrganizeFullscreen,
+            onDismiss: WorkspaceMessage.ClosedDrawer(),
+            onToggleFullscreen: ({ fullscreen }) =>
+              WorkspaceMessage.ToggledDrawerFullscreen({ fullscreen }),
+          },
+          h.view
+            .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
         .children(
           // Compact Single-Row Drawer Header
           h.view
@@ -2433,6 +2472,18 @@ export const WorkspaceComponent = WorkspaceDef.make({
             // Full-Screen Pinch-to-Zoom PDF & Image Preview Overlay
             renderPreviewViewerModal(h, model, theme),
         ),
-    );
+        ),
+
+        // Floating Background Conversion Pop-up above Tab Bar
+        m3BackgroundConversionPill(h, {
+          visible: showBackgroundPill,
+          status: pillStatus,
+          progress: model.processProgress,
+          title: pillTitle,
+          subtitle: pillSubtitle,
+          theme,
+          onPress: WorkspaceMessage.RestoredFromBackground(),
+        }),
+      );
   },
 });
