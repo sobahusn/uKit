@@ -63,6 +63,19 @@ const PDF_GRID_VIEWABILITY_CONFIG = {
   itemVisiblePercentThreshold: 15,
 } as const;
 
+const COLUMN_WRAPPER_STYLE = {
+  gap: GRID_GAP,
+  marginBottom: GRID_GAP,
+} as const;
+
+const CONTENT_CONTAINER_STYLE_COMPACT = {
+  paddingBottom: 4,
+} as const;
+
+const CONTENT_CONTAINER_STYLE_FULLSCREEN = {
+  paddingBottom: 12,
+} as const;
+
 function pdfGridKeyExtractor(item: OrganizePageItem): string {
   return `pdf-page-${item.pageIndex}`;
 }
@@ -130,6 +143,125 @@ interface PdfPageCardProps {
   readonly onInspectPage: (pageNumber: number) => void;
 }
 
+interface OrganizeDraggableCardProps {
+  readonly index: number;
+  readonly itemCount: number;
+  readonly numColumns: number;
+  readonly cardWidth: number;
+  readonly cardHeight: number;
+  readonly activeIndex: SharedValue<number>;
+  readonly dragX: SharedValue<number>;
+  readonly dragY: SharedValue<number>;
+  readonly onReorder: (fromIndex: number, toIndex: number) => void;
+  readonly children: React.ReactNode;
+}
+
+function OrganizeDraggableCard({
+  index,
+  itemCount,
+  numColumns,
+  cardWidth,
+  cardHeight,
+  activeIndex,
+  dragX,
+  dragY,
+  onReorder,
+  children,
+}: OrganizeDraggableCardProps) {
+  const colStep = cardWidth + GRID_GAP;
+  const rowStep = cardHeight + GRID_GAP;
+  const maxRow = Math.max(0, Math.ceil(itemCount / numColumns) - 1);
+
+  const lastDragX = useSharedValue(0);
+  const lastDragY = useSharedValue(0);
+  const committedDrop = useSharedValue(0);
+
+  // Deliberate 280ms long-press activates drag-and-drop in Organize mode;
+  // any swipe (> 8px) before 280ms fails immediately so FlatList scrolls smoothly.
+  const panGesture = Gesture.Pan()
+    .activateAfterLongPress(280)
+    .failOffsetY([-8, 8])
+    .failOffsetX([-8, 8])
+    .onStart(() => {
+      activeIndex.set(index);
+      dragX.set(0);
+      dragY.set(0);
+      lastDragX.set(0);
+      lastDragY.set(0);
+      committedDrop.set(0);
+      scheduleOnRN(setListScrollEnabled, false);
+      scheduleOnRN(fireMediumHaptic);
+    })
+    .onUpdate((event) => {
+      if (activeIndex.value !== index) {
+        return;
+      }
+      dragX.set(event.translationX);
+      dragY.set(event.translationY);
+      lastDragX.set(event.translationX);
+      lastDragY.set(event.translationY);
+    })
+    .onFinalize(() => {
+      if (activeIndex.value !== index) {
+        return;
+      }
+      const tx = lastDragX.value;
+      const ty = lastDragY.value;
+      activeIndex.set(-1);
+      dragX.set(0);
+      dragY.set(0);
+      scheduleOnRN(setListScrollEnabled, true);
+
+      if (committedDrop.value === 1) {
+        return;
+      }
+      committedDrop.set(1);
+
+      const originCol = index % numColumns;
+      const originRow = Math.floor(index / numColumns);
+      const colDelta = Math.round(tx / colStep);
+      const rowDelta = Math.round(ty / rowStep);
+      const targetCol = Math.max(
+        0,
+        Math.min(numColumns - 1, originCol + colDelta),
+      );
+      const targetRow = Math.max(0, Math.min(maxRow, originRow + rowDelta));
+      const toIndex = Math.max(
+        0,
+        Math.min(itemCount - 1, targetRow * numColumns + targetCol),
+      );
+      if (toIndex !== index) {
+        scheduleOnRN(fireSelectionHaptic);
+        scheduleOnRN(onReorder, index, toIndex);
+      }
+    });
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const isDragging = activeIndex.value === index;
+    return {
+      width: cardWidth,
+      height: cardHeight,
+      zIndex: isDragging ? 100 : 1,
+      elevation: isDragging ? 8 : 1,
+      shadowColor: "#000000",
+      shadowOpacity: isDragging ? 0.28 : 0,
+      shadowRadius: isDragging ? 10 : 0,
+      shadowOffset: { width: 0, height: isDragging ? 6 : 0 },
+      transform: [
+        { translateX: isDragging ? dragX.value : 0 },
+        { translateY: isDragging ? dragY.value : 0 },
+        { scale: withSpring(isDragging ? 1.05 : 1, GRID_SPRING) },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <GestureDetector gesture={panGesture}>{children}</GestureDetector>
+    </Animated.View>
+  );
+}
+
 const PdfPageCard = React.memo(
   function PdfPageCard({
     item,
@@ -154,127 +286,37 @@ const PdfPageCard = React.memo(
   }: PdfPageCardProps) {
     const isOrganize = mode === "organize";
     const isSelectable = mode === "organize" || mode === "split";
-    const colStep = cardWidth + GRID_GAP;
-    const rowStep = cardHeight + GRID_GAP;
-    const maxRow = Math.max(0, Math.ceil(itemCount / numColumns) - 1);
-
-    const lastDragX = useSharedValue(0);
-    const lastDragY = useSharedValue(0);
-    const committedDrop = useSharedValue(0);
-
-    // Deliberate 280ms long-press activates drag-and-drop in Organize mode;
-    // any swipe (> 8px) before 280ms fails immediately so FlatList scrolls smoothly.
-    const panGesture = Gesture.Pan()
-      .enabled(isOrganize)
-      .activateAfterLongPress(280)
-      .failOffsetY([-8, 8])
-      .failOffsetX([-8, 8])
-      .onStart(() => {
-        activeIndex.set(index);
-        dragX.set(0);
-        dragY.set(0);
-        lastDragX.set(0);
-        lastDragY.set(0);
-        committedDrop.set(0);
-        scheduleOnRN(setListScrollEnabled, false);
-        scheduleOnRN(fireMediumHaptic);
-      })
-      .onUpdate((event) => {
-        if (activeIndex.value !== index) {
-          return;
-        }
-        dragX.set(event.translationX);
-        dragY.set(event.translationY);
-        lastDragX.set(event.translationX);
-        lastDragY.set(event.translationY);
-      })
-      .onFinalize(() => {
-        if (activeIndex.value !== index) {
-          return;
-        }
-        const tx = lastDragX.value;
-        const ty = lastDragY.value;
-        activeIndex.set(-1);
-        dragX.set(0);
-        dragY.set(0);
-        scheduleOnRN(setListScrollEnabled, true);
-
-        if (committedDrop.value === 1) {
-          return;
-        }
-        committedDrop.set(1);
-
-        const originCol = index % numColumns;
-        const originRow = Math.floor(index / numColumns);
-        const colDelta = Math.round(tx / colStep);
-        const rowDelta = Math.round(ty / rowStep);
-        const targetCol = Math.max(
-          0,
-          Math.min(numColumns - 1, originCol + colDelta),
-        );
-        const targetRow = Math.max(0, Math.min(maxRow, originRow + rowDelta));
-        const toIndex = Math.max(
-          0,
-          Math.min(itemCount - 1, targetRow * numColumns + targetCol),
-        );
-        if (toIndex !== index) {
-          scheduleOnRN(fireSelectionHaptic);
-          scheduleOnRN(onReorder, index, toIndex);
-        }
-      });
-
-    const animatedStyle = useAnimatedStyle(() => {
-      const isDragging = activeIndex.value === index;
-      return {
-        width: cardWidth,
-        height: cardHeight,
-        zIndex: isDragging ? 100 : 1,
-        elevation: isDragging ? 8 : 1,
-        shadowColor: "#000000",
-        shadowOpacity: isDragging ? 0.28 : 0,
-        shadowRadius: isDragging ? 10 : 0,
-        shadowOffset: { width: 0, height: isDragging ? 6 : 0 },
-        transform: [
-          { translateX: isDragging ? dragX.value : 0 },
-          { translateY: isDragging ? dragY.value : 0 },
-          { scale: withSpring(isDragging ? 1.05 : 1, GRID_SPRING) },
-        ],
-      };
-    });
-
     const trimmedWatermark = watermarkText.trim();
     const showWatermark = mode === "watermark" && trimmedWatermark.length > 0;
     const effectiveRotate = mode === "rotate" ? rotateAngle : 0;
 
-    return (
-      <Animated.View style={animatedStyle}>
-        <GestureDetector gesture={panGesture}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              mode === "split"
-                ? `Toggle page ${item.pageNumber}`
-                : `Inspect page ${item.pageNumber}`
-            }
-            onPress={() => {
-              if (mode === "split") {
-                onTogglePage(item.pageIndex, item.pageNumber);
-              } else if (mode !== "organize") {
-                onInspectPage(item.pageNumber);
-              }
-            }}
-            style={[
-              styles.card,
-              {
-                backgroundColor: theme.colors.bg.elevated,
-                borderColor:
-                  isSelectable && item.kept
-                    ? theme.colors.accent.primary
-                    : theme.colors.border.subtle,
-                opacity: isSelectable && !item.kept ? 0.42 : 1,
-              },
-            ]}
-          >
+    const cardBody = (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          mode === "split"
+            ? `Toggle page ${item.pageNumber}`
+            : `Inspect page ${item.pageNumber}`
+        }
+        onPress={() => {
+          if (mode === "split") {
+            onTogglePage(item.pageIndex, item.pageNumber);
+          } else if (mode !== "organize") {
+            onInspectPage(item.pageNumber);
+          }
+        }}
+        style={[
+          styles.card,
+          {
+            backgroundColor: theme.colors.bg.elevated,
+            borderColor:
+              isSelectable && item.kept
+                ? theme.colors.accent.primary
+                : theme.colors.border.subtle,
+            opacity: isSelectable && !item.kept ? 0.42 : 1,
+          },
+        ]}
+      >
             <View
               style={[
                 styles.mediaFrame,
@@ -433,9 +475,27 @@ const PdfPageCard = React.memo(
               </Text>
             </View>
           </Pressable>
-        </GestureDetector>
-      </Animated.View>
     );
+
+    if (isOrganize) {
+      return (
+        <OrganizeDraggableCard
+          index={index}
+          itemCount={itemCount}
+          numColumns={numColumns}
+          cardWidth={cardWidth}
+          cardHeight={cardHeight}
+          activeIndex={activeIndex}
+          dragX={dragX}
+          dragY={dragY}
+          onReorder={onReorder}
+        >
+          {cardBody}
+        </OrganizeDraggableCard>
+      );
+    }
+
+    return <View style={{ width: cardWidth, height: cardHeight }}>{cardBody}</View>;
   },
   (prev, next) =>
     prev.item.pageIndex === next.item.pageIndex &&
@@ -729,23 +789,23 @@ export function PdfPageGridHost({
         scrollEnabled={true}
         nestedScrollEnabled={true}
         keyExtractor={pdfGridKeyExtractor}
-        windowSize={5}
-        maxToRenderPerBatch={6}
-        initialNumToRender={8}
+        windowSize={3}
+        maxToRenderPerBatch={3}
+        initialNumToRender={6}
+        updateCellsBatchingPeriod={60}
         removeClippedSubviews
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onScroll={handleScroll}
         viewabilityConfig={PDF_GRID_VIEWABILITY_CONFIG}
         onViewableItemsChanged={handleViewableItemsChanged}
         getItemLayout={getItemLayout}
-        columnWrapperStyle={{
-          gap: GRID_GAP,
-          marginBottom: GRID_GAP,
-        }}
-        contentContainerStyle={{
-          paddingBottom: fullscreen ? 12 : 4,
-        }}
+        columnWrapperStyle={COLUMN_WRAPPER_STYLE}
+        contentContainerStyle={
+          fullscreen
+            ? CONTENT_CONTAINER_STYLE_FULLSCREEN
+            : CONTENT_CONTAINER_STYLE_COMPACT
+        }
         renderItem={renderPageItem}
       />
 
