@@ -1,6 +1,6 @@
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { Check, FileText, ZoomIn } from "lucide-react-native";
-import React, { useSyncExternalStore } from "react";
+import React, { useCallback, useSyncExternalStore } from "react";
 import {
   FlatList,
   Image,
@@ -24,7 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import {
-  triggerLightHaptic,
+  triggerMediumHaptic,
   triggerSelectionHaptic,
 } from "../../../core/Haptics";
 import { requestVisiblePdfThumbnails } from "../../../core/pdf/pdfThumbnails";
@@ -56,8 +56,16 @@ const GRID_SPRING = {
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
-function fireLightHaptic() {
-  void triggerLightHaptic();
+const PDF_GRID_VIEWABILITY_CONFIG = {
+  itemVisiblePercentThreshold: 15,
+} as const;
+
+function pdfGridKeyExtractor(item: OrganizePageItem): string {
+  return `pdf-page-${item.pageIndex}`;
+}
+
+function fireMediumHaptic() {
+  void triggerMediumHaptic();
 }
 
 function fireSelectionHaptic() {
@@ -151,10 +159,13 @@ const PdfPageCard = React.memo(
     const lastDragY = useSharedValue(0);
     const committedDrop = useSharedValue(0);
 
-    // Deliberate 110ms long-press activates drag-and-drop in Organize mode
+    // Deliberate 260ms long-press activates drag-and-drop in Organize mode;
+    // any swipe (> 10px) before 260ms fails immediately so FlatList scrolls smoothly.
     const panGesture = Gesture.Pan()
       .enabled(isOrganize)
-      .activateAfterLongPress(110)
+      .activateAfterLongPress(260)
+      .failOffsetY([-10, 10])
+      .failOffsetX([-10, 10])
       .onStart(() => {
         activeIndex.set(index);
         dragX.set(0);
@@ -163,7 +174,7 @@ const PdfPageCard = React.memo(
         lastDragY.set(0);
         committedDrop.set(0);
         scheduleOnRN(setListScrollEnabled, false);
-        scheduleOnRN(fireLightHaptic);
+        scheduleOnRN(fireMediumHaptic);
       })
       .onUpdate((event) => {
         if (activeIndex.value !== index) {
@@ -600,30 +611,97 @@ export function PdfPageGridHost({
     } as Partial<TextInputProps>;
   });
 
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (isScrubbing.value > 0) return;
-    const offsetY = event.nativeEvent.contentOffset.y;
-    scrollRatio.set(Math.max(0, Math.min(1, offsetY / maxScrollOffset)));
-  };
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isScrubbing.value > 0) return;
+      const offsetY = event.nativeEvent.contentOffset.y;
+      scrollRatio.set(Math.max(0, Math.min(1, offsetY / maxScrollOffset)));
+    },
+    [isScrubbing, maxScrollOffset, scrollRatio],
+  );
 
-  const handleViewableItemsChanged = ({
-    viewableItems,
-  }: {
-    readonly viewableItems: readonly {
-      readonly item: OrganizePageItem | null;
-      readonly isViewable: boolean;
-    }[];
-  }) => {
-    const visiblePageNumbers: number[] = [];
-    for (const token of viewableItems) {
-      if (token.isViewable && token.item) {
-        visiblePageNumbers.push(token.item.pageNumber);
+  const handleViewableItemsChanged = useCallback(
+    ({
+      viewableItems,
+    }: {
+      readonly viewableItems: readonly {
+        readonly item: OrganizePageItem | null;
+        readonly isViewable: boolean;
+      }[];
+    }) => {
+      const visiblePageNumbers: number[] = [];
+      for (const token of viewableItems) {
+        if (token.isViewable && token.item) {
+          visiblePageNumbers.push(token.item.pageNumber);
+        }
       }
-    }
-    if (visiblePageNumbers.length > 0) {
-      requestVisiblePdfThumbnails(visiblePageNumbers, targetThumbWidth);
-    }
-  };
+      if (visiblePageNumbers.length > 0) {
+        requestVisiblePdfThumbnails(visiblePageNumbers, targetThumbWidth);
+      }
+    },
+    [targetThumbWidth],
+  );
+
+  const getItemLayout = useCallback(
+    (_data: ArrayLike<OrganizePageItem> | null | undefined, index: number) => ({
+      length: rowHeight,
+      offset: rowHeight * index,
+      index,
+    }),
+    [rowHeight],
+  );
+
+  const assignFlatListRef = useCallback(
+    (node: FlatList<OrganizePageItem> | null) => {
+      gridRefs.flatList = node;
+    },
+    [],
+  );
+
+  const renderPageItem = useCallback(
+    ({ item, index }: { readonly item: OrganizePageItem; readonly index: number }) => (
+      <PdfPageCard
+        item={item}
+        index={index}
+        itemCount={pages.length}
+        numColumns={numColumns}
+        cardWidth={cardWidth}
+        cardHeight={cardHeight}
+        mode={mode}
+        fullscreen={fullscreen}
+        rotateAngle={rotateAngle}
+        watermarkText={watermarkText}
+        watermarkOpacity={watermarkOpacity}
+        watermarkPosition={watermarkPosition}
+        theme={theme}
+        activeIndex={activeIndex}
+        dragX={dragX}
+        dragY={dragY}
+        onReorder={onReorder}
+        onTogglePage={onTogglePage}
+        onInspectPage={onInspectPage}
+      />
+    ),
+    [
+      pages.length,
+      numColumns,
+      cardWidth,
+      cardHeight,
+      mode,
+      fullscreen,
+      rotateAngle,
+      watermarkText,
+      watermarkOpacity,
+      watermarkPosition,
+      theme,
+      activeIndex,
+      dragX,
+      dragY,
+      onReorder,
+      onTogglePage,
+      onInspectPage,
+    ],
+  );
 
   return (
     <View
@@ -641,13 +719,11 @@ export function PdfPageGridHost({
     >
       <FlatList
         key={`pdf-grid-${mode}-cols-${numColumns}`}
-        ref={(node) => {
-          gridRefs.flatList = node;
-        }}
+        ref={assignFlatListRef}
         data={pages}
         numColumns={numColumns}
         scrollEnabled={fullscreen}
-        keyExtractor={(item) => `pdf-page-${item.pageIndex}`}
+        keyExtractor={pdfGridKeyExtractor}
         windowSize={5}
         maxToRenderPerBatch={6}
         initialNumToRender={8}
@@ -655,13 +731,9 @@ export function PdfPageGridHost({
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={handleScroll}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 15 }}
+        viewabilityConfig={PDF_GRID_VIEWABILITY_CONFIG}
         onViewableItemsChanged={handleViewableItemsChanged}
-        getItemLayout={(_data, index) => ({
-          length: rowHeight,
-          offset: rowHeight * Math.floor(index / numColumns),
-          index,
-        })}
+        getItemLayout={getItemLayout}
         columnWrapperStyle={{
           gap: GRID_GAP,
           marginBottom: GRID_GAP,
@@ -669,29 +741,7 @@ export function PdfPageGridHost({
         contentContainerStyle={{
           paddingBottom: fullscreen ? 12 : 4,
         }}
-        renderItem={({ item, index }) => (
-          <PdfPageCard
-            item={item}
-            index={index}
-            itemCount={pages.length}
-            numColumns={numColumns}
-            cardWidth={cardWidth}
-            cardHeight={cardHeight}
-            mode={mode}
-            fullscreen={fullscreen}
-            rotateAngle={rotateAngle}
-            watermarkText={watermarkText}
-            watermarkOpacity={watermarkOpacity}
-            watermarkPosition={watermarkPosition}
-            theme={theme}
-            activeIndex={activeIndex}
-            dragX={dragX}
-            dragY={dragY}
-            onReorder={onReorder}
-            onTogglePage={onTogglePage}
-            onInspectPage={onInspectPage}
-          />
-        )}
+        renderItem={renderPageItem}
       />
 
       {showScrollbar ? (

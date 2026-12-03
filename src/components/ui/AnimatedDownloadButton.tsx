@@ -118,7 +118,6 @@ export function ShimmerProgressBarHost({
         shimmerPos.set(-0.35);
       }
     },
-    [clamped],
   );
 
   const fillStyle = useAnimatedStyle(() => ({
@@ -286,7 +285,6 @@ export function AnimatedDownloadButtonHost({
         fillRatio.set(withTiming(0, { duration: 140 }));
       }
     },
-    [status, clampedProgress],
   );
 
   const containerAnimatedStyle = useAnimatedStyle(() => ({

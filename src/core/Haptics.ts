@@ -41,3 +41,12 @@ export async function triggerErrorHaptic(): Promise<void> {
     // Ignore on emulators or devices without haptic hardware
   }
 }
+
+export async function triggerMediumHaptic(): Promise<void> {
+  if (!canTriggerHaptics()) return;
+  try {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  } catch {
+    // Ignore on emulators or devices without haptic hardware
+  }
+}
