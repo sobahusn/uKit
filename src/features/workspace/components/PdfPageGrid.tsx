@@ -2,7 +2,6 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { Check, FileText, ZoomIn } from "lucide-react-native";
 import React, { useCallback, useSyncExternalStore } from "react";
 import {
-  FlatList,
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -14,7 +13,11 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  FlatList,
+  Gesture,
+  GestureDetector,
+} from "react-native-gesture-handler";
 import Animated, {
   type SharedValue,
   useAnimatedProps,
@@ -159,13 +162,13 @@ const PdfPageCard = React.memo(
     const lastDragY = useSharedValue(0);
     const committedDrop = useSharedValue(0);
 
-    // Deliberate 260ms long-press activates drag-and-drop in Organize mode;
-    // any swipe (> 10px) before 260ms fails immediately so FlatList scrolls smoothly.
+    // Deliberate 280ms long-press activates drag-and-drop in Organize mode;
+    // any swipe (> 8px) before 280ms fails immediately so FlatList scrolls smoothly.
     const panGesture = Gesture.Pan()
       .enabled(isOrganize)
-      .activateAfterLongPress(260)
-      .failOffsetY([-10, 10])
-      .failOffsetX([-10, 10])
+      .activateAfterLongPress(280)
+      .failOffsetY([-8, 8])
+      .failOffsetX([-8, 8])
       .onStart(() => {
         activeIndex.set(index);
         dragX.set(0);
@@ -194,7 +197,7 @@ const PdfPageCard = React.memo(
         activeIndex.set(-1);
         dragX.set(0);
         dragY.set(0);
-        scheduleOnRN(setListScrollEnabled, fullscreen);
+        scheduleOnRN(setListScrollEnabled, true);
 
         if (committedDrop.value === 1) {
           return;
@@ -514,9 +517,10 @@ export function PdfPageGridHost({
   const totalRows = Math.max(1, Math.ceil(pages.length / numColumns));
   const contentHeight = totalRows * rowHeight;
 
+  const maxMinimizedHeight = Math.min(360, Math.round(windowHeight * 0.52));
   const viewportHeight = fullscreen
     ? Math.max(320, windowHeight - 250)
-    : Math.min(340, contentHeight);
+    : Math.min(maxMinimizedHeight, contentHeight);
   const maxScrollOffset = Math.max(1, contentHeight - viewportHeight);
 
   const activeIndex = useSharedValue(-1);
@@ -722,7 +726,8 @@ export function PdfPageGridHost({
         ref={assignFlatListRef}
         data={pages}
         numColumns={numColumns}
-        scrollEnabled={fullscreen}
+        scrollEnabled={true}
+        nestedScrollEnabled={true}
         keyExtractor={pdfGridKeyExtractor}
         windowSize={5}
         maxToRenderPerBatch={6}
