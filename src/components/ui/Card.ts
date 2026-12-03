@@ -33,6 +33,7 @@ export function m3Card<Msg, R = never>(
   const baseStyle: Native.ViewStyle = {
     backgroundColor,
     borderRadius: options.radius ?? layout.radiusLg,
+    overflow: "hidden",
     padding: options.padding ?? 16,
     borderWidth: options.outlined === false ? 0 : layout.borderWidth,
     borderColor: subtleBorderColor,

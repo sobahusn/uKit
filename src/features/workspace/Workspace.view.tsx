@@ -2065,7 +2065,12 @@ function renderCompletedView(
         ),
 
       h.view
-        .style({ gap: 10, marginTop: 4, backgroundColor: "transparent" })
+        .style({
+          gap: 12,
+          marginTop: 4,
+          backgroundColor: "transparent",
+          borderWidth: 0,
+        })
         .children(
           m3Button(h, {
             label: "Done",
@@ -2320,34 +2325,60 @@ export const WorkspaceComponent = WorkspaceDef.make({
                               ),
                           ),
                           h.view
-                            .style({ flexDirection: "row", gap: 10 })
+                            .style({
+                              flexDirection: "row",
+                              gap: 10,
+                              backgroundColor: "transparent",
+                              borderWidth: 0,
+                            })
                             .children(
-                              h.view.style({ flex: 1 }).children(
-                                m3Button(h, {
-                                  label: isPicking ? "Loading..." : "Browse Files",
-                                  variant: "tonal",
-                                  icon: "FolderOpen",
-                                  fullWidth: true,
-                                  disabled: isPicking,
-                                  theme,
-                                  onPress: WorkspaceMessage.ClickedPickDocuments({
-                                    append: false,
+                              h.view
+                                .style({
+                                  flex: 1,
+                                  backgroundColor: "transparent",
+                                  borderWidth: 0,
+                                })
+                                .children(
+                                  m3Button(h, {
+                                    label: isPicking
+                                      ? "Loading..."
+                                      : "Browse Files",
+                                    variant: "tonal",
+                                    icon: "FolderOpen",
+                                    fullWidth: true,
+                                    disabled: isPicking,
+                                    theme,
+                                    style: { borderRadius: layout.radiusPill },
+                                    onPress:
+                                      WorkspaceMessage.ClickedPickDocuments({
+                                        append: false,
+                                      }),
                                   }),
-                                }),
-                              ),
-                              h.view.style({ flex: 1 }).children(
-                                m3Button(h, {
-                                  label: isPicking ? "Loading..." : "Photo Gallery",
-                                  variant: "outlined",
-                                  icon: "ImagePlus",
-                                  fullWidth: true,
-                                  disabled: isPicking,
-                                  theme,
-                                  onPress: WorkspaceMessage.ClickedPickImages({
-                                    append: false,
+                                ),
+                              h.view
+                                .style({
+                                  flex: 1,
+                                  backgroundColor: "transparent",
+                                  borderWidth: 0,
+                                })
+                                .children(
+                                  m3Button(h, {
+                                    label: isPicking
+                                      ? "Loading..."
+                                      : "Photo Gallery",
+                                    variant: "outlined",
+                                    icon: "ImagePlus",
+                                    fullWidth: true,
+                                    disabled: isPicking,
+                                    theme,
+                                    style: { borderRadius: layout.radiusPill },
+                                    onPress: WorkspaceMessage.ClickedPickImages(
+                                      {
+                                        append: false,
+                                      },
+                                    ),
                                   }),
-                                }),
-                              ),
+                                ),
                             ),
                         )
                     : model.status === "configuring"
