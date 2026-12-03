@@ -6,6 +6,10 @@ import { Platform } from "react-native";
 import { formatCauseMessage } from "../utils/formatters";
 import { detectFileType } from "../utils/mimeDetector";
 import {
+  clearAllTempCacheSync,
+  refreshTempCacheMetrics,
+} from "./storage/cacheMetrics";
+import {
   sanitizeAsciiFileName,
   splitFileNameAndExtension,
 } from "../utils/pathSanitizer";
@@ -889,7 +893,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
       }),
 
     getCacheSize: Effect.try({
-      try: () => computeDirectoryBytes(getWorkDirectory()),
+      try: () => refreshTempCacheMetrics(),
       catch: (cause) =>
         new FileSystemError({
           operation: "getCacheSize",
@@ -899,7 +903,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
     }),
 
     clearCache: Effect.try({
-      try: () => clearManagedDirectory(getWorkDirectory()),
+      try: () => clearAllTempCacheSync(),
       catch: (cause) =>
         new FileSystemError({
           operation: "clearCache",

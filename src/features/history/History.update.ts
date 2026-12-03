@@ -44,6 +44,9 @@ export const updateHistory = HistoryDef.update(($, message) =>
   HistoryMessage.match(message, {
     ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
 
+    CacheMetricsUpdated: ({ cacheSizeBytes }) =>
+      $.evolve({ cacheSizeBytes }),
+
     RequestedRefresh: () =>
       $.evolve({ errorMessage: null }).run(LoadHistoryCommand.make()),
 

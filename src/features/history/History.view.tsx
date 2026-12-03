@@ -11,6 +11,10 @@ import {
   ukitIcon,
 } from "../../components/ui";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import {
+  cacheSizeUpdatesStream,
+  computeCacheUsageMetrics,
+} from "../../core/storage/cacheMetrics";
 import { getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatTimestamp } from "../../utils/formatters";
 import {
@@ -23,8 +27,6 @@ import {
 import { HistoryMessage } from "./History.schema";
 import { HistoryDef, initHistory, updateHistory } from "./History.update";
 
-const CACHE_SOFT_CAP_BYTES = 100 * 1024 * 1024;
-
 const HistoryThemeSub = Subscription.make(
   "history/theme",
   themeChangesStream.pipe(
@@ -32,19 +34,25 @@ const HistoryThemeSub = Subscription.make(
   ),
 );
 
+const HistoryCacheSub = Subscription.make(
+  "history/cacheMetrics",
+  cacheSizeUpdatesStream.pipe(
+    Stream.map((cacheSizeBytes) =>
+      HistoryMessage.CacheMetricsUpdated({ cacheSizeBytes }),
+    ),
+  ),
+);
+
 export const HistoryComponent = HistoryDef.make({
   init: initHistory,
   update: updateHistory,
-  subscriptions: () => [HistoryThemeSub],
+  subscriptions: () => [HistoryThemeSub, HistoryCacheSub],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
     const isLoading = h.isRunning(LoadHistoryCommand);
     const isClearing = h.isRunning(ClearCacheCommand);
-    const storagePercent = Math.min(
-      100,
-      Math.round((model.cacheSizeBytes / CACHE_SOFT_CAP_BYTES) * 100),
-    );
+    const cacheMetrics = computeCacheUsageMetrics(model.cacheSizeBytes);
 
     return SafeArea(h)
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
@@ -98,12 +106,21 @@ export const HistoryComponent = HistoryDef.make({
               .children(
                 m3Card(
                   h,
-                  { theme, tone: "surface", padding: 16, style: { gap: 14 } },
+                  {
+                    theme,
+                    tone: "surface",
+                    radius: 18,
+                    padding: 16,
+                    style: { gap: 14 },
+                  },
                   h.view
                     .style({
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
+                      backgroundColor: "transparent",
+                      borderWidth: 0,
+                      gap: 8,
                     })
                     .children(
                       h.view
@@ -111,6 +128,8 @@ export const HistoryComponent = HistoryDef.make({
                           flexDirection: "row",
                           alignItems: "center",
                           gap: 8,
+                          backgroundColor: "transparent",
+                          borderWidth: 0,
                         })
                         .children(
                           ukitIcon(h, {
@@ -128,11 +147,11 @@ export const HistoryComponent = HistoryDef.make({
                           color: theme.colors.accent.primary,
                           fontWeight: "700",
                         })
-                        .children(`${formatBytes(model.cacheSizeBytes)} / 100 MB`),
+                        .children(cacheMetrics.summaryLabel),
                     ),
                   m3ProgressBar(h, {
-                    progress: storagePercent,
-                    label: "ukit_temp/",
+                    progress: cacheMetrics.barPercent,
+                    label: `${cacheMetrics.percentLabel} used`,
                     theme,
                   }),
                   m3Button(h, {

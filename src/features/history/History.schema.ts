@@ -29,6 +29,7 @@ export type HistoryModelType = typeof HistoryModel.Type;
 
 export const HistoryMessage = UiSchema.TaggedEnum({
   ThemeChanged: { themeId: ThemeIdSchema },
+  CacheMetricsUpdated: { cacheSizeBytes: Schema.Number },
   RequestedRefresh: {},
   LoadedHistory: {
     entries: Schema.Array(HistoryEntrySchema),
