@@ -6,6 +6,7 @@ import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
   LoadHistoryCommand,
+  SaveHistoryEntryCommand,
   ShareHistoryEntryCommand,
 } from "./History.commands";
 import {
@@ -19,6 +20,9 @@ function makeInitialHistoryModel(): HistoryModelType {
     themeId: getCurrentThemeId(),
     entries: [],
     cacheSizeBytes: 0,
+    savingEntryId: null,
+    savedEntryIds: [],
+    errorEntryId: null,
     errorMessage: null,
     noticeMessage: null,
     noticeRevision: 0,
@@ -61,6 +65,33 @@ export const updateHistory = HistoryDef.update(($, message) =>
       ),
 
     SucceededShareEntry: () => $.model,
+
+    ClickedSaveEntry: ({ id, uri, name, mimeType }) =>
+      $.evolve({
+        savingEntryId: id,
+        errorEntryId: null,
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(SaveHistoryEntryCommand.make({ id, uri, name, mimeType })),
+
+    SucceededSaveEntry: ({ id, savedLabel }) =>
+      $.evolve({
+        savingEntryId: null,
+        errorEntryId: null,
+        savedEntryIds: $.model.savedEntryIds.includes(id)
+          ? [...$.model.savedEntryIds]
+          : [...$.model.savedEntryIds, id],
+        noticeMessage:
+          savedLabel !== null ? `Saved · ${savedLabel}` : "Saved to Downloads",
+        noticeRevision: $.model.noticeRevision + 1,
+      }),
+
+    FailedSaveEntry: ({ id, reason }) =>
+      $.evolve({
+        savingEntryId: null,
+        errorEntryId: id,
+        errorMessage: reason,
+      }),
 
     ClickedDeleteEntry: ({ id }) =>
       $.evolve({ errorMessage: null, noticeMessage: null }).run(

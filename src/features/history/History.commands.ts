@@ -1,7 +1,12 @@
 import { Command } from "effect/ui";
 import { Effect, Schema } from "effect";
+import { setDownloadButtonState } from "../../components/ui/AnimatedDownloadButtonView";
 import { FileSystemService } from "../../core/FileSystemLayer";
 import { HistoryService } from "../../core/HistoryLayer";
+import {
+  DEFAULT_LOCAL_SETTINGS,
+  SettingsService,
+} from "../../core/SettingsLayer";
 import { HistoryMessage } from "./History.schema";
 
 export class LoadHistoryCommand extends Command.Service<LoadHistoryCommand>()(
@@ -82,6 +87,58 @@ export class ShareHistoryEntryCommand extends Command.Service<ShareHistoryEntryC
                 HistoryMessage.FailedHistory({ reason: error.message }),
             }),
           );
+    }),
+  );
+}
+
+export class SaveHistoryEntryCommand extends Command.Service<SaveHistoryEntryCommand>()(
+  "history/SaveEntry",
+  {
+    args: {
+      id: Schema.String,
+      uri: Schema.String,
+      name: Schema.String,
+      mimeType: Schema.String,
+    },
+    success: HistoryMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      const settings = yield* SettingsService;
+      return ({ id, uri, name, mimeType }) =>
+        Effect.gen(function* () {
+          setDownloadButtonState(`history:${id}`, {
+            status: "downloading",
+            progress: 0.45,
+          });
+          const prefs = yield* settings.loadSettings.pipe(
+            Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
+          );
+          yield* fs.saveToDevice(uri, name, prefs.saveDirectoryUri, mimeType);
+          setDownloadButtonState(`history:${id}`, {
+            status: "completed",
+            progress: 1,
+          });
+          return HistoryMessage.SucceededSaveEntry({
+            id,
+            savedLabel: prefs.saveDirectoryLabel,
+          });
+        }).pipe(
+          Effect.catch((error) => {
+            setDownloadButtonState(`history:${id}`, {
+              status: "error",
+              progress: 0,
+            });
+            return Effect.succeed(
+              HistoryMessage.FailedSaveEntry({
+                id,
+                reason: error.message,
+              }),
+            );
+          }),
+        );
     }),
   );
 }

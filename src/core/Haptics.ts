@@ -32,3 +32,12 @@ export async function triggerSuccessHaptic(): Promise<void> {
     // Ignore on emulators or devices without haptic hardware
   }
 }
+
+export async function triggerErrorHaptic(): Promise<void> {
+  if (!canTriggerHaptics()) return;
+  try {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+  } catch {
+    // Ignore on emulators or devices without haptic hardware
+  }
+}

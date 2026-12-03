@@ -1,6 +1,7 @@
 import { Command } from "effect/ui";
 import { Effect, Schema } from "effect";
 import { PDFDocument } from "pdf-lib";
+import { setDownloadButtonState } from "../../components/ui/AnimatedDownloadButtonView";
 import {
   computeAspectCropRect,
   type EngineOutput,
@@ -657,15 +658,25 @@ export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
       return ({ id, uri, name, mimeType, targetDirUri }) =>
-        fs.saveToDevice(uri, name, targetDirUri, mimeType).pipe(
+        Effect.sync(() => {
+          setDownloadButtonState(id, { status: "downloading", progress: 0.4 });
+        }).pipe(
+          Effect.andThen(fs.saveToDevice(uri, name, targetDirUri, mimeType)),
           Effect.match({
-            onSuccess: (saved) =>
-              WorkspaceMessage.SucceededSaveOutput({
+            onSuccess: (saved) => {
+              setDownloadButtonState(id, { status: "completed", progress: 1 });
+              return WorkspaceMessage.SucceededSaveOutput({
                 id,
                 savedUri: saved.uri,
-              }),
-            onFailure: (error) =>
-              WorkspaceMessage.FailedSaveOutput({ reason: error.message }),
+              });
+            },
+            onFailure: (error) => {
+              setDownloadButtonState(id, { status: "error", progress: 0 });
+              return WorkspaceMessage.FailedSaveOutput({
+                id,
+                reason: error.message,
+              });
+            },
           }),
         );
     }),

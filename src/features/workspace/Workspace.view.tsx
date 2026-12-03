@@ -2,6 +2,7 @@ import { Subscription } from "effect/ui";
 import type { Native } from "@effect/ui-native";
 import { Stream } from "effect";
 import {
+  m3AnimatedDownloadButton,
   m3BottomDrawer,
   m3Button,
   m3Card,
@@ -1414,12 +1415,26 @@ function renderCompletedView(
                         }),
                       ),
                       h.view.style({ flex: 1 }).children(
-                        m3Button(h, {
-                          label: out.savedUri !== null ? "Saved" : "Save to Device",
-                          icon: out.savedUri !== null ? "Check" : "Download",
-                          variant: out.savedUri !== null ? "outlined" : "filled",
-                          fullWidth: true,
-                          disabled: isSaving || out.savedUri !== null,
+                        m3AnimatedDownloadButton(h, {
+                          status:
+                            isSaving && model.savingOutputId === out.id
+                              ? "downloading"
+                              : out.savedUri !== null
+                                ? "completed"
+                                : model.saveErrorId === out.id
+                                  ? "error"
+                                  : "idle",
+                          progress:
+                            isSaving && model.savingOutputId === out.id
+                              ? Math.max(0.65, model.saveProgress)
+                              : out.savedUri !== null
+                                ? 1
+                                : 0,
+                          idleLabel: "Save Output",
+                          downloadingLabel: "Saving",
+                          completedLabel: "Saved",
+                          errorLabel: "Retry Save",
+                          disabled: isSaving && model.savingOutputId !== out.id,
                           theme,
                           onPress: WorkspaceMessage.ClickedSaveOutput({
                             id: out.id,

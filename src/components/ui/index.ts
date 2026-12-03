@@ -1,5 +1,14 @@
 export { m3Chip, type M3ChipOptions } from "./ActionPill";
 export {
+  type DownloadButtonAtomEntry,
+  downloadButtonAtom,
+  downloadButtonRegistry,
+  getDownloadButtonState,
+  m3AnimatedDownloadButton,
+  type M3AnimatedDownloadButtonOptions,
+  setDownloadButtonState,
+} from "./AnimatedDownloadButtonView";
+export {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
   m3BottomDrawer,

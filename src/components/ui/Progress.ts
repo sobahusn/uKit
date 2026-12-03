@@ -15,6 +15,14 @@ export interface M3ProgressOptions {
   readonly theme?: AppTheme | undefined;
 }
 
+const shimmerProgressElement = Native.defineView(
+  () =>
+    new Native.Element<never, never, object, "ukit-shimmer-progress">(
+      "ukit-shimmer-progress",
+    ),
+  { viewName: "RCTView" },
+);
+
 export function m3ProgressBar<Msg>(
   h: Native.H<Msg>,
   options: M3ProgressOptions,
@@ -60,21 +68,23 @@ export function m3ProgressBar<Msg>(
                 : null,
             )
         : null,
-      h.view
+      (
+        shimmerProgressElement as Native.Element<
+          Msg,
+          never,
+          object,
+          "ukit-shimmer-progress"
+        >
+      )
+        .prop("progress", clamped)
+        .prop("color", fillColor)
+        .prop("trackColor", theme.colors.bg.elevated)
+        .prop("height", height)
         .style({
           width: "100%",
           height,
           borderRadius: layout.radiusPill,
-          backgroundColor: theme.colors.bg.elevated,
           overflow: "hidden",
-        })
-        .children(
-          h.view.style({
-            height: "100%",
-            width: `${clamped}%`,
-            borderRadius: layout.radiusPill,
-            backgroundColor: fillColor,
-          }),
-        ),
+        }),
     );
 }

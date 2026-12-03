@@ -184,6 +184,9 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     totalInputBytes: 0,
     outputs: [],
     totalOutputBytes: 0,
+    savingOutputId: null,
+    saveErrorId: null,
+    saveProgress: 0,
     errorMessage: null,
     statusNotice: null,
     statusRevision: 0,
@@ -919,7 +922,13 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       $.evolve({ errorMessage: reason }),
 
     ClickedSaveOutput: ({ id, uri, name, mimeType, targetDirUri }) =>
-      $.evolve({ errorMessage: null, statusNotice: null }).run(
+      $.evolve({
+        savingOutputId: id,
+        saveErrorId: null,
+        saveProgress: 0.65,
+        errorMessage: null,
+        statusNotice: null,
+      }).run(
         SaveOutputCommand.make({
           id,
           uri,
@@ -932,6 +941,9 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     SucceededSaveOutput: ({ id, savedUri }) =>
       $.evolve({
+        savingOutputId: null,
+        saveErrorId: null,
+        saveProgress: 1,
         outputs: $.model.outputs.map((out) =>
           out.id === id ? { ...out, savedUri } : out,
         ),
@@ -942,8 +954,13 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         statusRevision: $.model.statusRevision + 1,
       }),
 
-    FailedSaveOutput: ({ reason }) =>
-      $.evolve({ errorMessage: reason }),
+    FailedSaveOutput: ({ id, reason }) =>
+      $.evolve({
+        savingOutputId: null,
+        saveErrorId: id ?? $.model.savingOutputId,
+        saveProgress: 0,
+        errorMessage: reason,
+      }),
 
     ClickedReset: () =>
       $.set({

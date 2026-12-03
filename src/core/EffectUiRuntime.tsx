@@ -92,6 +92,11 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  AnimatedDownloadButtonHost,
+  type DownloadButtonStatus,
+  ShimmerProgressBarHost,
+} from "../components/ui/AnimatedDownloadButton";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
@@ -111,6 +116,7 @@ import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
   LoadHistoryCommand,
+  SaveHistoryEntryCommand,
   ShareHistoryEntryCommand,
 } from "../features/history/History.commands";
 import {
@@ -970,6 +976,72 @@ function renderBridgeNode(
       );
     }
 
+    case "ukit-shimmer-progress": {
+      const progress = typeof rest.progress === "number" ? rest.progress : 0;
+      const color =
+        typeof rest.color === "string"
+          ? rest.color
+          : getTheme(getCurrentThemeId()).colors.accent.primary;
+      const trackColor =
+        typeof rest.trackColor === "string"
+          ? rest.trackColor
+          : getTheme(getCurrentThemeId()).colors.bg.elevated;
+      const height = typeof rest.height === "number" ? rest.height : 8;
+      return (
+        <ShimmerProgressBarHost
+          key={node.id}
+          progress={progress}
+          color={color}
+          trackColor={trackColor}
+          height={height}
+        />
+      );
+    }
+
+    case "ukit-animated-download-button": {
+      const pressHandler = node.handlers.press;
+      const btnTheme = getTheme(
+        typeof rest.themeId === "string"
+          ? (rest.themeId as ThemeId)
+          : getCurrentThemeId(),
+      );
+      const status = (
+        typeof rest.status === "string" ? rest.status : "idle"
+      ) as DownloadButtonStatus;
+      const progress = typeof rest.progress === "number" ? rest.progress : 0;
+      return (
+        <AnimatedDownloadButtonHost
+          key={node.id}
+          status={status}
+          progress={progress}
+          idleLabel={
+            typeof rest.idleLabel === "string" ? rest.idleLabel : undefined
+          }
+          downloadingLabel={
+            typeof rest.downloadingLabel === "string"
+              ? rest.downloadingLabel
+              : undefined
+          }
+          completedLabel={
+            typeof rest.completedLabel === "string"
+              ? rest.completedLabel
+              : undefined
+          }
+          errorLabel={
+            typeof rest.errorLabel === "string" ? rest.errorLabel : undefined
+          }
+          compact={Boolean(rest.compact)}
+          disabled={Boolean(rest.disabled)}
+          theme={btnTheme}
+          onPress={() => {
+            if (pressHandler && dispatch) {
+              dispatch("press", pressHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
     case "ukit-organize-pdf-grid": {
       const reorderHandler = node.handlers.reorder;
       const toggleHandler = node.handlers.togglePage;
@@ -1477,6 +1549,7 @@ const CommandsLayer = Layer.mergeAll(
   LoadHistoryCommand.layer,
   DeleteHistoryEntryCommand.layer,
   ShareHistoryEntryCommand.layer,
+  SaveHistoryEntryCommand.layer,
   ClearCacheCommand.layer,
   LoadHomeDefaultsCommand.layer,
   PickDropzoneDocumentsCommand.layer,

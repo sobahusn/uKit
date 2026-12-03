@@ -2,6 +2,7 @@ import { Subscription } from "effect/ui";
 import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {
+  m3AnimatedDownloadButton,
   m3Button,
   m3Card,
   m3ErrorBanner,
@@ -16,6 +17,7 @@ import {
   ClearCacheCommand,
   DeleteHistoryEntryCommand,
   LoadHistoryCommand,
+  SaveHistoryEntryCommand,
   ShareHistoryEntryCommand,
 } from "./History.commands";
 import { HistoryMessage } from "./History.schema";
@@ -209,9 +211,14 @@ export const HistoryComponent = HistoryDef.make({
                       .children(
                         ...model.entries.map((entry) => {
                           const isSharing = h.isRunning(ShareHistoryEntryCommand);
+                          const isSaving = h.isRunning(SaveHistoryEntryCommand);
                           const isDeleting = h.isRunning(
                             DeleteHistoryEntryCommand,
                           );
+                          const isSaved = model.savedEntryIds.includes(entry.id);
+                          const isSavingThis =
+                            isSaving && model.savingEntryId === entry.id;
+                          const isErrorThis = model.errorEntryId === entry.id;
                           return h.view
                             .key(entry.id)
                             .children(
@@ -258,6 +265,29 @@ export const HistoryComponent = HistoryDef.make({
                                         `${formatBytes(entry.size)} · ${formatTimestamp(entry.createdAt)}`,
                                       ),
                                   ),
+                                m3AnimatedDownloadButton(h, {
+                                  status: isSavingThis
+                                    ? "downloading"
+                                    : isSaved
+                                      ? "completed"
+                                      : isErrorThis
+                                        ? "error"
+                                        : "idle",
+                                  progress: isSavingThis ? 0.65 : isSaved ? 1 : 0,
+                                  idleLabel: "Save",
+                                  downloadingLabel: "Saving",
+                                  completedLabel: "Saved",
+                                  errorLabel: "Retry",
+                                  compact: true,
+                                  disabled: isSaving && !isSavingThis,
+                                  theme,
+                                  onPress: HistoryMessage.ClickedSaveEntry({
+                                    id: entry.id,
+                                    uri: entry.uri,
+                                    name: entry.name,
+                                    mimeType: entry.mimeType,
+                                  }),
+                                }),
                                 h.view
                                   .style({
                                     width: 38,
