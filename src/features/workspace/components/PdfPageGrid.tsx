@@ -1,5 +1,6 @@
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { Check, FileText, ZoomIn } from "lucide-react-native";
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import {
   FlatList,
   Image,
@@ -66,6 +67,31 @@ function fireSelectionHaptic() {
 const gridRefs = {
   flatList: null as FlatList<OrganizePageItem> | null,
 };
+
+const pdfGridWidthAtom = Atom.make<number>(0);
+const pdfGridWidthRegistry = AtomRegistry.make();
+const gridWidthListeners = new Set<() => void>();
+
+function setMeasuredGridWidth(width: number): void {
+  const rounded = Math.floor(width);
+  if (rounded > 0 && pdfGridWidthRegistry.get(pdfGridWidthAtom) !== rounded) {
+    pdfGridWidthRegistry.set(pdfGridWidthAtom, rounded);
+    for (const listener of gridWidthListeners) {
+      listener();
+    }
+  }
+}
+
+function subscribeGridWidth(listener: () => void): () => void {
+  gridWidthListeners.add(listener);
+  return () => {
+    gridWidthListeners.delete(listener);
+  };
+}
+
+function getMeasuredGridWidth(): number {
+  return pdfGridWidthRegistry.get(pdfGridWidthAtom);
+}
 
 function setListScrollEnabled(enabled: boolean) {
   gridRefs.flatList?.setNativeProps({ scrollEnabled: enabled });
@@ -445,21 +471,31 @@ export function PdfPageGridHost({
   onInspectPage,
 }: PdfPageGridHostProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const measuredWidth = useSyncExternalStore(
+    subscribeGridWidth,
+    getMeasuredGridWidth,
+    getMeasuredGridWidth,
+  );
   const numColumns = fullscreen ? 2 : 3;
   const targetThumbWidth = fullscreen ? 420 : 280;
   const showScrollbar = pages.length > numColumns;
-  const scrollbarPadding = showScrollbar ? 22 : 0;
+  const scrollbarRailWidth = showScrollbar ? SCROLLBAR_RAIL_WIDTH : 0;
+  const horizontalPadding = showScrollbar ? 8 : 0;
 
-  const horizontalContainerPadding = fullscreen
-    ? layout.screenPaddingH * 2
-    : layout.screenPaddingH * 2 + 32;
-
-  const availableWidth = Math.max(
-    210,
-    windowWidth - horizontalContainerPadding - scrollbarPadding,
+  const fallbackContainerWidth = Math.floor(
+    windowWidth - (fullscreen ? layout.screenPaddingH * 2 : layout.screenPaddingH * 2 + 34),
   );
-  const cardWidth = Math.floor(
-    (availableWidth - GRID_GAP * (numColumns - 1)) / numColumns,
+  const containerWidth = Math.max(
+    220,
+    measuredWidth > 0 ? measuredWidth : fallbackContainerWidth,
+  );
+  const totalColumnGaps = GRID_GAP * (numColumns - 1);
+  const cardWidth = Math.max(
+    64,
+    Math.floor(
+      (containerWidth - scrollbarRailWidth - horizontalPadding - totalColumnGaps) /
+        numColumns,
+    ),
   );
   // 2-col Full-Screen uses A4 ~1.414 ratio; 3-col Compact uses 1.32 ratio
   const cardHeight = Math.round(cardWidth * (fullscreen ? 1.414 : 1.32));
@@ -591,9 +627,15 @@ export function PdfPageGridHost({
 
   return (
     <View
+      onLayout={(event) => {
+        setMeasuredGridWidth(event.nativeEvent.layout.width);
+      }}
       style={[
         styles.container,
-        { paddingRight: scrollbarPadding },
+        {
+          paddingRight: scrollbarRailWidth + horizontalPadding,
+          overflow: "hidden",
+        },
         fullscreen ? { flex: 1 } : { height: viewportHeight },
       ]}
     >

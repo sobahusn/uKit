@@ -1269,38 +1269,88 @@ export const WorkspaceComponent = WorkspaceDef.make({
       h.view
         .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
         .children(
-          // Material Top App Bar
+          // Compact Single-Row Drawer Header
           h.view
             .style({
               paddingHorizontal: layout.screenPaddingH,
-              paddingTop: 6,
-              paddingBottom: 14,
+              paddingTop: 2,
+              paddingBottom: 10,
               borderBottomWidth: layout.borderWidth,
               borderBottomColor: theme.colors.border.subtle,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
+              gap: 10,
             })
               .children(
-                h.text.style({ ...typo.screenTitle }).children(headerTitle),
+                h.text
+                  .style({ ...typo.screenTitle, flex: 1 })
+                  .prop("numberOfLines", 1)
+                  .children(headerTitle),
                 h.view
                   .style({
-                    width: 40,
-                    height: 40,
-                    borderRadius: layout.radiusPill,
-                    backgroundColor: theme.colors.bg.surface,
+                    flexDirection: "row",
                     alignItems: "center",
-                    justifyContent: "center",
+                    gap: 8,
                   })
-                  .prop("role", "button")
-                  .prop("accessibilityLabel", "Close workspace")
-                  .on("press", WorkspaceMessage.ClickedClose())
                   .children(
-                    ukitIcon(h, {
-                      name: "X",
-                      size: 18,
-                      color: theme.colors.ink.primary,
-                    }),
+                    h.view
+                      .style({
+                        width: 36,
+                        height: 36,
+                        borderRadius: 999,
+                        backgroundColor: theme.colors.bg.surface,
+                        borderWidth: layout.borderWidth,
+                        borderColor: theme.colors.border.subtle,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      })
+                      .prop("role", "button")
+                      .prop(
+                        "accessibilityLabel",
+                        model.isDrawerFullscreen || isOrganizeFullscreen
+                          ? "Restore drawer height"
+                          : "Expand drawer to full screen",
+                      )
+                      .on(
+                        "press",
+                        WorkspaceMessage.ToggledDrawerFullscreen({
+                          fullscreen: !(
+                            model.isDrawerFullscreen || isOrganizeFullscreen
+                          ),
+                        }),
+                      )
+                      .children(
+                        ukitIcon(h, {
+                          name:
+                            model.isDrawerFullscreen || isOrganizeFullscreen
+                              ? "Minimize2"
+                              : "Maximize2",
+                          size: 16,
+                          color: theme.colors.ink.primary,
+                        }),
+                      ),
+                    h.view
+                      .style({
+                        width: 36,
+                        height: 36,
+                        borderRadius: 999,
+                        backgroundColor: theme.colors.bg.surface,
+                        borderWidth: layout.borderWidth,
+                        borderColor: theme.colors.border.subtle,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      })
+                      .prop("role", "button")
+                      .prop("accessibilityLabel", "Close workspace")
+                      .on("press", WorkspaceMessage.ClickedClose())
+                      .children(
+                        ukitIcon(h, {
+                          name: "X",
+                          size: 16,
+                          color: theme.colors.ink.primary,
+                        }),
+                      ),
                   ),
               ),
 

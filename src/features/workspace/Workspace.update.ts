@@ -988,11 +988,14 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     ClosedDrawer: () => $.emit(WorkspaceEvents.Closed()),
 
-    ToggledDrawerFullscreen: ({ fullscreen }) =>
-      $.evolve({
-        isDrawerFullscreen:
-          fullscreen !== undefined ? fullscreen : !$.model.isDrawerFullscreen,
-      }),
+    ToggledDrawerFullscreen: ({ fullscreen }) => {
+      const next =
+        fullscreen !== undefined ? fullscreen : !$.model.isDrawerFullscreen;
+      return $.evolve({
+        isDrawerFullscreen: next,
+        isOrganizeFullscreen: next ? $.model.isOrganizeFullscreen : false,
+      });
+    },
 
     DismissedError: () =>
       $.evolve({ errorMessage: null, statusNotice: null }),

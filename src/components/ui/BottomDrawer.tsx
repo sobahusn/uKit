@@ -1,4 +1,3 @@
-import { Maximize2, Minimize2 } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Modal as RNModal,
@@ -44,14 +43,11 @@ const DRAWER_SPRING = {
 } as const;
 
 const DRAWER_TRANSITION_MS = 150;
-const HEADER_HANDLE_HEIGHT = 44;
 
 export function BottomDrawerHost({
   fullscreen,
   backgroundColor,
   handleColor,
-  iconColor,
-  buttonBgColor,
   borderColor,
   onDismiss,
   onToggleFullscreen,
@@ -143,25 +139,6 @@ export function BottomDrawerHost({
       cancelAnimation(backdropProgress);
     };
   }, [backdropProgress, sheetHeight, translateY]);
-
-  const handleToggleFullscreen = useCallback(() => {
-    if (isClosing.get() === 1) return;
-    const nextFullscreen = !fullscreen;
-    const nextHeight = nextFullscreen ? fullHeight : halfHeight;
-    translateY.set(withSpring(0, DRAWER_SPRING));
-    sheetHeight.set(withSpring(nextHeight, DRAWER_SPRING));
-    backdropProgress.set(withTiming(1, { duration: DRAWER_TRANSITION_MS }));
-    syncFullscreen(nextFullscreen);
-  }, [
-    backdropProgress,
-    fullHeight,
-    fullscreen,
-    halfHeight,
-    isClosing,
-    sheetHeight,
-    syncFullscreen,
-    translateY,
-  ]);
 
   const handlePanGesture = useMemo(
     () =>
@@ -342,46 +319,18 @@ export function BottomDrawerHost({
             sheetStyle,
           ]}
         >
-          <View style={styles.headerHandleBar}>
-            <View style={styles.handleSpacer} />
-
-            <GestureDetector gesture={handlePanGesture}>
-              <View
-                accessibilityRole="adjustable"
-                accessibilityLabel="Workspace drawer drag handle"
-                accessibilityHint="Drag up for full screen or down to dismiss workspace"
-                style={styles.handleZone}
-              >
-                <View
-                  style={[styles.handlePill, { backgroundColor: handleColor }]}
-                />
-              </View>
-            </GestureDetector>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                fullscreen
-                  ? "Restore drawer height"
-                  : "Expand drawer to full screen"
-              }
-              onPress={handleToggleFullscreen}
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.fullscreenButton,
-                {
-                  backgroundColor: buttonBgColor,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
+          <GestureDetector gesture={handlePanGesture}>
+            <View
+              accessibilityRole="adjustable"
+              accessibilityLabel="Workspace drawer drag handle"
+              accessibilityHint="Drag up for full screen or down to dismiss workspace"
+              style={styles.handleZone}
             >
-              {fullscreen ? (
-                <Minimize2 size={16} color={iconColor} strokeWidth={2} />
-              ) : (
-                <Maximize2 size={16} color={iconColor} strokeWidth={2} />
-              )}
-            </Pressable>
-          </View>
+              <View
+                style={[styles.handlePill, { backgroundColor: handleColor }]}
+              />
+            </View>
+          </GestureDetector>
 
           <View style={styles.content}>{children}</View>
         </Animated.View>
@@ -418,35 +367,17 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 16,
   },
-  headerHandleBar: {
-    height: HEADER_HANDLE_HEIGHT,
-    width: "100%",
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  handleSpacer: {
-    width: 34,
-    height: 34,
-  },
   handleZone: {
-    flex: 1,
-    height: HEADER_HANDLE_HEIGHT,
+    width: "100%",
+    paddingTop: 8,
+    paddingBottom: 6,
     alignItems: "center",
     justifyContent: "center",
   },
   handlePill: {
-    width: 44,
+    width: 38,
     height: 4,
     borderRadius: 999,
-  },
-  fullscreenButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
   },
   content: {
     flex: 1,
