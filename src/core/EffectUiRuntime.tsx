@@ -111,6 +111,7 @@ import {
   type StatusToastPillPlacement,
   StatusToastPillHost,
 } from "../components/ui/StatusToastPill";
+import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
 import {
   PdfPageGridHost,
   type PdfPageGridMode,
@@ -1055,6 +1056,42 @@ function renderBridgeNode(
           onPress={() => {
             if (pressHandler && dispatch) {
               dispatch("press", pressHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
+    case "ukit-feature-carousel": {
+      const browseHandler = node.handlers.browseFiles;
+      const galleryHandler = node.handlers.pickGallery;
+      const selectActionHandler = node.handlers.selectAction;
+      const openScannerHandler = node.handlers.openScanner;
+      const carouselTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <FeatureCarouselHost
+          key={node.id}
+          theme={carouselTheme}
+          isPicking={Boolean(rest.isPicking)}
+          onBrowseFiles={() => {
+            if (browseHandler && dispatch) {
+              dispatch("browseFiles", browseHandler, {});
+            }
+          }}
+          onPickGallery={() => {
+            if (galleryHandler && dispatch) {
+              dispatch("pickGallery", galleryHandler, {});
+            }
+          }}
+          onSelectAction={(action) => {
+            if (selectActionHandler && dispatch) {
+              dispatch("selectAction", selectActionHandler, { action });
+            }
+          }}
+          onOpenScanner={() => {
+            if (openScannerHandler && dispatch) {
+              dispatch("openScanner", openScannerHandler, {});
             }
           }}
         />

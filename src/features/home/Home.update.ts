@@ -93,6 +93,8 @@ export const updateHome = HomeDef.update(($, message) =>
         PickDropzoneGalleryCommand.make(),
       ),
 
+    ClickedScannerCta: () => $.emit(HomeEvents.RequestedOpenScanner()),
+
     ClickedTool: ({ action }) => {
       if (action === "qr-generate") {
         return $.evolve({

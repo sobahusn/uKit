@@ -1,10 +1,8 @@
 import { Subscription } from "effect/ui";
-import type { Native } from "@effect/ui-native";
+import { Native } from "@effect/ui-native";
 import { SafeArea } from "@effect/ui-native/kit";
 import { Stream } from "effect";
 import {
-  m3Button,
-  m3Card,
   m3Chip,
   m3ErrorBanner,
   type UkitIconName,
@@ -178,6 +176,49 @@ const CATEGORY_TABS: readonly {
 ];
 
 type HomeH = Native.H<HomeMessageType>;
+
+const featureCarouselElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      {
+        browseFiles: Record<string, never>;
+        pickGallery: Record<string, never>;
+        selectAction: { readonly action: UkitActionId };
+        openScanner: Record<string, never>;
+      },
+      "ukit-feature-carousel"
+    >("ukit-feature-carousel"),
+  { viewName: "RCTView" },
+);
+
+function ukitFeatureCarousel(
+  theme: AppTheme,
+  isPicking: boolean,
+) {
+  return (
+    featureCarouselElement as Native.Element<
+      HomeMessageType,
+      never,
+      {
+        browseFiles: Record<string, never>;
+        pickGallery: Record<string, never>;
+        selectAction: { readonly action: UkitActionId };
+        openScanner: Record<string, never>;
+      },
+      "ukit-feature-carousel"
+    >
+  )
+    .prop("theme", theme)
+    .prop("isPicking", isPicking)
+    .on("browseFiles", () => HomeMessage.ClickedDropzoneDocuments())
+    .on("pickGallery", () => HomeMessage.ClickedDropzoneGallery())
+    .on("selectAction", (payload) =>
+      HomeMessage.ClickedTool({ action: payload.action }),
+    )
+    .on("openScanner", () => HomeMessage.ClickedScannerCta());
+}
 
 const HomeThemeSub = Subscription.make(
   "home/theme",
@@ -426,70 +467,8 @@ export const HomeComponent = HomeDef.make({
                 gap: 18,
               })
               .children(
-                // Hero Smart Dropzone Card
-                m3Card(
-                  h,
-                  {
-                    theme,
-                    tone: "surface",
-                    radius: layout.radiusXl,
-                    padding: 16,
-                    style: { gap: 14 },
-                  },
-                  h.view
-                    .style({
-                      borderWidth: 1,
-                      borderStyle: "dashed",
-                      borderColor: theme.colors.accent.primary,
-                      borderRadius: layout.radiusLg,
-                      backgroundColor: theme.colors.bg.elevated,
-                      paddingVertical: 20,
-                      paddingHorizontal: 14,
-                      alignItems: "center",
-                      gap: 6,
-                    })
-                    .children(
-                      ukitIcon(h, {
-                        name: "FolderUp",
-                        size: 32,
-                        color: theme.colors.accent.primary,
-                      }),
-                      h.text
-                        .style({ ...typo.screenTitle, fontSize: 18 })
-                        .children("Drop or Select Files"),
-                      h.text
-                        .style({ ...typo.bodyMuted, textAlign: "center" })
-                        .children(
-                          "Auto-detects PDF, Images, ZIP, or Markdown",
-                        ),
-                    ),
-                  h.view
-                    .style({ flexDirection: "row", gap: 10 })
-                    .children(
-                      h.view.style({ flex: 1 }).children(
-                        m3Button(h, {
-                          label: isPicking ? "Loading..." : "Browse Files",
-                          variant: "tonal",
-                          icon: "FolderOpen",
-                          fullWidth: true,
-                          disabled: isPicking,
-                          theme,
-                          onPress: HomeMessage.ClickedDropzoneDocuments(),
-                        }),
-                      ),
-                      h.view.style({ flex: 1 }).children(
-                        m3Button(h, {
-                          label: isPicking ? "Loading..." : "Photo Gallery",
-                          variant: "outlined",
-                          icon: "ImagePlus",
-                          fullWidth: true,
-                          disabled: isPicking,
-                          theme,
-                          onPress: HomeMessage.ClickedDropzoneGallery(),
-                        }),
-                      ),
-                    ),
-                ),
+                // Hero Feature Highlight Card Carousel
+                ukitFeatureCarousel(theme, isPicking),
 
                 // Category Filter Chips
                 h.scroll

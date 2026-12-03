@@ -60,6 +60,7 @@ export const HomeMessage = UiSchema.TaggedEnum({
   ClickedProfileChip: {},
   ClickedDropzoneDocuments: {},
   ClickedDropzoneGallery: {},
+  ClickedScannerCta: {},
   ClickedTool: { action: ActionIdSchema },
   SucceededPickForHome: {
     files: Schema.Array(WorkspaceFileSchema),
@@ -79,5 +80,6 @@ export type HomeMessageType = typeof HomeMessage.Type;
 
 export const HomeEvents = UiSchema.TaggedEnum({
   RequestedOpenSettings: {},
+  RequestedOpenScanner: {},
 });
 export type HomeEventsType = typeof HomeEvents.Type;
