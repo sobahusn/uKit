@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react-native";
+import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react-native";
 import { useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -10,7 +10,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { triggerSelectionHaptic } from "../../core/Haptics";
+import { triggerLightHaptic, triggerSelectionHaptic } from "../../core/Haptics";
 import { type AppTheme, layout } from "../../theme/themes";
 import { formatBytes } from "../../utils/formatters";
 import { extractExtension } from "../../utils/mimeDetector";
@@ -397,7 +397,105 @@ export function DraggableFileQueueHost({
   );
 }
 
+export interface SelectedFilesSectionHostProps {
+  readonly items: readonly SortableFileItem[];
+  readonly theme: AppTheme;
+  readonly canAddMore: boolean;
+  readonly onReorder: (fromIndex: number, toIndex: number) => void;
+  readonly onRemove: (id: string) => void;
+  readonly onAddMore?: (() => void) | undefined;
+}
+
+export function SelectedFilesSectionHost({
+  items,
+  theme,
+  canAddMore,
+  onReorder,
+  onRemove,
+  onAddMore,
+}: SelectedFilesSectionHostProps) {
+  return (
+    <View style={styles.sectionWrapper}>
+      <View style={styles.sectionHeader}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            { color: theme.colors.ink.primary },
+          ]}
+        >
+          {`Selected Files (${items.length})`}
+        </Text>
+        {canAddMore && onAddMore ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add Files"
+            onPress={() => {
+              void triggerLightHaptic();
+              onAddMore();
+            }}
+            style={({ pressed }) => [
+              styles.addMorePill,
+              {
+                backgroundColor: theme.colors.accent.soft,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Plus size={14} color={theme.colors.accent.primary} />
+            <Text
+              style={[
+                styles.addMoreLabel,
+                { color: theme.colors.accent.primary },
+              ]}
+            >
+              Add Files
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <DraggableFileQueueHost
+        items={items}
+        theme={theme}
+        onReorder={onReorder}
+        onRemove={onRemove}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  sectionWrapper: {
+    gap: 10,
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    paddingHorizontal: 0,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    paddingHorizontal: 0,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  addMorePill: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: layout.radiusPill,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    overflow: "hidden",
+  },
+  addMoreLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
   list: {
     gap: ROW_GAP,
   },

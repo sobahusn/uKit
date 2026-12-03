@@ -81,6 +81,20 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
 
 type WorkspaceH = Native.H<WorkspaceMessageType>;
 
+const completedFooterElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      {
+        done: Record<string, never>;
+        reset: Record<string, never>;
+      },
+      "ukit-completed-footer"
+    >("ukit-completed-footer"),
+  { viewName: "RCTView" },
+);
+
 const ghostRedactElement = Native.defineView(
   () =>
     new Native.Element<
@@ -2064,47 +2078,21 @@ function renderCompletedView(
           }),
         ),
 
-      h.view
-        .style({
-          gap: 12,
-          marginTop: 4,
-          backgroundColor: "transparent",
-          borderWidth: 0,
-        })
-        .children(
-          m3Button(h, {
-            label: "Done",
-            variant: "tonal",
-            fullWidth: true,
-            theme,
-            style: { borderRadius: layout.radiusPill, overflow: "hidden" },
-            onPress: WorkspaceMessage.ClickedClose(),
-          }),
-          model.selectedAction === "qr-generate"
-            ? null
-            : h.view
-                .style({
-                  minHeight: layout.minTouchTarget,
-                  paddingHorizontal: 16,
-                  paddingVertical: 10,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "transparent",
-                  borderWidth: 0,
-                })
-                .prop("role", "button")
-                .prop("accessibilityLabel", "Process Another File")
-                .on("press", WorkspaceMessage.ClickedReset())
-                .children(
-                  h.text
-                    .style({
-                      ...typo.tileLabel,
-                      fontSize: 14.5,
-                      color: theme.colors.ink.secondary,
-                    })
-                    .children("Process Another File"),
-                ),
-        ),
+      (
+        completedFooterElement as Native.Element<
+          WorkspaceMessageType,
+          never,
+          {
+            done: Record<string, never>;
+            reset: Record<string, never>;
+          },
+          "ukit-completed-footer"
+        >
+      )
+        .prop("showReset", model.selectedAction !== "qr-generate")
+        .prop("theme", theme)
+        .on("done", () => WorkspaceMessage.ClickedClose())
+        .on("reset", () => WorkspaceMessage.ClickedReset()),
     );
 }
 

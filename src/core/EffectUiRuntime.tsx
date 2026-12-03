@@ -82,9 +82,11 @@ import {
   ScrollView,
   type SwitchProps,
   Switch as RNSwitch,
+  Text as RNText,
   type TextInputProps,
   TextInput as RNTextInput,
   type TextStyle,
+  View as RNView,
   type ViewStyle,
 } from "react-native";
 import { FlatList as GestureFlatList } from "react-native-gesture-handler";
@@ -108,7 +110,7 @@ import {
 } from "../components/ui/BackgroundConversionPill";
 import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
-import { DraggableFileQueueHost } from "../components/ui/DraggableFileQueue";
+import { SelectedFilesSectionHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
@@ -517,6 +519,24 @@ function ThemedBridgeView({
     }
     return out;
   });
+
+  if (
+    bgToken === null &&
+    borderToken === null &&
+    borderTopToken === null &&
+    borderBottomToken === null
+  ) {
+    return (
+      <RNView
+        style={style as ViewStyle}
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+        pointerEvents={pointerEvents}
+      >
+        {children}
+      </RNView>
+    );
+  }
 
   return (
     <Animated.View
@@ -1021,9 +1041,97 @@ function renderBridgeNode(
       );
     }
 
+    case "ukit-completed-footer": {
+      const doneHandler = node.handlers.done;
+      const resetHandler = node.handlers.reset;
+      const showReset = Boolean(rest.showReset);
+      const footerTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <RNView
+          key={node.id}
+          style={{
+            gap: 12,
+            marginTop: 4,
+            backgroundColor: "transparent",
+            borderWidth: 0,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done"
+            onPress={() => {
+              void triggerLightHaptic();
+              if (doneHandler && dispatch) {
+                dispatch("done", doneHandler, {});
+              }
+            }}
+            style={({ pressed }) => ({
+              minHeight: 46,
+              width: "100%",
+              borderRadius: 999,
+              borderWidth: 0,
+              overflow: "hidden",
+              backgroundColor: footerTheme.colors.accent.soft,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 16,
+              paddingVertical: 11,
+              opacity: pressed ? 0.82 : 1,
+            })}
+          >
+            <RNText
+              style={{
+                fontSize: 15,
+                fontWeight: "700",
+                color: footerTheme.colors.accent.primary,
+              }}
+            >
+              Done
+            </RNText>
+          </Pressable>
+
+          {showReset ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Process Another File"
+              onPress={() => {
+                void triggerLightHaptic();
+                if (resetHandler && dispatch) {
+                  dispatch("reset", resetHandler, {});
+                }
+              }}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                width: "100%",
+                backgroundColor: "transparent",
+                borderWidth: 0,
+                alignItems: "center",
+                justifyContent: "center",
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                opacity: pressed ? 0.65 : 1,
+              })}
+            >
+              <RNText
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: "600",
+                  color: footerTheme.colors.ink.secondary,
+                }}
+              >
+                Process Another File
+              </RNText>
+            </Pressable>
+          ) : null}
+        </RNView>
+      );
+    }
+
     case "ukit-draggable-queue": {
       const reorderHandler = node.handlers.reorder;
       const removeHandler = node.handlers.remove;
+      const addMoreHandler = node.handlers.addMore;
       const items = Array.isArray(rest.items)
         ? (rest.items as readonly SortableFileItem[])
         : [];
@@ -1033,10 +1141,11 @@ function renderBridgeNode(
           : getCurrentThemeId(),
       );
       return (
-        <DraggableFileQueueHost
+        <SelectedFilesSectionHost
           key={node.id}
           items={items}
           theme={queueTheme}
+          canAddMore={Boolean(rest.canAddMore)}
           onReorder={(fromIndex, toIndex) => {
             if (reorderHandler && dispatch) {
               dispatch("reorder", reorderHandler, { fromIndex, toIndex });
@@ -1047,6 +1156,11 @@ function renderBridgeNode(
               dispatch("remove", removeHandler, { id });
             }
           }}
+          onAddMore={
+            addMoreHandler && dispatch
+              ? () => dispatch("addMore", addMoreHandler, {})
+              : undefined
+          }
         />
       );
     }
