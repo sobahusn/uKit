@@ -10,6 +10,7 @@ import {
 } from "../../core/FileSystemLayer";
 import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
+import { refreshTempCacheMetrics } from "../../core/storage/cacheMetrics";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
@@ -322,6 +323,7 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
             .pipe(Effect.ignore);
 
           yield* Effect.sync(() => {
+            refreshTempCacheMetrics();
             void triggerSuccessHaptic();
           });
 

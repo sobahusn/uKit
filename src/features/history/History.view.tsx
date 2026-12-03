@@ -9,10 +9,12 @@ import {
   m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
+import { historyEntriesUpdatesStream } from "../../core/HistoryLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import {
   cacheSizeUpdatesStream,
   computeCacheUsageMetrics,
+  historyFocusRefreshStream,
 } from "../../core/storage/cacheMetrics";
 import { getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatTimestamp } from "../../utils/formatters";
@@ -42,10 +44,29 @@ const HistoryCacheSub = Subscription.make(
   ),
 );
 
+const HistoryEntriesSub = Subscription.make(
+  "history/entries",
+  historyEntriesUpdatesStream.pipe(
+    Stream.map((entries) => HistoryMessage.EntriesSynced({ entries })),
+  ),
+);
+
+const HistoryFocusSub = Subscription.make(
+  "history/focusRefresh",
+  historyFocusRefreshStream.pipe(
+    Stream.map(() => HistoryMessage.RequestedRefresh()),
+  ),
+);
+
 export const HistoryComponent = HistoryDef.make({
   init: initHistory,
   update: updateHistory,
-  subscriptions: () => [HistoryThemeSub, HistoryCacheSub],
+  subscriptions: () => [
+    HistoryThemeSub,
+    HistoryCacheSub,
+    HistoryEntriesSub,
+    HistoryFocusSub,
+  ],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
@@ -78,13 +99,11 @@ export const HistoryComponent = HistoryDef.make({
                     borderRadius: layout.radiusPill,
                     overflow: "hidden",
                     backgroundColor: theme.colors.bg.surface,
-                    borderWidth: layout.borderWidth,
-                    borderColor: theme.isLight
-                      ? "rgba(0, 0, 0, 0.08)"
-                      : "rgba(255, 255, 255, 0.08)",
+                    borderWidth: 0,
                     alignItems: "center",
                     justifyContent: "center",
                   })
+                  .prop("skipThemeTransition", true)
                   .prop("role", "button")
                   .prop("accessibilityLabel", "Refresh history")
                   .on("press", HistoryMessage.RequestedRefresh())

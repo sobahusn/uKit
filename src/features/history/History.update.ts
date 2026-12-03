@@ -47,6 +47,9 @@ export const updateHistory = HistoryDef.update(($, message) =>
     CacheMetricsUpdated: ({ cacheSizeBytes }) =>
       $.evolve({ cacheSizeBytes }),
 
+    EntriesSynced: ({ entries }) =>
+      $.evolve({ entries: [...entries] }),
+
     RequestedRefresh: () =>
       $.evolve({ errorMessage: null }).run(LoadHistoryCommand.make()),
 

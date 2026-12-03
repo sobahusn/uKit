@@ -106,25 +106,22 @@ function toCacheDirNode(dir: Directory): CacheDirNode {
 }
 
 /**
- * Scans all uKit temporary cache directories inside `Paths.cache` while
- * excluding persistent user history exports in `Paths.document`.
+ * Recursively scans the entire `Paths.cache` directory so real temporary files
+ * created during PDF rendering, image manipulation, and document picking are
+ * measured accurately, while excluding persistent exports in `Paths.document`.
  */
 export function scanTempCacheBytesSync(): number {
-  let total = 0;
-  for (const subDirName of TEMP_CACHE_SUBDIRS) {
-    try {
-      const dir = new Directory(Paths.cache, subDirName);
-      total += sumDirectoryTreeBytes(toCacheDirNode(dir));
-    } catch {
-      // Ignore inaccessible or missing subdirectories
-    }
+  try {
+    const cacheRoot = new Directory(Paths.cache);
+    return sumDirectoryTreeBytes(toCacheDirNode(cacheRoot));
+  } catch {
+    return 0;
   }
-  return total;
 }
 
 /**
- * Deletes all temporary cache subdirectories inside `Paths.cache` and recreates
- * `ukit_temp/`, returning freed bytes and deleted file count.
+ * Deletes temporary cache files and subdirectories inside `Paths.cache` and
+ * recreates `ukit_temp/`, immediately resetting the cache metrics Atom to 0.
  */
 export function clearAllTempCacheSync(): {
   readonly freedBytes: number;
@@ -150,20 +147,31 @@ export function clearAllTempCacheSync(): {
     return count;
   };
 
-  for (const subDirName of TEMP_CACHE_SUBDIRS) {
-    try {
-      const dir = new Directory(Paths.cache, subDirName);
-      if (dir.exists) {
-        freedBytes += sumDirectoryTreeBytes(toCacheDirNode(dir));
-        deletedFiles += countFiles(dir);
-        dir.delete();
+  try {
+    const cacheRoot = new Directory(Paths.cache);
+    if (cacheRoot.exists) {
+      for (const entry of cacheRoot.list()) {
+        try {
+          if (entry instanceof File && entry.exists) {
+            freedBytes += entry.size;
+            deletedFiles += 1;
+            entry.delete();
+          } else if (entry instanceof Directory && entry.exists) {
+            freedBytes += sumDirectoryTreeBytes(toCacheDirNode(entry));
+            deletedFiles += countFiles(entry);
+            entry.delete();
+          }
+        } catch {
+          // Ignore locked OS/WebView cache files
+        }
       }
-      if (subDirName === "ukit_temp") {
-        dir.create({ intermediates: true, idempotent: true });
-      }
-    } catch {
-      // Ignore cleanup errors on locked system cache files
     }
+    const workDir = new Directory(Paths.cache, "ukit_temp");
+    if (!workDir.exists) {
+      workDir.create({ intermediates: true, idempotent: true });
+    }
+  } catch {
+    // Ignore cleanup errors on locked system cache files
   }
 
   publishCacheSizeBytes(0);
@@ -201,6 +209,29 @@ export const cacheSizeUpdatesStream: Stream.Stream<number> =
       cacheListeners.add(emit);
       return Effect.sync(() => {
         cacheListeners.delete(emit);
+      });
+    }),
+  );
+
+const historyFocusListeners = new Set<() => void>();
+
+export function requestHistoryTabRefresh(): void {
+  for (const listener of historyFocusListeners) {
+    listener();
+  }
+}
+
+export const historyFocusRefreshStream: Stream.Stream<number> =
+  Stream.callback<number>((queue) =>
+    Effect.sync(() => {
+      let tick = 0;
+      const listener = () => {
+        tick += 1;
+        Queue.offerUnsafe(queue, tick);
+      };
+      historyFocusListeners.add(listener);
+      return Effect.sync(() => {
+        historyFocusListeners.delete(listener);
       });
     }),
   );

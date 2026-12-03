@@ -1,4 +1,5 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Queue, Stream } from "effect";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { File, Paths } from "expo-file-system";
 import { FileSystemError, FileSystemService } from "./FileSystemLayer";
 import { extractExtension } from "../utils/mimeDetector";
@@ -36,6 +37,37 @@ const MAX_HISTORY_ENTRIES = 100;
 function getHistoryFileUri(): string {
   return new File(Paths.document, HISTORY_FILE_NAME).uri;
 }
+
+export const historyEntriesAtom = Atom.make<readonly HistoryEntryRecord[]>([]);
+const historyEntriesRegistry = AtomRegistry.make();
+const historyEntriesListeners = new Set<
+  (entries: readonly HistoryEntryRecord[]) => void
+>();
+
+export function publishHistoryEntries(
+  entries: readonly HistoryEntryRecord[],
+): readonly HistoryEntryRecord[] {
+  const snapshot = [...entries];
+  historyEntriesRegistry.set(historyEntriesAtom, snapshot);
+  for (const listener of historyEntriesListeners) {
+    listener(snapshot);
+  }
+  return snapshot;
+}
+
+export const historyEntriesUpdatesStream: Stream.Stream<
+  readonly HistoryEntryRecord[]
+> = Stream.callback<readonly HistoryEntryRecord[]>((queue) =>
+  Effect.sync(() => {
+    const emit = (entries: readonly HistoryEntryRecord[]) => {
+      Queue.offerUnsafe(queue, entries);
+    };
+    historyEntriesListeners.add(emit);
+    return Effect.sync(() => {
+      historyEntriesListeners.delete(emit);
+    });
+  }),
+);
 
 export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> =
   Layer.effect(
@@ -89,7 +121,13 @@ export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> 
           .pipe(Effect.asVoid);
 
       return {
-        listEntries: readStoredEntries(),
+        listEntries: readStoredEntries().pipe(
+          Effect.tap((entries) =>
+            Effect.sync(() => {
+              publishHistoryEntries(entries);
+            }),
+          ),
+        ),
 
         addEntries: (newEntries) =>
           Effect.gen(function* () {
@@ -104,6 +142,7 @@ export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> 
               MAX_HISTORY_ENTRIES,
             );
             yield* writeStoredEntries(merged);
+            publishHistoryEntries(merged);
             return merged;
           }),
 
@@ -116,10 +155,17 @@ export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> 
             }
             const next = existing.filter((entry) => entry.id !== id);
             yield* writeStoredEntries(next);
+            publishHistoryEntries(next);
             return next;
           }),
 
-        clearAllEntries: writeStoredEntries([]),
+        clearAllEntries: writeStoredEntries([]).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              publishHistoryEntries([]);
+            }),
+          ),
+        ),
       };
     }),
   );
