@@ -120,6 +120,9 @@ export function suggestDefaultOutputName(
     case "compress-pdf":
       base = `${stem}-compressed`;
       break;
+    case "protect-pdf":
+      base = `${stem}-protected`;
+      break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
       break;
@@ -739,6 +742,32 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         params: UiStruct.evolve({ pdfCompressionLevel: level }),
       }),
 
+    UpdatedProtectPassword: ({ password }) =>
+      $.evolve({
+        errorMessage: null,
+        params: UiStruct.evolve({ protectPassword: password }),
+      }),
+
+    UpdatedProtectConfirmPassword: ({ password }) =>
+      $.evolve({
+        errorMessage: null,
+        params: UiStruct.evolve({ protectConfirmPassword: password }),
+      }),
+
+    ToggledShowProtectPassword: () =>
+      $.evolve({
+        params: UiStruct.evolve({
+          showProtectPassword: !$.model.params.showProtectPassword,
+        }),
+      }),
+
+    ToggledShowProtectConfirmPassword: () =>
+      $.evolve({
+        params: UiStruct.evolve({
+          showProtectConfirmPassword: !$.model.params.showProtectConfirmPassword,
+        }),
+      }),
+
     SelectedPdfToImagesFormat: ({ format }) =>
       $.evolve({
         params: UiStruct.evolve({ pdfToImagesFormat: format }),
@@ -859,6 +888,21 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         return $.evolve({
           errorMessage: "Enter text or a URL to generate a QR code.",
         });
+      }
+      if (action === "protect-pdf") {
+        if ($.model.params.protectPassword.length === 0) {
+          return $.evolve({
+            errorMessage: "Enter a password to lock this PDF.",
+          });
+        }
+        if (
+          $.model.params.protectPassword !==
+          $.model.params.protectConfirmPassword
+        ) {
+          return $.evolve({
+            errorMessage: "Passwords do not match. Confirm the exact password.",
+          });
+        }
       }
       const organizeKeptIndices =
         action === "organize-pdf"

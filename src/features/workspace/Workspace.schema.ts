@@ -24,6 +24,7 @@ export const ActionIdSchema = Schema.Literals([
   "pdf-split",
   "organize-pdf",
   "compress-pdf",
+  "protect-pdf",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -155,6 +156,10 @@ export const ActionParamsSchema = Schema.Struct({
   watermarkText: Schema.String,
   watermarkOpacity: Schema.Number,
   watermarkPosition: WatermarkPositionSchema,
+  protectPassword: Schema.String,
+  protectConfirmPassword: Schema.String,
+  showProtectPassword: Schema.Boolean,
+  showProtectConfirmPassword: Schema.Boolean,
   qrContent: Schema.String,
   qrFormat: QrFormatSchema,
   outputFileName: Schema.String,
@@ -183,6 +188,7 @@ export function resolveLockedOutputExtension(
     case "pdf-split":
     case "organize-pdf":
     case "compress-pdf":
+    case "protect-pdf":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -301,6 +307,7 @@ export function estimateOutputSizeSummary(
     }
     case "pdf-rotate":
     case "pdf-watermark":
+    case "protect-pdf":
     case "image-strip-exif":
       return {
         bytes: totalInputBytes,
@@ -494,6 +501,10 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   UpdatedWatermarkText: { text: Schema.String },
   UpdatedWatermarkOpacity: { opacity: Schema.Number },
   SelectedWatermarkPosition: { position: WatermarkPositionSchema },
+  UpdatedProtectPassword: { password: Schema.String },
+  UpdatedProtectConfirmPassword: { password: Schema.String },
+  ToggledShowProtectPassword: {},
+  ToggledShowProtectConfirmPassword: {},
   UpdatedQrContent: { content: Schema.String },
   SelectedQrFormat: { format: QrFormatSchema },
   UpdatedOutputFileName: { name: Schema.String },
@@ -554,6 +565,10 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   watermarkText: "CONFIDENTIAL",
   watermarkOpacity: 25,
   watermarkPosition: "center-diagonal",
+  protectPassword: "",
+  protectConfirmPassword: "",
+  showProtectPassword: false,
+  showProtectConfirmPassword: false,
   qrContent: "",
   qrFormat: "png",
   outputFileName: "",

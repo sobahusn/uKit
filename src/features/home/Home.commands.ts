@@ -14,6 +14,7 @@ function mimeFilterForAction(action: UkitActionId): readonly string[] {
     case "pdf-split":
     case "organize-pdf":
     case "compress-pdf":
+    case "protect-pdf":
     case "pdf-rotate":
     case "pdf-watermark":
     case "pdf-to-images":

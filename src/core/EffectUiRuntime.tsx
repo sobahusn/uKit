@@ -16,6 +16,8 @@ import {
   Download,
   FileArchive,
   FileCode2,
+  Eye,
+  EyeOff,
   FileImage,
   FilePlus2,
   FileText,
@@ -446,6 +448,8 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<LucideProps>>>
   ZoomIn,
   Send,
   Lock,
+  Eye,
+  EyeOff,
   Star,
   Wifi,
   Copy,
@@ -661,6 +665,7 @@ function ThemedTextInputView({
   placeholderTextColor,
   autoCapitalize,
   autoCorrect,
+  secureTextEntry,
   keyboardType,
   multiline,
   onChangeText,
@@ -675,6 +680,7 @@ function ThemedTextInputView({
   readonly placeholderTextColor?: string | undefined;
   readonly autoCapitalize?: "none" | "sentences" | "words" | "characters" | undefined;
   readonly autoCorrect?: boolean | undefined;
+  readonly secureTextEntry?: boolean | undefined;
   readonly keyboardType?: KeyboardTypeOptions | undefined;
   readonly multiline?: boolean | undefined;
   readonly onChangeText?: ((value: string) => void) | undefined;
@@ -704,6 +710,7 @@ function ThemedTextInputView({
       placeholderTextColor={placeholderTextColor}
       autoCapitalize={autoCapitalize}
       autoCorrect={autoCorrect}
+      secureTextEntry={secureTextEntry}
       keyboardType={keyboardType}
       multiline={multiline}
       onChangeText={onChangeText}
@@ -1398,6 +1405,7 @@ function renderBridgeNode(
               | undefined
           }
           autoCorrect={rest.autoCorrect as boolean | undefined}
+          secureTextEntry={rest.secureTextEntry as boolean | undefined}
           keyboardType={rest.keyboardType as KeyboardTypeOptions | undefined}
           multiline={rest.multiline as boolean | undefined}
           onChangeText={

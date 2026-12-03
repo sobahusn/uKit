@@ -10,6 +10,7 @@ export type UkitActionId =
   | "pdf-split"
   | "organize-pdf"
   | "compress-pdf"
+  | "protect-pdf"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -135,6 +136,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "compress-pdf",
     label: "Compress PDF",
     description: "Reduce PDF file size offline",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "protect-pdf": {
+    id: "protect-pdf",
+    label: "Protect PDF",
+    description: "Lock PDF files with a password",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -368,6 +377,7 @@ export function getAvailableActions(
         ? ["pdf-merge", "zip-compress"]
         : [
             "compress-pdf",
+            "protect-pdf",
             "organize-pdf",
             "pdf-split",
             "pdf-rotate",

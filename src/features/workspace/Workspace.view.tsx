@@ -20,6 +20,7 @@ import {
 import { parseSelectedPages } from "../../core/EnginesLayer";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { pdfThumbnailUpdatesStream } from "../../core/pdf/pdfThumbnails";
+import { evaluatePasswordStrength } from "../../core/pdf/protectPdf";
 import { workspaceProgressUpdatesStream } from "../../core/ProgressBus";
 import { themeChangesStream } from "../../core/SettingsLayer";
 import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
@@ -53,6 +54,7 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "pdf-split": "Split PDF",
   "organize-pdf": "Organize PDF",
   "compress-pdf": "Compress PDF",
+  "protect-pdf": "Protect PDF",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -624,6 +626,227 @@ function renderToolControls(
 
     case "organize-pdf":
       return renderOrganizePdfControls(h, model, theme);
+
+    case "protect-pdf": {
+      const pwd = model.params.protectPassword;
+      const confirmPwd = model.params.protectConfirmPassword;
+      const strength = evaluatePasswordStrength(pwd);
+      const strengthColor =
+        strength.score === 3
+          ? theme.colors.status.success
+          : strength.score === 2
+            ? theme.colors.status.warning
+            : theme.colors.status.danger;
+      const strengthSoft =
+        strength.score === 3
+          ? theme.colors.status.successSoft
+          : strength.score === 2
+            ? theme.colors.status.warningSoft
+            : theme.colors.status.dangerSoft;
+      const hasMismatch = confirmPwd.length > 0 && pwd !== confirmPwd;
+      const hasMatch = confirmPwd.length > 0 && pwd === confirmPwd && pwd.length > 0;
+
+      return h.view
+        .style({ gap: 12 })
+        .children(
+          h.view
+            .style({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            })
+            .children(
+              h.text
+                .style({ ...typo.tileLabel })
+                .children("Security Settings"),
+              pwd.length > 0
+                ? h.view
+                    .style({
+                      paddingHorizontal: 10,
+                      paddingVertical: 3,
+                      borderRadius: layout.radiusPill,
+                      backgroundColor: strengthSoft,
+                    })
+                    .children(
+                      h.text
+                        .style({
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: strengthColor,
+                        })
+                        .children(strength.label),
+                    )
+                : null,
+            ),
+
+          // Password Input
+          h.view
+            .style({ gap: 6 })
+            .children(
+              h.text
+                .style({ ...typo.bodyMuted, fontWeight: "600" })
+                .children("Password"),
+              h.view
+                .style({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: theme.colors.bg.elevated,
+                  borderWidth: layout.borderWidth,
+                  borderColor: theme.colors.border.subtle,
+                  borderRadius: layout.radiusMd,
+                  paddingRight: 8,
+                })
+                .children(
+                  h.input
+                    .style({
+                      flex: 1,
+                      paddingHorizontal: 14,
+                      paddingVertical: 11,
+                      fontSize: 15,
+                      color: theme.colors.ink.primary,
+                    })
+                    .prop("value", pwd)
+                    .prop("placeholder", "Enter PDF password")
+                    .prop(
+                      "placeholderTextColor",
+                      theme.colors.ink.muted,
+                    )
+                    .prop("autoCapitalize", "none")
+                    .prop("autoCorrect", false)
+                    .prop("secureTextEntry", !model.params.showProtectPassword)
+                    .on("input", ({ value }) =>
+                      WorkspaceMessage.UpdatedProtectPassword({
+                        password: value,
+                      }),
+                    ),
+                  h.view
+                    .style({
+                      width: 36,
+                      height: 36,
+                      borderRadius: layout.radiusSm,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    })
+                    .prop("role", "button")
+                    .prop(
+                      "accessibilityLabel",
+                      model.params.showProtectPassword
+                        ? "Hide password"
+                        : "Show password",
+                    )
+                    .on(
+                      "press",
+                      WorkspaceMessage.ToggledShowProtectPassword(),
+                    )
+                    .children(
+                      ukitIcon(h, {
+                        name: model.params.showProtectPassword
+                          ? "EyeOff"
+                          : "Eye",
+                        size: 18,
+                        color: theme.colors.ink.secondary,
+                      }),
+                    ),
+                ),
+            ),
+
+          // Confirm Password Input
+          h.view
+            .style({ gap: 6 })
+            .children(
+              h.text
+                .style({ ...typo.bodyMuted, fontWeight: "600" })
+                .children("Confirm Password"),
+              h.view
+                .style({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: theme.colors.bg.elevated,
+                  borderWidth: layout.borderWidth,
+                  borderColor: hasMismatch
+                    ? theme.colors.status.danger
+                    : hasMatch
+                      ? theme.colors.status.success
+                      : theme.colors.border.subtle,
+                  borderRadius: layout.radiusMd,
+                  paddingRight: 8,
+                })
+                .children(
+                  h.input
+                    .style({
+                      flex: 1,
+                      paddingHorizontal: 14,
+                      paddingVertical: 11,
+                      fontSize: 15,
+                      color: theme.colors.ink.primary,
+                    })
+                    .prop("value", confirmPwd)
+                    .prop("placeholder", "Re-enter password")
+                    .prop(
+                      "placeholderTextColor",
+                      theme.colors.ink.muted,
+                    )
+                    .prop("autoCapitalize", "none")
+                    .prop("autoCorrect", false)
+                    .prop(
+                      "secureTextEntry",
+                      !model.params.showProtectConfirmPassword,
+                    )
+                    .on("input", ({ value }) =>
+                      WorkspaceMessage.UpdatedProtectConfirmPassword({
+                        password: value,
+                      }),
+                    ),
+                  h.view
+                    .style({
+                      width: 36,
+                      height: 36,
+                      borderRadius: layout.radiusSm,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    })
+                    .prop("role", "button")
+                    .prop(
+                      "accessibilityLabel",
+                      model.params.showProtectConfirmPassword
+                        ? "Hide confirm password"
+                        : "Show confirm password",
+                    )
+                    .on(
+                      "press",
+                      WorkspaceMessage.ToggledShowProtectConfirmPassword(),
+                    )
+                    .children(
+                      ukitIcon(h, {
+                        name: model.params.showProtectConfirmPassword
+                          ? "EyeOff"
+                          : "Eye",
+                        size: 18,
+                        color: theme.colors.ink.secondary,
+                      }),
+                    ),
+                ),
+              hasMismatch
+                ? h.text
+                    .style({
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: theme.colors.status.danger,
+                    })
+                    .children("Passwords do not match")
+                : hasMatch
+                  ? h.text
+                      .style({
+                        fontSize: 12,
+                        fontWeight: "600",
+                        color: theme.colors.status.success,
+                      })
+                      .children("Passwords match")
+                  : null,
+            ),
+        );
+    }
 
     case "compress-pdf": {
       const presets = [

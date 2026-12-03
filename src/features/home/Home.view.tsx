@@ -76,6 +76,14 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "COMPRESS",
   },
   {
+    action: "protect-pdf",
+    category: "PDF",
+    title: "Protect PDF",
+    description: "Lock PDF files with a password",
+    icon: "Lock",
+    tag: "LOCK",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
     title: "Rotate PDF",
