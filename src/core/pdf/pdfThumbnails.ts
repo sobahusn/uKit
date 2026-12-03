@@ -157,8 +157,140 @@ export function renderSinglePdfThumbnail(
   });
 }
 
+export interface ActivePdfTarget {
+  readonly fileKey: string;
+  readonly pdfBytes: Uint8Array;
+  readonly pageCount: number;
+  readonly pageOffset: number;
+}
+
+let activeInspectionId = "pdf-insp-0";
+let activeTargets: readonly ActivePdfTarget[] = [];
+const inFlightPages = new Set<string>();
+
 /**
- * Lazily renders PDF page thumbnails in throttled batches (`concurrency: 3`)
+ * Registers the active PDF targets for viewport-driven on-demand thumbnail
+ * rendering (replacing eager rendering of all 180+ pages upfront).
+ */
+export function registerActivePdfTargets(
+  inspectionId: string,
+  targets: readonly ActivePdfTarget[],
+): void {
+  activeInspectionId = inspectionId;
+  activeTargets = targets;
+  inFlightPages.clear();
+}
+
+function findTargetForGlobalPage(globalPageNumber: number): {
+  readonly target: ActivePdfTarget;
+  readonly pageIndex: number;
+} | null {
+  for (const target of activeTargets) {
+    const localIdx = globalPageNumber - target.pageOffset - 1;
+    if (localIdx >= 0 && localIdx < target.pageCount) {
+      return { target, pageIndex: localIdx };
+    }
+  }
+  return null;
+}
+
+/**
+ * Lazily renders only the requested visible viewport page numbers (with a
+ * strict max-2 concurrency limit) and streams results to `pdfThumbnailUpdatesStream`.
+ */
+export function requestVisiblePdfThumbnails(
+  visiblePageNumbers: readonly number[],
+  targetWidth = 280,
+): void {
+  if (activeTargets.length === 0 || visiblePageNumbers.length === 0) {
+    return;
+  }
+
+  const inspectionId = activeInspectionId;
+  const safeWidth = Math.max(120, Math.round(targetWidth));
+  const toRender: {
+    readonly globalPageNumber: number;
+    readonly fileKey: string;
+    readonly pdfBytes: Uint8Array;
+    readonly pageIndex: number;
+    readonly flightKey: string;
+  }[] = [];
+
+  for (const pageNumber of visiblePageNumbers) {
+    const resolved = findTargetForGlobalPage(pageNumber);
+    if (!resolved) continue;
+    const { target, pageIndex } = resolved;
+    const cached = getCachedPdfThumbnail(target.fileKey, pageIndex);
+    if (cached !== undefined && cached.width >= safeWidth) {
+      continue;
+    }
+    const flightKey = `${inspectionId}:${pageNumber}:${safeWidth}`;
+    if (inFlightPages.has(flightKey)) {
+      continue;
+    }
+    inFlightPages.add(flightKey);
+    toRender.push({
+      globalPageNumber: pageNumber,
+      fileKey: target.fileKey,
+      pdfBytes: target.pdfBytes,
+      pageIndex,
+      flightKey,
+    });
+  }
+
+  if (toRender.length === 0) {
+    return;
+  }
+
+  const program = Effect.forEach(
+    toRender,
+    (item) =>
+      renderSinglePdfThumbnail(item.fileKey, item.pdfBytes, item.pageIndex, {
+        quality: 72,
+        maxWidth: safeWidth,
+        bypassCache: safeWidth > 280,
+      }).pipe(
+        Effect.map(
+          (entry): PdfThumbnailPageUpdate => ({
+            pageNumber: item.globalPageNumber,
+            uri: entry.uri,
+            width: entry.width,
+            height: entry.height,
+          }),
+        ),
+        Effect.catch(
+          (cause): Effect.Effect<PdfThumbnailPageUpdate> =>
+            Effect.succeed({
+              pageNumber: item.globalPageNumber,
+              uri: null,
+              width: safeWidth,
+              height: Math.round(safeWidth * 1.414),
+              failed: true,
+              error: cause.message,
+            }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            inFlightPages.delete(item.flightKey);
+          }),
+        ),
+      ),
+    { concurrency: 2 },
+  ).pipe(
+    Effect.tap((updates) =>
+      Effect.sync(() => {
+        if (inspectionId === activeInspectionId && updates.length > 0) {
+          publishThumbnailBatch({ inspectionId, updates });
+        }
+      }),
+    ),
+  );
+
+  Effect.runFork(program);
+}
+
+/**
+ * Lazily renders PDF page thumbnails in throttled batches (`concurrency: 2`)
  * and emits progressive updates to `pdfThumbnailUpdatesStream`.
  */
 export function renderPdfThumbnailsProgressive(

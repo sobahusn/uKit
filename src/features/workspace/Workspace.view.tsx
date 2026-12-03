@@ -1480,11 +1480,17 @@ export const WorkspaceComponent = WorkspaceDef.make({
         ? ACTION_LABELS[model.selectedAction]
         : "Active Workspace";
 
+    const isOrganizeFullscreen =
+      model.selectedAction === "organize-pdf" &&
+      model.isOrganizeFullscreen &&
+      model.status === "configuring" &&
+      !isProcessing;
+
     return m3BottomDrawer(
       h,
       {
         theme,
-        fullscreen: model.isDrawerFullscreen,
+        fullscreen: model.isDrawerFullscreen || isOrganizeFullscreen,
         onDismiss: WorkspaceMessage.ClosedDrawer(),
         onToggleFullscreen: ({ fullscreen }) =>
           WorkspaceMessage.ToggledDrawerFullscreen({ fullscreen }),
@@ -1536,15 +1542,24 @@ export const WorkspaceComponent = WorkspaceDef.make({
               marginTop: 12,
             }),
 
-            // Body Scroll
-            h.scroll
-              .style({ flex: 1 })
-              .prop("contentContainerStyle", {
-                padding: layout.screenPaddingH,
-                paddingBottom: 32,
-                gap: 16,
-              })
-              .children(
+            // Body Scroll (or Edge-to-Edge Fullscreen Organize PDF)
+            isOrganizeFullscreen
+              ? h.view
+                  .style({
+                    flex: 1,
+                    paddingHorizontal: layout.screenPaddingH,
+                    paddingTop: 8,
+                    paddingBottom: 8,
+                  })
+                  .children(renderOrganizePdfControls(h, model, theme))
+              : h.scroll
+                  .style({ flex: 1 })
+                  .prop("contentContainerStyle", {
+                    padding: layout.screenPaddingH,
+                    paddingBottom: 32,
+                    gap: 16,
+                  })
+                  .children(
                 isProcessing
                   ? m3Card(
                       h,

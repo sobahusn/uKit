@@ -1,29 +1,35 @@
 import { Check, FileText, ZoomIn } from "lucide-react-native";
-import { useEffect } from "react";
+import React from "react";
 import {
+  FlatList,
   Image,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
+  type TextInputProps,
   View,
   useWindowDimensions,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   type SharedValue,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { triggerSelectionHaptic } from "../../core/Haptics";
+import { requestVisiblePdfThumbnails } from "../../core/pdf/pdfThumbnails";
 import type { OrganizePageItem } from "../../features/workspace/Workspace.schema";
 import { type AppTheme, layout } from "../../theme/themes";
 
-const COLUMNS = 3;
 const GRID_GAP = 10;
+const SCROLLBAR_TRACK_WIDTH = 26;
+const SCROLLBAR_THUMB_HEIGHT = 44;
 
 const GRID_SPRING = {
   damping: 26,
@@ -31,57 +37,21 @@ const GRID_SPRING = {
   mass: 0.8,
 } as const;
 
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
+
 function fireGridHaptic() {
   void triggerSelectionHaptic();
-}
-
-function ThumbnailSkeleton({
-  theme,
-  pageNumber,
-}: {
-  readonly theme: AppTheme;
-  readonly pageNumber: number;
-}) {
-  const pulse = useSharedValue(0.35);
-
-  useEffect(() => {
-    pulse.set(withRepeat(withTiming(0.75, { duration: 650 }), -1, true));
-  }, [pulse]);
-
-  const shimmerStyle = useAnimatedStyle(() => ({
-    opacity: pulse.value,
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        styles.skeletonBox,
-        { backgroundColor: theme.colors.bg.tonal },
-        shimmerStyle,
-      ]}
-    >
-      <Text
-        style={{
-          fontSize: 10,
-          fontWeight: "600",
-          color: theme.colors.ink.secondary,
-        }}
-      >
-        {`Page ${pageNumber}`}
-      </Text>
-    </Animated.View>
-  );
 }
 
 interface OrganizePageCardProps {
   readonly item: OrganizePageItem;
   readonly index: number;
   readonly itemCount: number;
+  readonly numColumns: number;
   readonly cardWidth: number;
   readonly cardHeight: number;
   readonly theme: AppTheme;
   readonly activeIndex: SharedValue<number>;
-  readonly hoverIndex: SharedValue<number>;
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
@@ -89,338 +59,500 @@ interface OrganizePageCardProps {
   readonly onInspectPage: (pageNumber: number) => void;
 }
 
-function OrganizePageCard({
-  item,
-  index,
-  itemCount,
-  cardWidth,
-  cardHeight,
-  theme,
-  activeIndex,
-  hoverIndex,
-  dragX,
-  dragY,
-  onReorder,
-  onTogglePage,
-  onInspectPage,
-}: OrganizePageCardProps) {
-  const colStep = cardWidth + GRID_GAP;
-  const rowStep = cardHeight + GRID_GAP;
-  const maxRow = Math.max(0, Math.ceil(itemCount / COLUMNS) - 1);
+const OrganizePageCard = React.memo(
+  function OrganizePageCard({
+    item,
+    index,
+    itemCount,
+    numColumns,
+    cardWidth,
+    cardHeight,
+    theme,
+    activeIndex,
+    dragX,
+    dragY,
+    onReorder,
+    onTogglePage,
+    onInspectPage,
+  }: OrganizePageCardProps) {
+    const colStep = cardWidth + GRID_GAP;
+    const rowStep = cardHeight + GRID_GAP;
+    const maxRow = Math.max(0, Math.ceil(itemCount / numColumns) - 1);
 
-  const longPressGesture = Gesture.LongPress()
-    .minDuration(340)
-    .maxDistance(10)
-    .onStart(() => {
-      scheduleOnRN(fireGridHaptic);
-      scheduleOnRN(onInspectPage, item.pageNumber);
-    });
-
-  const panGesture = Gesture.Pan()
-    .minDistance(8)
-    .onBegin(() => {
-      activeIndex.set(index);
-      hoverIndex.set(index);
-      dragX.set(0);
-      dragY.set(0);
-      scheduleOnRN(fireGridHaptic);
-    })
-    .onUpdate((event) => {
-      if (activeIndex.value !== index) {
-        return;
-      }
-      dragX.set(event.translationX);
-      dragY.set(event.translationY);
-
-      const originCol = index % COLUMNS;
-      const originRow = Math.floor(index / COLUMNS);
-      const targetCol = Math.max(
-        0,
-        Math.min(
-          COLUMNS - 1,
-          Math.round((originCol * colStep + event.translationX) / colStep),
-        ),
-      );
-      const targetRow = Math.max(
-        0,
-        Math.min(
-          maxRow,
-          Math.round((originRow * rowStep + event.translationY) / rowStep),
-        ),
-      );
-      const nextHover = Math.max(
-        0,
-        Math.min(itemCount - 1, targetRow * COLUMNS + targetCol),
-      );
-
-      if (nextHover !== hoverIndex.value) {
-        hoverIndex.set(nextHover);
-        scheduleOnRN(fireGridHaptic);
-      }
-    })
-    .onEnd(() => {
-      const from = activeIndex.value;
-      const to = hoverIndex.value;
-      activeIndex.set(-1);
-      hoverIndex.set(-1);
-      dragX.set(0);
-      dragY.set(0);
-      if (from >= 0 && to >= 0 && from !== to) {
-        scheduleOnRN(onReorder, from, to);
-      }
-    })
-    .onFinalize(() => {
-      if (activeIndex.value === index) {
-        activeIndex.set(-1);
-        hoverIndex.set(-1);
+    // Deliberate 220ms long-press activates drag-and-drop so normal swipes scroll smoothly
+    const panGesture = Gesture.Pan()
+      .activateAfterLongPress(220)
+      .onStart(() => {
+        activeIndex.set(index);
         dragX.set(0);
         dragY.set(0);
-      }
-    });
+        scheduleOnRN(fireGridHaptic);
+      })
+      .onUpdate((event) => {
+        if (activeIndex.value !== index) {
+          return;
+        }
+        dragX.set(event.translationX);
+        dragY.set(event.translationY);
+      })
+      .onEnd((event) => {
+        const from = activeIndex.value;
+        activeIndex.set(-1);
+        dragX.set(0);
+        dragY.set(0);
+        if (from !== index) {
+          return;
+        }
+        const originCol = index % numColumns;
+        const originRow = Math.floor(index / numColumns);
+        const colDelta = Math.round(event.translationX / colStep);
+        const rowDelta = Math.round(event.translationY / rowStep);
+        const targetCol = Math.max(
+          0,
+          Math.min(numColumns - 1, originCol + colDelta),
+        );
+        const targetRow = Math.max(0, Math.min(maxRow, originRow + rowDelta));
+        const toIndex = Math.max(
+          0,
+          Math.min(itemCount - 1, targetRow * numColumns + targetCol),
+        );
+        if (toIndex !== index) {
+          scheduleOnRN(fireGridHaptic);
+          scheduleOnRN(onReorder, index, toIndex);
+        }
+      })
+      .onFinalize(() => {
+        if (activeIndex.value === index) {
+          activeIndex.set(-1);
+          dragX.set(0);
+          dragY.set(0);
+        }
+      });
 
-  const composedGesture = Gesture.Race(longPressGesture, panGesture);
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const isDragging = activeIndex.value === index;
-    const originCol = index % COLUMNS;
-    const originRow = Math.floor(index / COLUMNS);
-    const baseLeft = originCol * colStep;
-    const baseTop = originRow * rowStep;
-
-    if (isDragging) {
+    const animatedStyle = useAnimatedStyle(() => {
+      const isDragging = activeIndex.value === index;
       return {
-        position: "absolute",
-        left: baseLeft,
-        top: baseTop,
         width: cardWidth,
         height: cardHeight,
-        zIndex: 100,
-        elevation: 8,
+        zIndex: isDragging ? 100 : 1,
+        elevation: isDragging ? 8 : 1,
         shadowColor: "#000000",
-        shadowOpacity: 0.25,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: isDragging ? 0.28 : 0,
+        shadowRadius: isDragging ? 10 : 0,
+        shadowOffset: { width: 0, height: isDragging ? 6 : 0 },
         transform: [
-          { translateX: dragX.value },
-          { translateY: dragY.value },
-          { scale: withSpring(1.05, GRID_SPRING) },
+          { translateX: isDragging ? dragX.value : 0 },
+          { translateY: isDragging ? dragY.value : 0 },
+          { scale: withSpring(isDragging ? 1.05 : 1, GRID_SPRING) },
         ],
       };
-    }
+    });
 
-    let visualIndex = index;
-    const from = activeIndex.value;
-    const to = hoverIndex.value;
-    if (from >= 0 && to >= 0 && from !== to) {
-      if (from < to && index > from && index <= to) {
-        visualIndex = index - 1;
-      } else if (from > to && index >= to && index < from) {
-        visualIndex = index + 1;
-      }
-    }
-
-    const visualCol = visualIndex % COLUMNS;
-    const visualRow = Math.floor(visualIndex / COLUMNS);
-    const deltaX = (visualCol - originCol) * colStep;
-    const deltaY = (visualRow - originRow) * rowStep;
-
-    return {
-      position: "absolute",
-      left: baseLeft,
-      top: baseTop,
-      width: cardWidth,
-      height: cardHeight,
-      zIndex: 1,
-      elevation: 1,
-      transform: [
-        { translateX: withSpring(deltaX, GRID_SPRING) },
-        { translateY: withSpring(deltaY, GRID_SPRING) },
-        { scale: withSpring(1, GRID_SPRING) },
-      ],
-    };
-  });
-
-  return (
-    <Animated.View style={animatedStyle}>
-      <GestureDetector gesture={composedGesture}>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.bg.elevated,
-              borderColor: item.kept
-                ? theme.colors.accent.primary
-                : theme.colors.border.subtle,
-              opacity: item.kept ? 1 : 0.42,
-            },
-          ]}
-        >
-          {item.uri !== null ? (
-            <Image
-              source={{ uri: item.uri }}
-              resizeMode="cover"
-              style={styles.thumbnail}
-            />
-          ) : item.loading ? (
-            <ThumbnailSkeleton theme={theme} pageNumber={item.pageNumber} />
-          ) : (
-            <View style={styles.fallbackBody}>
-              <FileText
-                size={24}
-                color={
-                  item.kept
-                    ? theme.colors.accent.primary
-                    : theme.colors.ink.secondary
-                }
-                strokeWidth={1.7}
-              />
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: "600",
-                  color: theme.colors.ink.secondary,
-                  marginTop: 4,
-                }}
-              >
-                {`Page ${item.pageNumber}`}
-              </Text>
-            </View>
-          )}
-
-          {/* Top-left Zoom / Inspect button */}
-          <Pressable
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Zoom page ${item.pageNumber}`}
-            onPress={() => onInspectPage(item.pageNumber)}
+    return (
+      <Animated.View style={animatedStyle}>
+        <GestureDetector gesture={panGesture}>
+          <View
             style={[
-              styles.zoomToggle,
+              styles.card,
               {
-                backgroundColor: theme.colors.bg.surface,
-                borderColor: theme.colors.border.subtle,
-              },
-            ]}
-          >
-            <ZoomIn
-              size={12}
-              color={theme.colors.ink.primary}
-              strokeWidth={2.2}
-            />
-          </Pressable>
-
-          {/* Top-right selection check toggle */}
-          <Pressable
-            hitSlop={8}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: item.kept }}
-            accessibilityLabel={`Toggle page ${item.pageNumber} (${item.kept ? "kept" : "excluded"})`}
-            onPress={() => onTogglePage(item.pageIndex)}
-            style={[
-              styles.checkToggle,
-              {
-                backgroundColor: item.kept
-                  ? theme.colors.accent.primary
-                  : theme.colors.bg.surface,
+                backgroundColor: theme.colors.bg.elevated,
                 borderColor: item.kept
                   ? theme.colors.accent.primary
                   : theme.colors.border.subtle,
+                opacity: item.kept ? 1 : 0.42,
               },
             ]}
           >
-            {item.kept ? (
-              <Check
-                size={12}
-                color={theme.colors.accent.ink}
-                strokeWidth={2.8}
+            {item.uri !== null ? (
+              <Image
+                source={{ uri: item.uri }}
+                resizeMode="cover"
+                style={styles.thumbnail}
               />
-            ) : null}
-          </Pressable>
+            ) : item.loading ? (
+              <View
+                style={[
+                  styles.skeletonBox,
+                  { backgroundColor: theme.colors.bg.tonal },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: "600",
+                    color: theme.colors.ink.secondary,
+                  }}
+                >
+                  {`Page ${item.pageNumber}`}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.fallbackBody}>
+                <FileText
+                  size={22}
+                  color={
+                    item.kept
+                      ? theme.colors.accent.primary
+                      : theme.colors.ink.secondary
+                  }
+                  strokeWidth={1.7}
+                />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: "600",
+                    color: theme.colors.ink.secondary,
+                    marginTop: 4,
+                  }}
+                >
+                  {`Page ${item.pageNumber}`}
+                </Text>
+              </View>
+            )}
 
-          {/* Bottom centered page number badge */}
-          <View
-            style={[
-              styles.pageBadge,
-              {
-                backgroundColor: theme.colors.bg.surface,
-                borderColor: theme.colors.border.subtle,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                fontSize: 11,
-                fontWeight: "700",
-                color: theme.colors.ink.primary,
-              }}
+            {/* Top-left Zoom / Inspect button */}
+            <Pressable
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Zoom page ${item.pageNumber}`}
+              onPress={() => onInspectPage(item.pageNumber)}
+              style={[
+                styles.zoomToggle,
+                {
+                  backgroundColor: theme.colors.bg.surface,
+                  borderColor: theme.colors.border.subtle,
+                },
+              ]}
             >
-              {String(item.pageNumber)}
-            </Text>
+              <ZoomIn
+                size={12}
+                color={theme.colors.ink.primary}
+                strokeWidth={2.2}
+              />
+            </Pressable>
+
+            {/* Top-right selection check toggle */}
+            <Pressable
+              hitSlop={8}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: item.kept }}
+              accessibilityLabel={`Toggle page ${item.pageNumber} (${item.kept ? "kept" : "excluded"})`}
+              onPress={() => onTogglePage(item.pageIndex)}
+              style={[
+                styles.checkToggle,
+                {
+                  backgroundColor: item.kept
+                    ? theme.colors.accent.primary
+                    : theme.colors.bg.surface,
+                  borderColor: item.kept
+                    ? theme.colors.accent.primary
+                    : theme.colors.border.subtle,
+                },
+              ]}
+            >
+              {item.kept ? (
+                <Check
+                  size={12}
+                  color={theme.colors.accent.ink}
+                  strokeWidth={2.8}
+                />
+              ) : null}
+            </Pressable>
+
+            {/* Bottom centered page number badge */}
+            <View
+              style={[
+                styles.pageBadge,
+                {
+                  backgroundColor: theme.colors.bg.surface,
+                  borderColor: theme.colors.border.subtle,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  color: theme.colors.ink.primary,
+                }}
+              >
+                {String(item.pageNumber)}
+              </Text>
+            </View>
           </View>
-        </View>
-      </GestureDetector>
-    </Animated.View>
-  );
-}
+        </GestureDetector>
+      </Animated.View>
+    );
+  },
+  (prev, next) =>
+    prev.item.pageIndex === next.item.pageIndex &&
+    prev.item.pageNumber === next.item.pageNumber &&
+    prev.item.uri === next.item.uri &&
+    prev.item.kept === next.item.kept &&
+    prev.item.loading === next.item.loading &&
+    prev.index === next.index &&
+    prev.itemCount === next.itemCount &&
+    prev.numColumns === next.numColumns &&
+    prev.cardWidth === next.cardWidth &&
+    prev.cardHeight === next.cardHeight &&
+    prev.theme.id === next.theme.id,
+);
 
 export interface OrganizePdfGridHostProps {
   readonly pages: readonly OrganizePageItem[];
+  readonly fullscreen: boolean;
   readonly theme: AppTheme;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onTogglePage: (pageIndex: number) => void;
   readonly onInspectPage: (pageNumber: number) => void;
 }
 
+const listRegistry = {
+  flatList: null as FlatList<OrganizePageItem> | null,
+};
+
 export function OrganizePdfGridHost({
   pages,
+  fullscreen,
   theme,
   onReorder,
   onTogglePage,
   onInspectPage,
 }: OrganizePdfGridHostProps) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const numColumns = fullscreen ? 2 : 3;
+  const targetThumbWidth = fullscreen ? 420 : 280;
+  const horizontalContainerPadding = fullscreen
+    ? layout.screenPaddingH * 2
+    : layout.screenPaddingH * 2 + 32;
+  const showScrollbar = pages.length > numColumns * 2;
+  const scrollbarAllowance = showScrollbar ? SCROLLBAR_TRACK_WIDTH + 6 : 0;
+
   const availableWidth = Math.max(
-    240,
-    windowWidth - layout.screenPaddingH * 2 - 32,
+    220,
+    windowWidth - horizontalContainerPadding - scrollbarAllowance,
   );
   const cardWidth = Math.floor(
-    (availableWidth - GRID_GAP * (COLUMNS - 1)) / COLUMNS,
+    (availableWidth - GRID_GAP * (numColumns - 1)) / numColumns,
   );
-  const cardHeight = Math.round(cardWidth * 1.32);
+  // 2-col Full-Screen uses crisp A4 ~1.414 ratio; 3-col Compact uses 1.32 ratio
+  const cardHeight = Math.round(cardWidth * (fullscreen ? 1.414 : 1.32));
+  const rowHeight = cardHeight + GRID_GAP;
+  const totalRows = Math.max(1, Math.ceil(pages.length / numColumns));
+  const contentHeight = totalRows * rowHeight;
+
+  const viewportHeight = fullscreen
+    ? Math.max(320, windowHeight - 250)
+    : Math.min(440, Math.max(260, contentHeight));
+  const maxScrollOffset = Math.max(1, contentHeight - viewportHeight);
 
   const activeIndex = useSharedValue(-1);
-  const hoverIndex = useSharedValue(-1);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  const scrollRatio = useSharedValue(0);
+  const isScrubbing = useSharedValue(0);
 
-  const rows = Math.max(1, Math.ceil(pages.length / COLUMNS));
-  const totalHeight =
-    rows * cardHeight + Math.max(0, rows - 1) * GRID_GAP;
+  const trackHeight = Math.max(120, viewportHeight - 12);
+  const usableTrack = Math.max(1, trackHeight - SCROLLBAR_THUMB_HEIGHT);
+
+  const scrollToRatio = (ratio: number) => {
+    const clamped = Math.max(0, Math.min(1, ratio));
+    listRegistry.flatList?.scrollToOffset({
+      offset: clamped * maxScrollOffset,
+      animated: false,
+    });
+  };
+
+  const scrollbarGesture = Gesture.Pan()
+    .minDistance(0)
+    .onBegin((event) => {
+      isScrubbing.set(1);
+      const nextRatio = Math.max(0, Math.min(1, event.y / usableTrack));
+      scrollRatio.set(nextRatio);
+      scheduleOnRN(fireGridHaptic);
+      scheduleOnRN(scrollToRatio, nextRatio);
+    })
+    .onUpdate((event) => {
+      const nextRatio = Math.max(0, Math.min(1, event.y / usableTrack));
+      scrollRatio.set(nextRatio);
+      scheduleOnRN(scrollToRatio, nextRatio);
+    })
+    .onEnd(() => {
+      isScrubbing.set(0);
+    })
+    .onFinalize(() => {
+      isScrubbing.set(0);
+    });
+
+  const thumbAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: scrollRatio.value * usableTrack }],
+    opacity: isScrubbing.value > 0 ? 1 : 0.72,
+  }));
+
+  const pillAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: isScrubbing.value,
+    transform: [
+      {
+        translateY: Math.max(
+          0,
+          Math.min(
+            usableTrack,
+            scrollRatio.value * usableTrack + SCROLLBAR_THUMB_HEIGHT / 2 - 14,
+          ),
+        ),
+      },
+    ],
+  }));
+
+  const pillTextAnimatedProps = useAnimatedProps(() => {
+    const total = Math.max(1, pages.length);
+    const currentPage = Math.max(
+      1,
+      Math.min(total, Math.round(scrollRatio.value * (total - 1)) + 1),
+    );
+    return {
+      text: `Page ${currentPage} / ${total}`,
+    } as Partial<TextInputProps>;
+  });
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (isScrubbing.value > 0) return;
+    const offsetY = event.nativeEvent.contentOffset.y;
+    scrollRatio.set(Math.max(0, Math.min(1, offsetY / maxScrollOffset)));
+  };
+
+  const handleViewableItemsChanged = ({
+    viewableItems,
+  }: {
+    readonly viewableItems: readonly {
+      readonly item: OrganizePageItem | null;
+      readonly isViewable: boolean;
+    }[];
+  }) => {
+    const visiblePageNumbers: number[] = [];
+    for (const token of viewableItems) {
+      if (token.isViewable && token.item) {
+        visiblePageNumbers.push(token.item.pageNumber);
+      }
+    }
+    if (visiblePageNumbers.length > 0) {
+      requestVisiblePdfThumbnails(visiblePageNumbers, targetThumbWidth);
+    }
+  };
 
   return (
-    <View style={{ width: availableWidth, height: totalHeight }}>
-      {pages.map((item, idx) => (
-        <OrganizePageCard
-          key={`org-page-${item.pageIndex}`}
-          item={item}
-          index={idx}
-          itemCount={pages.length}
-          cardWidth={cardWidth}
-          cardHeight={cardHeight}
-          theme={theme}
-          activeIndex={activeIndex}
-          hoverIndex={hoverIndex}
-          dragX={dragX}
-          dragY={dragY}
-          onReorder={onReorder}
-          onTogglePage={onTogglePage}
-          onInspectPage={onInspectPage}
-        />
-      ))}
+    <View
+      style={[
+        styles.container,
+        fullscreen ? { flex: 1 } : { height: viewportHeight },
+      ]}
+    >
+      <FlatList
+        key={`organize-grid-cols-${numColumns}`}
+        ref={(node) => {
+          listRegistry.flatList = node;
+        }}
+        data={pages}
+        numColumns={numColumns}
+        keyExtractor={(item) => `org-page-${item.pageIndex}`}
+        windowSize={5}
+        maxToRenderPerBatch={6}
+        initialNumToRender={8}
+        removeClippedSubviews
+        showsVerticalScrollIndicator={!showScrollbar}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 15 }}
+        onViewableItemsChanged={handleViewableItemsChanged}
+        getItemLayout={(_data, index) => ({
+          length: rowHeight,
+          offset: rowHeight * Math.floor(index / numColumns),
+          index,
+        })}
+        columnWrapperStyle={{
+          gap: GRID_GAP,
+          marginBottom: GRID_GAP,
+        }}
+        contentContainerStyle={{
+          paddingRight: scrollbarAllowance,
+          paddingBottom: 12,
+        }}
+        renderItem={({ item, index }) => (
+          <OrganizePageCard
+            item={item}
+            index={index}
+            itemCount={pages.length}
+            numColumns={numColumns}
+            cardWidth={cardWidth}
+            cardHeight={cardHeight}
+            theme={theme}
+            activeIndex={activeIndex}
+            dragX={dragX}
+            dragY={dragY}
+            onReorder={onReorder}
+            onTogglePage={onTogglePage}
+            onInspectPage={onInspectPage}
+          />
+        )}
+      />
+
+      {showScrollbar ? (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.floatingPagePill,
+              {
+                backgroundColor: theme.colors.bg.surface,
+                borderColor: theme.colors.accent.primary,
+              },
+              pillAnimatedStyle,
+            ]}
+          >
+            <AnimatedTextInput
+              editable={false}
+              defaultValue={`Page 1 / ${pages.length}`}
+              animatedProps={pillTextAnimatedProps}
+              style={{
+                fontSize: 11,
+                fontWeight: "700",
+                color: theme.colors.accent.primary,
+                padding: 0,
+                margin: 0,
+              }}
+            />
+          </Animated.View>
+
+          <GestureDetector gesture={scrollbarGesture}>
+            <View
+              style={[
+                styles.scrollbarTrack,
+                {
+                  height: trackHeight,
+                  backgroundColor: theme.colors.bg.elevated,
+                },
+              ]}
+            >
+              <Animated.View
+                style={[
+                  styles.scrollbarThumb,
+                  { backgroundColor: theme.colors.accent.primary },
+                  thumbAnimatedStyle,
+                ]}
+              />
+            </View>
+          </GestureDetector>
+        </>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    position: "relative",
+    width: "100%",
+  },
   card: {
     flex: 1,
     borderRadius: layout.radiusMd,
@@ -475,5 +607,29 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: layout.radiusPill,
     borderWidth: 1,
+  },
+  scrollbarTrack: {
+    position: "absolute",
+    right: 0,
+    top: 4,
+    width: SCROLLBAR_TRACK_WIDTH,
+    borderRadius: SCROLLBAR_TRACK_WIDTH / 2,
+    alignItems: "center",
+    opacity: 0.9,
+  },
+  scrollbarThumb: {
+    width: 6,
+    height: SCROLLBAR_THUMB_HEIGHT,
+    borderRadius: 3,
+  },
+  floatingPagePill: {
+    position: "absolute",
+    right: SCROLLBAR_TRACK_WIDTH + 8,
+    top: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: layout.radiusPill,
+    borderWidth: 1,
+    elevation: 4,
   },
 });

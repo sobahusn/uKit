@@ -188,6 +188,7 @@ function makeEmptyWorkspaceModel(themeId = getCurrentThemeId()): WorkspaceModelT
     statusNotice: null,
     statusRevision: 0,
     isDrawerFullscreen: false,
+    isOrganizeFullscreen: false,
   };
 }
 
@@ -585,6 +586,14 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       return $.evolve({
         organizePages: keptPages,
         errorMessage: null,
+      });
+    },
+
+    ToggledOrganizeFullscreen: () => {
+      const next = !$.model.isOrganizeFullscreen;
+      return $.evolve({
+        isOrganizeFullscreen: next,
+        isDrawerFullscreen: next ? true : $.model.isDrawerFullscreen,
       });
     },
 

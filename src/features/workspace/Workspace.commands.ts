@@ -16,7 +16,8 @@ import { HistoryService } from "../../core/HistoryLayer";
 import {
   computePdfFileKey,
   getCachedPdfThumbnail,
-  renderPdfThumbnailsProgressive,
+  registerActivePdfTargets,
+  requestVisiblePdfThumbnails,
 } from "../../core/pdf/pdfThumbnails";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
@@ -217,16 +218,12 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
 
           if (progressiveTargets.length > 0) {
             const inspectionId = `pdf-insp-${Date.now().toString(36)}`;
-            yield* renderPdfThumbnailsProgressive(
-              inspectionId,
-              progressiveTargets,
-              {
-                quality: 75,
-                maxWidth: 540,
-                batchSize: 6,
-                concurrency: 3,
-              },
-            ).pipe(Effect.forkDetach);
+            registerActivePdfTargets(inspectionId, progressiveTargets);
+            const initialVisible = Array.from(
+              { length: Math.min(9, totalPages) },
+              (_, i) => i + 1,
+            );
+            requestVisiblePdfThumbnails(initialVisible, 280);
           }
 
           return WorkspaceMessage.LoadedPdfPreview({

@@ -399,6 +399,7 @@ export const WorkspaceModel = Schema.Struct({
   statusNotice: Schema.NullOr(Schema.String),
   statusRevision: Schema.Number,
   isDrawerFullscreen: Schema.Boolean,
+  isOrganizeFullscreen: Schema.Boolean,
 });
 export type WorkspaceModelType = typeof WorkspaceModel.Type;
 
@@ -442,6 +443,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedOrganizeSelectAll: {},
   ClickedOrganizeResetOrder: {},
   ClickedOrganizeDeleteSelected: {},
+  ToggledOrganizeFullscreen: {},
   LoadedExifSummary: { summary: Schema.NullOr(ExifSummarySchema) },
   LoadedZipSummary: { summary: Schema.NullOr(ZipSummarySchema) },
   RemovedFile: { id: Schema.String },

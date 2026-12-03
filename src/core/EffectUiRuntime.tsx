@@ -977,11 +977,13 @@ function renderBridgeNode(
       const pages = Array.isArray(rest.pages)
         ? (rest.pages as readonly OrganizePageItem[])
         : [];
+      const fullscreen = Boolean(rest.fullscreen);
       const gridTheme = (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
       return (
         <OrganizePdfGridHost
           key={node.id}
           pages={pages}
+          fullscreen={fullscreen}
           theme={gridTheme}
           onReorder={(fromIndex, toIndex) => {
             if (reorderHandler && dispatch) {
