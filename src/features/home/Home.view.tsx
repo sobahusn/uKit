@@ -84,6 +84,14 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "LOCK",
   },
   {
+    action: "edit-pdf",
+    category: "PDF",
+    title: "Edit & Annotate PDF",
+    description: "Add text, highlights, drawings, and shapes",
+    icon: "PenTool",
+    tag: "EDIT",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
     title: "Rotate PDF",

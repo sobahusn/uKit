@@ -54,6 +54,7 @@ describe("mimeDetector", () => {
     expect(getAvailableActions([{ name: "a.pdf" }])).toEqual([
       "compress-pdf",
       "protect-pdf",
+      "edit-pdf",
       "organize-pdf",
       "pdf-split",
       "pdf-rotate",

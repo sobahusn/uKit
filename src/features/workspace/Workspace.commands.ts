@@ -14,6 +14,7 @@ import {
 } from "../../core/FileSystemLayer";
 import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
+import { applyPdfAnnotations } from "../../core/pdf/annotatePdf";
 import { compressPdf } from "../../core/pdf/compressPdf";
 import { protectPdf } from "../../core/pdf/protectPdf";
 import {
@@ -124,6 +125,51 @@ export class PickImagesCommand extends Command.Service<PickImagesCommand>()(
                 files: mapPickedToWorkspaceFiles(picked),
                 append,
               }),
+            onFailure: (error) =>
+              error._tag === "PickerCanceledError"
+                ? WorkspaceMessage.CanceledPickFiles()
+                : WorkspaceMessage.FailedPickFiles({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class PickPdfStampImageCommand extends Command.Service<PickPdfStampImageCommand>()(
+  "workspace/PickPdfStampImage",
+  {
+    args: { pageIndex: Schema.Number },
+    success: WorkspaceMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const picker = yield* PickerService;
+      return ({ pageIndex }) =>
+        picker.pickImages({ multiple: false, quality: 0.9 }).pipe(
+          Effect.match({
+            onSuccess: (picked) => {
+              const first = picked[0];
+              if (!first) {
+                return WorkspaceMessage.CanceledPickFiles();
+              }
+              const ratio =
+                first.width && first.height && first.width > 0
+                  ? Math.min(0.45, Math.max(0.12, 0.34 * (first.height / first.width)))
+                  : 0.22;
+              return WorkspaceMessage.AddedPdfAnnotation({
+                annotation: {
+                  id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  type: "image",
+                  pageIndex,
+                  x: 0.28,
+                  y: 0.3,
+                  width: 0.34,
+                  height: ratio,
+                  uri: first.uri,
+                },
+              });
+            },
             onFailure: (error) =>
               error._tag === "PickerCanceledError"
                 ? WorkspaceMessage.CanceledPickFiles()
@@ -410,6 +456,26 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                 const out = yield* protectPdf(
                   first.uri,
                   params.protectPassword,
+                  outputUri,
+                  (progress) => {
+                    publishWorkspaceProgress(
+                      Math.max(0.05, Math.min(0.96, progress)),
+                    );
+                  },
+                ).pipe(Effect.provideService(FileSystemService, fs));
+                rawOutputs = [out];
+                break;
+              }
+              case "edit-pdf": {
+                const outFileName = buildOutputName(
+                  first.name,
+                  "annotated",
+                  "pdf",
+                );
+                const outputUri = yield* fs.createTempFileUri(outFileName);
+                const out = yield* applyPdfAnnotations(
+                  first.uri,
+                  params.pdfAnnotations,
                   outputUri,
                   (progress) => {
                     publishWorkspaceProgress(

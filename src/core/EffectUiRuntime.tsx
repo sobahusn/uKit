@@ -35,6 +35,7 @@ import {
   Lock,
   LogOut,
   type LucideProps,
+  PenTool,
   Maximize2,
   Minimize2,
   Palette,
@@ -114,6 +115,12 @@ import {
   StatusToastPillHost,
 } from "../components/ui/StatusToastPill";
 import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
+import type { PdfAnnotation } from "../core/pdf/annotatePdf";
+import {
+  PdfEditorHost,
+  type PdfEditorShapeKind,
+  type PdfEditorTool,
+} from "../features/workspace/components/PdfEditorHost";
 import {
   PdfPageGridHost,
   type PdfPageGridMode,
@@ -164,6 +171,7 @@ import {
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
+  PickPdfStampImageCommand,
   PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
   ResetWorkspaceSaveDirectoryCommand,
@@ -448,6 +456,7 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<LucideProps>>>
   ZoomIn,
   Send,
   Lock,
+  PenTool,
   Eye,
   EyeOff,
   Star,
@@ -1105,6 +1114,122 @@ function renderBridgeNode(
       );
     }
 
+    case "ukit-pdf-editor": {
+      const changePageHandler = node.handlers.changePage;
+      const selectToolHandler = node.handlers.selectTool;
+      const selectShapeKindHandler = node.handlers.selectShapeKind;
+      const selectColorHandler = node.handlers.selectColor;
+      const selectSizeHandler = node.handlers.selectSize;
+      const changePendingTextHandler = node.handlers.changePendingText;
+      const addAnnotationHandler = node.handlers.addAnnotation;
+      const moveAnnotationHandler = node.handlers.moveAnnotation;
+      const pickStampImageHandler = node.handlers.pickStampImage;
+      const undoPageHandler = node.handlers.undoPage;
+      const clearPageHandler = node.handlers.clearPage;
+      const toggleFullscreenHandler = node.handlers.toggleFullscreen;
+      const editorTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <PdfEditorHost
+          key={node.id}
+          pages={
+            Array.isArray(rest.pages)
+              ? (rest.pages as readonly OrganizePageItem[])
+              : []
+          }
+          currentPageIndex={
+            typeof rest.currentPageIndex === "number"
+              ? rest.currentPageIndex
+              : 0
+          }
+          activeTool={(rest.activeTool as PdfEditorTool | undefined) ?? "draw"}
+          shapeKind={
+            (rest.shapeKind as PdfEditorShapeKind | undefined) ?? "rect"
+          }
+          activeColor={
+            typeof rest.activeColor === "string" ? rest.activeColor : "#EF4444"
+          }
+          strokeWidth={
+            typeof rest.strokeWidth === "number" ? rest.strokeWidth : 4.5
+          }
+          fontSize={typeof rest.fontSize === "number" ? rest.fontSize : 20}
+          pendingText={
+            typeof rest.pendingText === "string" ? rest.pendingText : ""
+          }
+          annotations={
+            Array.isArray(rest.annotations)
+              ? (rest.annotations as readonly PdfAnnotation[])
+              : []
+          }
+          fullscreen={Boolean(rest.fullscreen)}
+          theme={editorTheme}
+          onChangePage={(pageIndex) => {
+            if (changePageHandler && dispatch) {
+              dispatch("changePage", changePageHandler, { pageIndex });
+            }
+          }}
+          onSelectTool={(tool) => {
+            if (selectToolHandler && dispatch) {
+              dispatch("selectTool", selectToolHandler, { tool });
+            }
+          }}
+          onSelectShapeKind={(kind) => {
+            if (selectShapeKindHandler && dispatch) {
+              dispatch("selectShapeKind", selectShapeKindHandler, { kind });
+            }
+          }}
+          onSelectColor={(color) => {
+            if (selectColorHandler && dispatch) {
+              dispatch("selectColor", selectColorHandler, { color });
+            }
+          }}
+          onSelectSize={(strokeWidth, fontSize) => {
+            if (selectSizeHandler && dispatch) {
+              dispatch("selectSize", selectSizeHandler, {
+                strokeWidth,
+                fontSize,
+              });
+            }
+          }}
+          onChangePendingText={(text) => {
+            if (changePendingTextHandler && dispatch) {
+              dispatch("changePendingText", changePendingTextHandler, { text });
+            }
+          }}
+          onAddAnnotation={(annotation) => {
+            if (addAnnotationHandler && dispatch) {
+              dispatch("addAnnotation", addAnnotationHandler, { annotation });
+            }
+          }}
+          onMoveAnnotation={(id, x, y) => {
+            if (moveAnnotationHandler && dispatch) {
+              dispatch("moveAnnotation", moveAnnotationHandler, { id, x, y });
+            }
+          }}
+          onPickStampImage={() => {
+            if (pickStampImageHandler && dispatch) {
+              dispatch("pickStampImage", pickStampImageHandler, {});
+            }
+          }}
+          onUndoPage={() => {
+            if (undoPageHandler && dispatch) {
+              dispatch("undoPage", undoPageHandler, {});
+            }
+          }}
+          onClearPage={() => {
+            if (clearPageHandler && dispatch) {
+              dispatch("clearPage", clearPageHandler, {});
+            }
+          }}
+          onToggleFullscreen={() => {
+            if (toggleFullscreenHandler && dispatch) {
+              dispatch("toggleFullscreen", toggleFullscreenHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
     case "ukit-pdf-page-grid": {
       const reorderHandler = node.handlers.reorder;
       const toggleHandler = node.handlers.togglePage;
@@ -1640,6 +1765,7 @@ const BaseServicesLayer = Layer.mergeAll(
 const CommandsLayer = Layer.mergeAll(
   PickDocumentsCommand.layer,
   PickImagesCommand.layer,
+  PickPdfStampImageCommand.layer,
   PickWorkspaceSaveDirectoryCommand.layer,
   ResetWorkspaceSaveDirectoryCommand.layer,
   InspectPdfPagesCommand.layer,

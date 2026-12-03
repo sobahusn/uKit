@@ -52,6 +52,7 @@ export type UkitIconName =
   | "ZoomIn"
   | "Send"
   | "Lock"
+  | "PenTool"
   | "Eye"
   | "EyeOff"
   | "Star"

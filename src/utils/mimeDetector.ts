@@ -11,6 +11,7 @@ export type UkitActionId =
   | "organize-pdf"
   | "compress-pdf"
   | "protect-pdf"
+  | "edit-pdf"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -144,6 +145,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "protect-pdf",
     label: "Protect PDF",
     description: "Lock PDF files with a password",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "edit-pdf": {
+    id: "edit-pdf",
+    label: "Edit & Annotate PDF",
+    description: "Add text, highlights, drawings, and shapes",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -378,6 +387,7 @@ export function getAvailableActions(
         : [
             "compress-pdf",
             "protect-pdf",
+            "edit-pdf",
             "organize-pdf",
             "pdf-split",
             "pdf-rotate",

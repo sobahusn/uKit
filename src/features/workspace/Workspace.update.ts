@@ -22,6 +22,7 @@ import {
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
+  PickPdfStampImageCommand,
   PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
   ResetWorkspaceSaveDirectoryCommand,
@@ -122,6 +123,9 @@ export function suggestDefaultOutputName(
       break;
     case "protect-pdf":
       base = `${stem}-protected`;
+      break;
+    case "edit-pdf":
+      base = `${stem}-annotated`;
       break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
@@ -767,6 +771,97 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           showProtectConfirmPassword: !$.model.params.showProtectConfirmPassword,
         }),
       }),
+
+    ChangedPdfEditorPage: ({ pageIndex }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfEditorPageIndex: Math.max(0, pageIndex) }),
+      }),
+
+    SelectedPdfEditorTool: ({ tool }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfEditorTool: tool }),
+      }),
+
+    SelectedPdfEditorShapeKind: ({ kind }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfEditorShapeKind: kind }),
+      }),
+
+    SelectedPdfEditorColor: ({ color }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfEditorColor: color }),
+      }),
+
+    SelectedPdfEditorSize: ({ strokeWidth, fontSize }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          pdfEditorStrokeWidth: strokeWidth,
+          pdfEditorFontSize: fontSize,
+        }),
+      }),
+
+    UpdatedPdfEditorPendingText: ({ text }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfEditorPendingText: text }),
+      }),
+
+    AddedPdfAnnotation: ({ annotation }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          pdfAnnotations: [...$.model.params.pdfAnnotations, annotation],
+        }),
+      }),
+
+    MovedPdfAnnotation: ({ id, x, y }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          pdfAnnotations: $.model.params.pdfAnnotations.map((ann) =>
+            ann.id === id &&
+            (ann.type === "text" ||
+              ann.type === "image" ||
+              ann.type === "highlight" ||
+              ann.type === "shape")
+              ? { ...ann, x, y }
+              : ann,
+          ),
+        }),
+      }),
+
+    ClickedPickPdfStampImage: () =>
+      $.evolve({ errorMessage: null }).run(
+        PickPdfStampImageCommand.make({
+          pageIndex: $.model.params.pdfEditorPageIndex,
+        }),
+      ),
+
+    UndidPdfAnnotation: () => {
+      const pageIndex = $.model.params.pdfEditorPageIndex;
+      const list = $.model.params.pdfAnnotations;
+      let removeIdx = -1;
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (list[i]?.pageIndex === pageIndex) {
+          removeIdx = i;
+          break;
+        }
+      }
+      if (removeIdx < 0) return $.model;
+      return $.evolve({
+        params: UiStruct.evolve({
+          pdfAnnotations: list.filter((_, idx) => idx !== removeIdx),
+        }),
+      });
+    },
+
+    ClearedPdfPageAnnotations: () => {
+      const pageIndex = $.model.params.pdfEditorPageIndex;
+      return $.evolve({
+        params: UiStruct.evolve({
+          pdfAnnotations: $.model.params.pdfAnnotations.filter(
+            (ann) => ann.pageIndex !== pageIndex,
+          ),
+        }),
+      });
+    },
 
     SelectedPdfToImagesFormat: ({ format }) =>
       $.evolve({

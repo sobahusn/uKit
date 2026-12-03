@@ -1,6 +1,9 @@
 import { UiSchema } from "effect/ui";
 import { Schema } from "effect";
 import {
+  type PdfAnnotation,
+} from "../../core/pdf/annotatePdf";
+import {
   type PdfCompressionLevel,
   estimateCompressedPdfSize,
 } from "../../core/pdf/compressPdf";
@@ -25,6 +28,7 @@ export const ActionIdSchema = Schema.Literals([
   "organize-pdf",
   "compress-pdf",
   "protect-pdf",
+  "edit-pdf",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -48,6 +52,18 @@ export const PdfCompressionLevelSchema = Schema.Literals([
   "recommended",
   "extreme",
 ]);
+export const PdfEditorToolSchema = Schema.Literals([
+  "text",
+  "highlight",
+  "draw",
+  "shape",
+  "image",
+]);
+export const PdfEditorShapeKindSchema = Schema.Literals(["rect", "arrow"]);
+export const PdfAnnotationSchema = Schema.declare(
+  (input: unknown): input is PdfAnnotation =>
+    typeof input === "object" && input !== null && "type" in input,
+);
 export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
 export const WatermarkPositionSchema = Schema.Literals([
   "center-diagonal",
@@ -160,6 +176,14 @@ export const ActionParamsSchema = Schema.Struct({
   protectConfirmPassword: Schema.String,
   showProtectPassword: Schema.Boolean,
   showProtectConfirmPassword: Schema.Boolean,
+  pdfEditorPageIndex: Schema.Number,
+  pdfEditorTool: PdfEditorToolSchema,
+  pdfEditorShapeKind: PdfEditorShapeKindSchema,
+  pdfEditorColor: Schema.String,
+  pdfEditorStrokeWidth: Schema.Number,
+  pdfEditorFontSize: Schema.Number,
+  pdfEditorPendingText: Schema.String,
+  pdfAnnotations: Schema.Array(PdfAnnotationSchema),
   qrContent: Schema.String,
   qrFormat: QrFormatSchema,
   outputFileName: Schema.String,
@@ -189,6 +213,7 @@ export function resolveLockedOutputExtension(
     case "organize-pdf":
     case "compress-pdf":
     case "protect-pdf":
+    case "edit-pdf":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -308,6 +333,7 @@ export function estimateOutputSizeSummary(
     case "pdf-rotate":
     case "pdf-watermark":
     case "protect-pdf":
+    case "edit-pdf":
     case "image-strip-exif":
       return {
         bytes: totalInputBytes,
@@ -505,6 +531,24 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   UpdatedProtectConfirmPassword: { password: Schema.String },
   ToggledShowProtectPassword: {},
   ToggledShowProtectConfirmPassword: {},
+  ChangedPdfEditorPage: { pageIndex: Schema.Number },
+  SelectedPdfEditorTool: { tool: PdfEditorToolSchema },
+  SelectedPdfEditorShapeKind: { kind: PdfEditorShapeKindSchema },
+  SelectedPdfEditorColor: { color: Schema.String },
+  SelectedPdfEditorSize: {
+    strokeWidth: Schema.Number,
+    fontSize: Schema.Number,
+  },
+  UpdatedPdfEditorPendingText: { text: Schema.String },
+  AddedPdfAnnotation: { annotation: PdfAnnotationSchema },
+  MovedPdfAnnotation: {
+    id: Schema.String,
+    x: Schema.Number,
+    y: Schema.Number,
+  },
+  ClickedPickPdfStampImage: {},
+  UndidPdfAnnotation: {},
+  ClearedPdfPageAnnotations: {},
   UpdatedQrContent: { content: Schema.String },
   SelectedQrFormat: { format: QrFormatSchema },
   UpdatedOutputFileName: { name: Schema.String },
@@ -569,6 +613,14 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   protectConfirmPassword: "",
   showProtectPassword: false,
   showProtectConfirmPassword: false,
+  pdfEditorPageIndex: 0,
+  pdfEditorTool: "draw",
+  pdfEditorShapeKind: "rect",
+  pdfEditorColor: "#EF4444",
+  pdfEditorStrokeWidth: 4.5,
+  pdfEditorFontSize: 20,
+  pdfEditorPendingText: "",
+  pdfAnnotations: [],
   qrContent: "",
   qrFormat: "png",
   outputFileName: "",

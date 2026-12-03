@@ -1,5 +1,5 @@
 import { Subscription } from "effect/ui";
-import type { Native } from "@effect/ui-native";
+import { Native } from "@effect/ui-native";
 import { Stream } from "effect";
 import {
   m3AnimatedDownloadButton,
@@ -19,6 +19,9 @@ import {
 } from "../../components/ui";
 import { parseSelectedPages } from "../../core/EnginesLayer";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
+import {
+  type PdfAnnotation,
+} from "../../core/pdf/annotatePdf";
 import { pdfThumbnailUpdatesStream } from "../../core/pdf/pdfThumbnails";
 import { evaluatePasswordStrength } from "../../core/pdf/protectPdf";
 import { workspaceProgressUpdatesStream } from "../../core/ProgressBus";
@@ -55,6 +58,7 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "organize-pdf": "Organize PDF",
   "compress-pdf": "Compress PDF",
   "protect-pdf": "Protect PDF",
+  "edit-pdf": "Edit & Annotate PDF",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -70,6 +74,109 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
 };
 
 type WorkspaceH = Native.H<WorkspaceMessageType>;
+
+const pdfEditorElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      {
+        changePage: { readonly pageIndex: number };
+        selectTool: { readonly tool: "text" | "highlight" | "draw" | "shape" | "image" };
+        selectShapeKind: { readonly kind: "rect" | "arrow" };
+        selectColor: { readonly color: string };
+        selectSize: { readonly strokeWidth: number; readonly fontSize: number };
+        changePendingText: { readonly text: string };
+        addAnnotation: { readonly annotation: PdfAnnotation };
+        moveAnnotation: { readonly id: string; readonly x: number; readonly y: number };
+        pickStampImage: Record<string, never>;
+        undoPage: Record<string, never>;
+        clearPage: Record<string, never>;
+        toggleFullscreen: Record<string, never>;
+      },
+      "ukit-pdf-editor"
+    >("ukit-pdf-editor"),
+  { viewName: "RCTView" },
+);
+
+function renderPdfEditorSection(model: WorkspaceModelType, theme: AppTheme) {
+  const pages =
+    model.organizePages.length > 0
+      ? model.organizePages
+      : getPdfPreviewThumbnails(model).map((item, idx) => ({
+          pageIndex: idx,
+          pageNumber: item.pageNumber,
+          uri: item.uri,
+          width: item.width,
+          height: item.height,
+          loading: item.loading,
+          renderError: item.renderError,
+          kept: true,
+        }));
+
+  return (
+    pdfEditorElement as Native.Element<
+      WorkspaceMessageType,
+      never,
+      {
+        changePage: { readonly pageIndex: number };
+        selectTool: { readonly tool: "text" | "highlight" | "draw" | "shape" | "image" };
+        selectShapeKind: { readonly kind: "rect" | "arrow" };
+        selectColor: { readonly color: string };
+        selectSize: { readonly strokeWidth: number; readonly fontSize: number };
+        changePendingText: { readonly text: string };
+        addAnnotation: { readonly annotation: PdfAnnotation };
+        moveAnnotation: { readonly id: string; readonly x: number; readonly y: number };
+        pickStampImage: Record<string, never>;
+        undoPage: Record<string, never>;
+        clearPage: Record<string, never>;
+        toggleFullscreen: Record<string, never>;
+      },
+      "ukit-pdf-editor"
+    >
+  )
+    .prop("pages", pages)
+    .prop("currentPageIndex", model.params.pdfEditorPageIndex)
+    .prop("activeTool", model.params.pdfEditorTool)
+    .prop("shapeKind", model.params.pdfEditorShapeKind)
+    .prop("activeColor", model.params.pdfEditorColor)
+    .prop("strokeWidth", model.params.pdfEditorStrokeWidth)
+    .prop("fontSize", model.params.pdfEditorFontSize)
+    .prop("pendingText", model.params.pdfEditorPendingText)
+    .prop("annotations", model.params.pdfAnnotations)
+    .prop("fullscreen", model.isOrganizeFullscreen)
+    .prop("theme", theme)
+    .on("changePage", ({ pageIndex }) =>
+      WorkspaceMessage.ChangedPdfEditorPage({ pageIndex }),
+    )
+    .on("selectTool", ({ tool }) =>
+      WorkspaceMessage.SelectedPdfEditorTool({ tool }),
+    )
+    .on("selectShapeKind", ({ kind }) =>
+      WorkspaceMessage.SelectedPdfEditorShapeKind({ kind }),
+    )
+    .on("selectColor", ({ color }) =>
+      WorkspaceMessage.SelectedPdfEditorColor({ color }),
+    )
+    .on("selectSize", ({ strokeWidth, fontSize }) =>
+      WorkspaceMessage.SelectedPdfEditorSize({ strokeWidth, fontSize }),
+    )
+    .on("changePendingText", ({ text }) =>
+      WorkspaceMessage.UpdatedPdfEditorPendingText({ text }),
+    )
+    .on("addAnnotation", ({ annotation }) =>
+      WorkspaceMessage.AddedPdfAnnotation({ annotation }),
+    )
+    .on("moveAnnotation", ({ id, x, y }) =>
+      WorkspaceMessage.MovedPdfAnnotation({ id, x, y }),
+    )
+    .on("pickStampImage", () => WorkspaceMessage.ClickedPickPdfStampImage())
+    .on("undoPage", () => WorkspaceMessage.UndidPdfAnnotation())
+    .on("clearPage", () => WorkspaceMessage.ClearedPdfPageAnnotations())
+    .on("toggleFullscreen", () =>
+      WorkspaceMessage.ToggledOrganizeFullscreen(),
+    );
+}
 
 const WorkspaceThemeSub = Subscription.make(
   "workspace/theme",
@@ -627,6 +734,9 @@ function renderToolControls(
     case "organize-pdf":
       return renderOrganizePdfControls(h, model, theme);
 
+    case "edit-pdf":
+      return renderPdfEditorSection(model, theme);
+
     case "protect-pdf": {
       const pwd = model.params.protectPassword;
       const confirmPwd = model.params.protectConfirmPassword;
@@ -1122,7 +1232,11 @@ function renderPreConversionPreview(
   const allPdfs =
     model.files.length > 0 &&
     model.files.every((file) => file.category === "pdf");
-  if (allPdfs && model.selectedAction !== "organize-pdf") {
+  if (
+    allPdfs &&
+    model.selectedAction !== "organize-pdf" &&
+    model.selectedAction !== "edit-pdf"
+  ) {
     return m3Card(
       h,
       { theme, tone: "surface", padding: 16 },
@@ -1737,7 +1851,11 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     paddingTop: 8,
                     paddingBottom: 8,
                   })
-                  .children(renderPdfPageGridSection(h, model, theme))
+                  .children(
+                    model.selectedAction === "edit-pdf"
+                      ? renderPdfEditorSection(model, theme)
+                      : renderPdfPageGridSection(h, model, theme),
+                  )
               : h.scroll
                   .style({ flex: 1 })
                   .prop("virtualized", true)
