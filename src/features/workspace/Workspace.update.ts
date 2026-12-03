@@ -1249,6 +1249,13 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         isBackgroundMinimized: false,
       }),
 
+    DismissedBackgroundPill: () => {
+      if ($.model.isProcessing) {
+        return $.model;
+      }
+      return $.emit(WorkspaceEvents.Closed());
+    },
+
     ToggledDrawerFullscreen: ({ fullscreen }) => {
       const next =
         fullscreen !== undefined ? fullscreen : !$.model.isDrawerFullscreen;

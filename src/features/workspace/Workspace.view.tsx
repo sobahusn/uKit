@@ -2483,6 +2483,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
           subtitle: pillSubtitle,
           theme,
           onPress: WorkspaceMessage.RestoredFromBackground(),
+          onDismiss: WorkspaceMessage.DismissedBackgroundPill(),
         }),
       );
   },

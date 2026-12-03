@@ -486,6 +486,7 @@ function ThemedBridgeView({
   borderBottomToken,
   accessibilityRole,
   accessibilityLabel,
+  pointerEvents,
   children,
 }: {
   readonly style: Record<string, unknown>;
@@ -495,6 +496,7 @@ function ThemedBridgeView({
   readonly borderBottomToken: ThemeColorToken | null;
   readonly accessibilityRole?: AccessibilityRole | undefined;
   readonly accessibilityLabel?: string | undefined;
+  readonly pointerEvents?: "auto" | "none" | "box-none" | "box-only" | undefined;
   readonly children: React.ReactNode;
 }) {
   const animatedTheme = useAnimatedTheme();
@@ -521,6 +523,7 @@ function ThemedBridgeView({
       style={[style as ViewStyle, themeStyle]}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
+      pointerEvents={pointerEvents}
     >
       {children}
     </Animated.View>
@@ -929,6 +932,7 @@ function renderBridgeNode(
 
     case "ukit-background-conversion-pill": {
       const pressHandler = node.handlers.press;
+      const dismissHandler = node.handlers.dismiss;
       const pillTheme =
         (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
       return (
@@ -948,6 +952,11 @@ function renderBridgeNode(
               dispatch("press", pressHandler, {});
             }
           }}
+          onDismiss={
+            dismissHandler && dispatch
+              ? () => dispatch("dismiss", dismissHandler, {})
+              : undefined
+          }
         />
       );
     }
@@ -1832,6 +1841,14 @@ function renderBridgeNode(
           borderBottomToken={borderBottomToken}
           accessibilityRole={rest.role as AccessibilityRole | undefined}
           accessibilityLabel={rest.accessibilityLabel as string | undefined}
+          pointerEvents={
+            rest.pointerEvents as
+              | "auto"
+              | "none"
+              | "box-none"
+              | "box-only"
+              | undefined
+          }
         >
           {children}
         </ThemedBridgeView>

@@ -295,6 +295,10 @@ export function BottomDrawerHost({
     };
   });
 
+  if (!visible) {
+    return null;
+  }
+
   return (
     <RNModal
       visible={visible}

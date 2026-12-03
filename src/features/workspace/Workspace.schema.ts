@@ -639,6 +639,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedClose: {},
   ClosedDrawer: {},
   RestoredFromBackground: {},
+  DismissedBackgroundPill: {},
   ToggledDrawerFullscreen: { fullscreen: Schema.optional(Schema.Boolean) },
   DismissedError: {},
 });

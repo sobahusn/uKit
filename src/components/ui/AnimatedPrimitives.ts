@@ -380,7 +380,10 @@ const backgroundConversionPillElement = Native.defineView(
     new Native.Element<
       never,
       never,
-      { press: Record<string, never> },
+      {
+        press: Record<string, never>;
+        dismiss: Record<string, never>;
+      },
       "ukit-background-conversion-pill"
     >("ukit-background-conversion-pill"),
   { viewName: "RCTView" },
@@ -396,13 +399,17 @@ export function m3BackgroundConversionPill<Msg>(
     readonly subtitle: string;
     readonly theme: AppTheme;
     readonly onPress: View.Handler<Msg, Record<string, never>>;
+    readonly onDismiss?: View.Handler<Msg, Record<string, never>>;
   },
 ) {
-  return (
+  const base = (
     backgroundConversionPillElement as Native.Element<
       Msg,
       never,
-      { press: Record<string, never> },
+      {
+        press: Record<string, never>;
+        dismiss: Record<string, never>;
+      },
       "ukit-background-conversion-pill"
     >
   )
@@ -413,4 +420,8 @@ export function m3BackgroundConversionPill<Msg>(
     .prop("subtitle", options.subtitle)
     .prop("theme", options.theme)
     .on("press", options.onPress);
+
+  return options.onDismiss !== undefined
+    ? base.on("dismiss", options.onDismiss)
+    : base;
 }

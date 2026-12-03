@@ -1,4 +1,4 @@
-import { AlertCircle, Check, ChevronUp } from "lucide-react-native";
+import { AlertCircle, Check, ChevronUp, X } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -16,8 +16,8 @@ import { type AppTheme, layout } from "../../theme/themes";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const RING_SIZE = 42;
-const RING_STROKE = 3.5;
+const RING_SIZE = 36;
+const RING_STROKE = 3;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -33,6 +33,7 @@ export interface BackgroundConversionPillHostProps {
   readonly subtitle: string;
   readonly theme: AppTheme;
   readonly onPress: () => void;
+  readonly onDismiss?: (() => void) | undefined;
 }
 
 export function BackgroundConversionPillHost({
@@ -43,10 +44,13 @@ export function BackgroundConversionPillHost({
   subtitle,
   theme,
   onPress,
+  onDismiss,
 }: BackgroundConversionPillHostProps) {
   const clamped = Math.max(0, Math.min(1, progress));
   const pct =
-    status === "completed" ? 100 : Math.max(0, Math.min(100, Math.round(clamped * 100)));
+    status === "completed"
+      ? 100
+      : Math.max(0, Math.min(100, Math.round(clamped * 100)));
 
   const animatedProgress = useSharedValue(status === "completed" ? 1 : clamped);
   const pressScale = useSharedValue(1);
@@ -93,7 +97,10 @@ export function BackgroundConversionPillHost({
           : "rgba(255, 255, 255, 0.12)";
 
   return (
-    <Animated.View style={[styles.anchor, containerAnimatedStyle]}>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[styles.anchor, containerAnimatedStyle]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}. Tap to restore workspace.`}
@@ -120,7 +127,7 @@ export function BackgroundConversionPillHost({
           },
         ]}
       >
-        {/* Circular Progress Ring */}
+        {/* 36x36 Circular Progress Ring */}
         <View style={styles.ringWrap}>
           <Svg width={RING_SIZE} height={RING_SIZE}>
             <Circle
@@ -148,13 +155,13 @@ export function BackgroundConversionPillHost({
           <View style={styles.ringCenter} pointerEvents="none">
             {status === "completed" ? (
               <Check
-                size={16}
+                size={15}
                 color={theme.colors.status.success}
                 strokeWidth={2.6}
               />
             ) : status === "error" ? (
               <AlertCircle
-                size={16}
+                size={15}
                 color={theme.colors.status.danger}
                 strokeWidth={2.3}
               />
@@ -184,14 +191,34 @@ export function BackgroundConversionPillHost({
           </Text>
         </View>
 
-        {/* Restore Chevron */}
-        <View
-          style={[
-            styles.chevronBadge,
-            { backgroundColor: theme.colors.bg.surface },
-          ]}
-        >
-          <ChevronUp size={16} color={theme.colors.ink.primary} />
+        {/* Open / Dismiss Actions */}
+        <View style={styles.rightActions}>
+          <View
+            style={[
+              styles.openBadge,
+              { backgroundColor: theme.colors.bg.surface },
+            ]}
+          >
+            <ChevronUp size={15} color={theme.colors.ink.primary} />
+          </View>
+
+          {status !== "processing" && onDismiss ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss conversion popup"
+              hitSlop={8}
+              onPress={() => {
+                scheduleOnRN(fireLightHaptic);
+                onDismiss();
+              }}
+              style={[
+                styles.dismissBtn,
+                { backgroundColor: theme.colors.bg.surface },
+              ]}
+            >
+              <X size={14} color={theme.colors.ink.secondary} />
+            </Pressable>
+          ) : null}
         </View>
       </Pressable>
     </Animated.View>
@@ -203,15 +230,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: layout.screenPaddingH,
     right: layout.screenPaddingH,
-    bottom: 14,
+    bottom: 12,
     zIndex: 999,
   },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    gap: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: layout.radiusXl,
     borderWidth: layout.borderWidth,
   },
@@ -231,7 +258,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ringPct: {
-    fontSize: 10.5,
+    fontSize: 9.5,
     fontWeight: "800",
   },
   copyCol: {
@@ -245,10 +272,22 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 11.5,
   },
-  chevronBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  rightActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  openBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dismissBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
