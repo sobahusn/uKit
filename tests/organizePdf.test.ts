@@ -1,13 +1,12 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../modules/ukit-pdf-renderer", () => ({
-  renderPageAsync: vi.fn(async () => ({
-    uri: "file:///cache/ukit_thumbs/mock.jpg",
+vi.mock("../src/core/pdf/pdfJsBridge", () => ({
+  renderPdfPageViaWebView: vi.fn(async () => ({
+    uri: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
     width: 540,
     height: 720,
   })),
-  isPdfRendererAvailable: vi.fn(() => true),
 }));
 
 vi.mock("../src/core/FileSystemLayer", () => ({

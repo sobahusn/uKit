@@ -1,8 +1,6 @@
 import { Effect, Queue, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { Directory, File, Paths } from "expo-file-system";
-import * as UkitPdfRenderer from "../../../modules/ukit-pdf-renderer";
-import { FileSystemService } from "../FileSystemLayer";
+import { renderPdfPageViaWebView } from "./pdfJsBridge";
 
 export interface PdfThumbnailCacheEntry {
   readonly uri: string;
@@ -104,74 +102,17 @@ export function setCachedPdfThumbnail(
 }
 
 /**
- * Copies non-`file://` URIs (such as Android `content://` SAF/picker URIs)
- * into `FileSystem.cacheDirectory/ukit_temp/thumbs/` so `react-native-pdf-thumbnail`
- * always receives a readable local `file://` path.
- */
-export function ensureLocalReadablePdfUri(
-  sourceUri: string,
-  fileKey: string,
-  sourceBytes?: Uint8Array,
-): Effect.Effect<string, Error, FileSystemService> {
-  return Effect.gen(function* () {
-    const normalized = normalizeFileUri(sourceUri);
-    if (normalized.startsWith("file://")) {
-      return normalized;
-    }
-
-    const fs = yield* FileSystemService;
-    const bytes =
-      sourceBytes !== undefined
-        ? sourceBytes
-        : yield* fs
-            .readBytes(sourceUri)
-            .pipe(Effect.mapError((e) => new Error(e.message)));
-
-    const cachedFileUri = yield* Effect.try({
-      try: () => {
-        const thumbsDir = new Directory(Paths.cache, "ukit_temp", "thumbs");
-        if (!thumbsDir.exists) {
-          thumbsDir.create({ intermediates: true, idempotent: true });
-        }
-        const targetFile = new File(thumbsDir, `${fileKey}.pdf`);
-        if (!targetFile.exists) {
-          targetFile.create({ intermediates: true, overwrite: true });
-          targetFile.write(bytes);
-        }
-        return normalizeFileUri(targetFile.uri);
-      },
-      catch: (cause) =>
-        cause instanceof Error ? cause : new Error(String(cause)),
-    }).pipe(
-      Effect.catch(() =>
-        Effect.gen(function* () {
-          const tempUri = yield* fs
-            .createTempFileUri(`${fileKey}.pdf`)
-            .pipe(Effect.mapError((e) => new Error(e.message)));
-          const written = yield* fs
-            .writeBytes(tempUri, bytes)
-            .pipe(Effect.mapError((e) => new Error(e.message)));
-          return normalizeFileUri(written);
-        }),
-      ),
-    );
-
-    return cachedFileUri;
-  });
-}
-
-/**
- * Renders a single 0-based PDF page thumbnail at `quality: 75` (default),
- * caching the normalized `file://` image URI in the Effect `Atom` store.
+ * Renders a single 0-based PDF page thumbnail via the offscreen `pdf.js`
+ * WebView canvas renderer and caches the `data:image/jpeg;base64,...` URI
+ * in the Effect `Atom` store.
  */
 export function renderSinglePdfThumbnail(
-  localFileUri: string,
   fileKey: string,
+  pdfBytes: Uint8Array,
   pageIndex: number,
   options?: {
     readonly quality?: number | undefined;
     readonly maxWidth?: number | undefined;
-    readonly maxHeight?: number | undefined;
     readonly bypassCache?: boolean | undefined;
   },
 ): Effect.Effect<PdfThumbnailCacheEntry, Error> {
@@ -183,26 +124,33 @@ export function renderSinglePdfThumbnail(
       }
     }
 
+    const rawQuality = options?.quality ?? 75;
+    const normalizedQuality = Math.min(
+      1,
+      Math.max(0.1, rawQuality > 1 ? rawQuality / 100 : rawQuality),
+    );
     const targetWidth = Math.max(64, Math.round(options?.maxWidth ?? 540));
 
-    const raw = yield* Effect.tryPromise({
+    const rendered = yield* Effect.tryPromise({
       try: () =>
-        UkitPdfRenderer.renderPageAsync(
-          normalizeFileUri(localFileUri),
+        renderPdfPageViaWebView(
+          fileKey,
+          pdfBytes,
           pageIndex,
           targetWidth,
+          normalizedQuality,
         ),
       catch: (cause) => {
         const err = cause instanceof Error ? cause : new Error(String(cause));
-        console.warn(`[UkitPdfRenderer] page ${pageIndex} failed:`, err.message);
+        console.warn(`[PdfJsWebView] page ${pageIndex} failed:`, err.message);
         return err;
       },
     });
 
     const entry: PdfThumbnailCacheEntry = {
-      uri: normalizeFileUri(raw.uri),
-      width: raw.width,
-      height: raw.height,
+      uri: rendered.uri,
+      width: rendered.width,
+      height: rendered.height,
     };
     setCachedPdfThumbnail(fileKey, pageIndex, entry);
     return entry;
@@ -216,15 +164,14 @@ export function renderSinglePdfThumbnail(
 export function renderPdfThumbnailsProgressive(
   inspectionId: string,
   targets: readonly {
-    readonly localFileUri: string;
     readonly fileKey: string;
+    readonly pdfBytes: Uint8Array;
     readonly pageCount: number;
     readonly pageOffset: number;
   }[],
   options?: {
     readonly quality?: number | undefined;
     readonly maxWidth?: number | undefined;
-    readonly maxHeight?: number | undefined;
     readonly batchSize?: number | undefined;
     readonly concurrency?: number | undefined;
   },
@@ -234,8 +181,8 @@ export function renderPdfThumbnailsProgressive(
     const concurrency = Math.max(1, Math.min(4, options?.concurrency ?? 3));
 
     const pending: {
-      readonly localFileUri: string;
       readonly fileKey: string;
+      readonly pdfBytes: Uint8Array;
       readonly pageIndex: number;
       readonly globalPageNumber: number;
     }[] = [];
@@ -244,8 +191,8 @@ export function renderPdfThumbnailsProgressive(
       for (let i = 0; i < target.pageCount; i += 1) {
         if (getCachedPdfThumbnail(target.fileKey, i) === undefined) {
           pending.push({
-            localFileUri: target.localFileUri,
             fileKey: target.fileKey,
+            pdfBytes: target.pdfBytes,
             pageIndex: i,
             globalPageNumber: target.pageOffset + i + 1,
           });
@@ -259,13 +206,12 @@ export function renderPdfThumbnailsProgressive(
         slice,
         (item) =>
           renderSinglePdfThumbnail(
-            item.localFileUri,
             item.fileKey,
+            item.pdfBytes,
             item.pageIndex,
             {
               quality: options?.quality ?? 75,
               maxWidth: options?.maxWidth ?? 540,
-              maxHeight: options?.maxHeight ?? 720,
             },
           ).pipe(
             Effect.map(

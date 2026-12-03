@@ -19,9 +19,8 @@ vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
 
-vi.mock("../modules/ukit-pdf-renderer", () => ({
-  renderPageAsync: vi.fn(),
-  isPdfRendererAvailable: vi.fn(() => true),
+vi.mock("../src/core/pdf/pdfJsBridge", () => ({
+  renderPdfPageViaWebView: vi.fn(),
 }));
 
 vi.mock("expo-file-system", () => ({

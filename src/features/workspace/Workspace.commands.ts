@@ -15,7 +15,6 @@ import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
 import {
   computePdfFileKey,
-  ensureLocalReadablePdfUri,
   getCachedPdfThumbnail,
   renderPdfThumbnailsProgressive,
 } from "../../core/pdf/pdfThumbnails";
@@ -157,8 +156,8 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
 
           const combinedThumbnails: PdfThumbnailItem[] = [];
           const progressiveTargets: {
-            readonly localFileUri: string;
             readonly fileKey: string;
+            readonly pdfBytes: Uint8Array;
             readonly pageCount: number;
             readonly pageOffset: number;
           }[] = [];
@@ -188,18 +187,7 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
               continue;
             }
 
-            const localUriOpt = yield* ensureLocalReadablePdfUri(
-              target.uri,
-              fileKey,
-              bytes,
-            ).pipe(
-              Effect.provideService(FileSystemService, fs),
-              Effect.option,
-            );
-
             const pageOffset = totalPages;
-            const localFileUri =
-              localUriOpt._tag === "Some" ? localUriOpt.value : null;
 
             for (let idx = 0; idx < docPageCount; idx += 1) {
               totalPages += 1;
@@ -209,7 +197,7 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
                 uri: cached?.uri ?? null,
                 width: cached?.width ?? 540,
                 height: cached?.height ?? 720,
-                loading: cached === undefined && localFileUri !== null,
+                loading: cached === undefined,
                 ...(target.name.length > 0
                   ? {
                       sourceName: target.name,
@@ -219,14 +207,12 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
               });
             }
 
-            if (localFileUri !== null) {
-              progressiveTargets.push({
-                localFileUri,
-                fileKey,
-                pageCount: docPageCount,
-                pageOffset,
-              });
-            }
+            progressiveTargets.push({
+              fileKey,
+              pdfBytes: bytes,
+              pageCount: docPageCount,
+              pageOffset,
+            });
           }
 
           if (progressiveTargets.length > 0) {
@@ -237,7 +223,6 @@ export class InspectPdfPagesCommand extends Command.Service<InspectPdfPagesComma
               {
                 quality: 75,
                 maxWidth: 540,
-                maxHeight: 720,
                 batchSize: 6,
                 concurrency: 3,
               },

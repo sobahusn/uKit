@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { EffectUiProvider, useActiveTheme } from "../core/EffectUiRuntime";
+import { PdfJsWebViewHost } from "../core/pdf/PdfJsWebViewHost";
 import {
   AnimatedThemeProvider,
   useAnimatedTheme,
@@ -52,6 +53,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <EffectUiProvider>
           <RootNavigator />
+          <PdfJsWebViewHost />
         </EffectUiProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

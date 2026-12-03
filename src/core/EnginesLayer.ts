@@ -4,20 +4,19 @@ import * as Print from "expo-print";
 import JSZip from "jszip";
 import { PDFDocument, PageSizes, StandardFonts, degrees, rgb } from "pdf-lib";
 import QRCode from "qrcode";
-import * as UkitPdfRenderer from "../../modules/ukit-pdf-renderer";
 import { formatCauseMessage } from "../utils/formatters";
 import { buildOrganizedPdfBytes } from "./pdf/organizePdf";
+import { renderPdfPageViaWebView } from "./pdf/pdfJsBridge";
 import {
   computePdfFileKey,
-  ensureLocalReadablePdfUri,
-  normalizeFileUri,
+  renderSinglePdfThumbnail,
 } from "./pdf/pdfThumbnails";
 import { detectFileType, extractExtension } from "../utils/mimeDetector";
 import {
   deduplicateArchiveName,
   sanitizeExtractedEntryName,
 } from "../utils/pathSanitizer";
-import { FileSystemError, FileSystemService } from "./FileSystemLayer";
+import { FileSystemError, FileSystemService, base64ToBytes } from "./FileSystemLayer";
 
 export { deduplicateArchiveName, sanitizeExtractedEntryName };
 
@@ -1649,28 +1648,23 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
             });
 
             const fileKey = computePdfFileKey(uri, bytes.byteLength);
-            const localUri = yield* ensureLocalReadablePdfUri(
-              uri,
-              fileKey,
-              bytes,
-            ).pipe(
-              Effect.provideService(FileSystemService, fs),
-              Effect.mapError(
-                (cause) =>
-                  new PdfEngineError({
-                    operation: "pdfToImages",
-                    message: cause.message,
-                    cause,
-                  }),
-              ),
-            );
-
             const targetWidth = Math.max(200, Math.round(options?.maxWidth ?? 1240));
+            const rawQuality = options?.quality ?? 90;
+            const normalizedQuality = Math.min(
+              1,
+              Math.max(0.1, rawQuality > 1 ? rawQuality / 100 : rawQuality),
+            );
             const outputs: EngineOutput[] = [];
             for (let i = 0; i < pageCount; i += 1) {
               const thumb = yield* Effect.tryPromise({
                 try: () =>
-                  UkitPdfRenderer.renderPageAsync(localUri, i, targetWidth),
+                  renderPdfPageViaWebView(
+                    fileKey,
+                    bytes,
+                    i,
+                    targetWidth,
+                    normalizedQuality,
+                  ),
                 catch: (cause) =>
                   new PdfEngineError({
                     operation: "pdfToImages",
@@ -1678,35 +1672,40 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
                     cause,
                   }),
               });
-              const normalizedUri = normalizeFileUri(thumb.uri);
+
+              const base64Payload = thumb.uri.replace(
+                /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+                "",
+              );
+              const rawBytes = base64ToBytes(base64Payload);
+              const jpgName = `page-${i + 1}.jpg`;
+              const tempJpgUri = yield* fs
+                .createTempFileUri(jpgName)
+                .pipe(
+                  Effect.mapError((e) => mapFsToPdfError("pdfToImages", e)),
+                );
+              const writtenJpgUri = yield* fs
+                .writeBytes(tempJpgUri, rawBytes)
+                .pipe(
+                  Effect.mapError((e) => mapFsToPdfError("pdfToImages", e)),
+                );
 
               if (format === "png") {
-                const converted = yield* manipulateImageImpl(normalizedUri, {
+                const converted = yield* manipulateImageImpl(writtenJpgUri, {
                   format: "png",
                   quality: 100,
                   outputName: `page-${i + 1}.png`,
                 });
                 outputs.push(converted);
               } else {
-                const fileName = `page-${i + 1}.jpg`;
-                const targetUri = yield* fs
-                  .createTempFileUri(fileName)
-                  .pipe(
-                    Effect.mapError((e) => mapFsToPdfError("pdfToImages", e)),
-                  );
-                const copiedUri = yield* fs
-                  .copyFile(normalizedUri, targetUri)
-                  .pipe(
-                    Effect.mapError((e) => mapFsToPdfError("pdfToImages", e)),
-                  );
                 const size = yield* fs
-                  .getFileSize(copiedUri)
+                  .getFileSize(writtenJpgUri)
                   .pipe(
                     Effect.mapError((e) => mapFsToPdfError("pdfToImages", e)),
                   );
                 outputs.push({
-                  uri: copiedUri,
-                  name: fileName,
+                  uri: writtenJpgUri,
+                  name: jpgName,
                   size,
                   mimeType: "image/jpeg",
                   width: thumb.width,
@@ -1743,47 +1742,29 @@ export const EnginesLive: Layer.Layer<EnginesService, never, FileSystemService> 
             });
 
             const fileKey = computePdfFileKey(uri, bytes.byteLength);
-            const localUri = yield* ensureLocalReadablePdfUri(
-              uri,
-              fileKey,
-              bytes,
-            ).pipe(
-              Effect.provideService(FileSystemService, fs),
-              Effect.mapError(
-                (cause) =>
-                  new PdfEngineError({
-                    operation: "getPdfPageThumbnails",
-                    message: cause.message,
-                    cause,
-                  }),
-              ),
-            );
-
             const targetWidth = Math.max(64, Math.round(options?.maxWidth ?? 540));
             const indices = Array.from({ length: pageCount }, (_, i) => i);
             return yield* Effect.forEach(
               indices,
               (index) =>
-                Effect.tryPromise({
-                  try: () =>
-                    UkitPdfRenderer.renderPageAsync(
-                      localUri,
-                      index,
-                      targetWidth,
-                    ),
-                  catch: (cause) =>
-                    new PdfEngineError({
-                      operation: "getPdfPageThumbnails",
-                      message: `Failed to render page ${index + 1} for ${uri}: ${formatCauseMessage(cause)}`,
-                      cause,
-                    }),
+                renderSinglePdfThumbnail(fileKey, bytes, index, {
+                  quality: options?.quality ?? 75,
+                  maxWidth: targetWidth,
                 }).pipe(
                   Effect.map((thumb) => ({
                     pageNumber: index + 1,
-                    uri: normalizeFileUri(thumb.uri),
+                    uri: thumb.uri,
                     width: thumb.width,
                     height: thumb.height,
                   })),
+                  Effect.mapError(
+                    (cause) =>
+                      new PdfEngineError({
+                        operation: "getPdfPageThumbnails",
+                        message: `Failed to render page ${index + 1} for ${uri}: ${formatCauseMessage(cause)}`,
+                        cause,
+                      }),
+                  ),
                 ),
               { concurrency: 3 },
             );

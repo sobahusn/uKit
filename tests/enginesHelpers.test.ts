@@ -28,9 +28,8 @@ vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
 
-vi.mock("../modules/ukit-pdf-renderer", () => ({
-  renderPageAsync: mockRenderPageAsync,
-  isPdfRendererAvailable: vi.fn(() => true),
+vi.mock("../src/core/pdf/pdfJsBridge", () => ({
+  renderPdfPageViaWebView: mockRenderPageAsync,
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -245,15 +244,15 @@ describe("EnginesLayer helpers", () => {
     expect(parseSelectedPages("   ", 6)).toEqual([]);
   });
 
-  it("generates indexed PDF page preview thumbnails via UkitPdfRenderer", async () => {
+  it("generates indexed PDF page preview thumbnails via pdf.js WebView bridge", async () => {
     const sampleDoc = await PDFDocument.create();
     sampleDoc.addPage([200, 300]);
     sampleDoc.addPage([200, 300]);
     const sampleBytes = await sampleDoc.save();
     mockFileBytes.mockResolvedValueOnce(sampleBytes);
     mockRenderPageAsync
-      .mockResolvedValueOnce({ uri: "file:///cache/p1.jpg", width: 240, height: 320 })
-      .mockResolvedValueOnce({ uri: "file:///cache/p2.jpg", width: 240, height: 320 });
+      .mockResolvedValueOnce({ uri: "data:image/jpeg;base64,p1", width: 240, height: 320 })
+      .mockResolvedValueOnce({ uri: "data:image/jpeg;base64,p2", width: 240, height: 320 });
 
     const thumbs = await Effect.runPromise(
       Effect.gen(function* () {
@@ -266,8 +265,8 @@ describe("EnginesLayer helpers", () => {
     );
 
     expect(thumbs).toEqual([
-      { pageNumber: 1, uri: "file:///cache/p1.jpg", width: 240, height: 320 },
-      { pageNumber: 2, uri: "file:///cache/p2.jpg", width: 240, height: 320 },
+      { pageNumber: 1, uri: "data:image/jpeg;base64,p1", width: 240, height: 320 },
+      { pageNumber: 2, uri: "data:image/jpeg;base64,p2", width: 240, height: 320 },
     ]);
   });
 

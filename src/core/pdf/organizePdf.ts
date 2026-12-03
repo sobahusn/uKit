@@ -1,12 +1,8 @@
 import { Effect } from "effect";
 import { PDFDocument } from "pdf-lib";
-import * as UkitPdfRenderer from "../../../modules/ukit-pdf-renderer";
 import { FileSystemService } from "../FileSystemLayer";
-import {
-  computePdfFileKey,
-  ensureLocalReadablePdfUri,
-  normalizeFileUri,
-} from "./pdfThumbnails";
+import { renderPdfPageViaWebView } from "./pdfJsBridge";
+import { computePdfFileKey } from "./pdfThumbnails";
 
 export interface OrganizedPdfResult {
   readonly uri: string;
@@ -129,17 +125,23 @@ export function generatePdfPageThumbnails(
     });
 
     const fileKey = computePdfFileKey(sourceUri, bytes.byteLength);
-    const localUri = yield* ensureLocalReadablePdfUri(
-      sourceUri,
-      fileKey,
-      bytes,
-    ).pipe(Effect.provideService(FileSystemService, fs));
-
     const targetWidth = Math.max(64, Math.round(options?.maxWidth ?? 540));
+    const rawQuality = options?.quality ?? 80;
+    const normalizedQuality = Math.min(
+      1,
+      Math.max(0.1, rawQuality > 1 ? rawQuality / 100 : rawQuality),
+    );
     const results: OrganizePdfThumbnail[] = [];
     for (let idx = 0; idx < pageCount; idx += 1) {
       const rendered = yield* Effect.tryPromise({
-        try: () => UkitPdfRenderer.renderPageAsync(localUri, idx, targetWidth),
+        try: () =>
+          renderPdfPageViaWebView(
+            fileKey,
+            bytes,
+            idx,
+            targetWidth,
+            normalizedQuality,
+          ),
         catch: (cause) =>
           cause instanceof Error ? cause : new Error(String(cause)),
       }).pipe(Effect.catch(() => Effect.succeed(null)));
@@ -148,7 +150,7 @@ export function generatePdfPageThumbnails(
         rendered !== null
           ? {
               pageNumber: idx + 1,
-              uri: normalizeFileUri(rendered.uri),
+              uri: rendered.uri,
               width: rendered.width,
               height: rendered.height,
             }
