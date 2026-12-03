@@ -25,6 +25,7 @@ export type UkitIconName =
   | "RefreshCw"
   | "Crop"
   | "ShieldAlert"
+  | "ShieldCheck"
   | "FileCode2"
   | "FileArchive"
   | "QrCode"

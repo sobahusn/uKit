@@ -33,6 +33,7 @@ export const ActionIdSchema = Schema.Literals([
   "protect-pdf",
   "edit-pdf",
   "ghost-redact",
+  "proof-seal",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -76,6 +77,20 @@ export const GhostRedactReportSchema = Schema.Struct({
   redactedRegionCount: Schema.Number,
   burnedPageCount: Schema.Number,
   strippedMetadataCount: Schema.Number,
+});
+export const ProofSealModeSchema = Schema.Literals(["seal", "verify"]);
+export const ProofSealCornerSchema = Schema.Literals([
+  "bottom-right",
+  "bottom-left",
+  "top-right",
+]);
+export const ProofSealVerificationSchema = Schema.Struct({
+  status: Schema.Literals(["authentic", "tampered", "unsealed"]),
+  recordedHash: Schema.NullOr(Schema.String),
+  computedHash: Schema.NullOr(Schema.String),
+  timestamp: Schema.NullOr(Schema.String),
+  issuerName: Schema.NullOr(Schema.String),
+  pageCount: Schema.Number,
 });
 export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
 export const WatermarkPositionSchema = Schema.Literals([
@@ -201,6 +216,11 @@ export const ActionParamsSchema = Schema.Struct({
   ghostRedactRegions: Schema.Array(RedactionBoxSchema),
   ghostRedactStripMetadata: Schema.Boolean,
   ghostRedactReport: Schema.NullOr(GhostRedactReportSchema),
+  proofSealMode: ProofSealModeSchema,
+  proofSealIssuer: Schema.String,
+  proofSealCorner: ProofSealCornerSchema,
+  proofSealStampAllPages: Schema.Boolean,
+  proofSealVerification: Schema.NullOr(ProofSealVerificationSchema),
   qrContent: Schema.String,
   qrFormat: QrFormatSchema,
   outputFileName: Schema.String,
@@ -232,6 +252,7 @@ export function resolveLockedOutputExtension(
     case "protect-pdf":
     case "edit-pdf":
     case "ghost-redact":
+    case "proof-seal":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -353,6 +374,7 @@ export function estimateOutputSizeSummary(
     case "protect-pdf":
     case "edit-pdf":
     case "ghost-redact":
+    case "proof-seal":
     case "image-strip-exif":
       return {
         bytes: totalInputBytes,
@@ -573,6 +595,13 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   RemovedGhostRedactRegion: { id: Schema.String },
   ClearedGhostRedactPage: {},
   ToggledGhostRedactStripMetadata: { enabled: Schema.Boolean },
+  SelectedProofSealMode: { mode: ProofSealModeSchema },
+  UpdatedProofSealIssuer: { issuer: Schema.String },
+  SelectedProofSealCorner: { corner: ProofSealCornerSchema },
+  ToggledProofSealStampAllPages: { enabled: Schema.Boolean },
+  LoadedProofSealVerification: {
+    result: Schema.NullOr(ProofSealVerificationSchema),
+  },
   UpdatedQrContent: { content: Schema.String },
   SelectedQrFormat: { format: QrFormatSchema },
   UpdatedOutputFileName: { name: Schema.String },
@@ -650,6 +679,11 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   ghostRedactRegions: [],
   ghostRedactStripMetadata: true,
   ghostRedactReport: null,
+  proofSealMode: "seal",
+  proofSealIssuer: "uKit Verified User",
+  proofSealCorner: "bottom-right",
+  proofSealStampAllPages: false,
+  proofSealVerification: null,
   qrContent: "",
   qrFormat: "png",
   outputFileName: "",

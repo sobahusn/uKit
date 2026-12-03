@@ -100,6 +100,14 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "REDACT",
   },
   {
+    action: "proof-seal",
+    category: "PDF",
+    title: "ProofSeal",
+    description: "Cryptographic tamper-evident PDF seal & verifier",
+    icon: "ShieldCheck",
+    tag: "VERIFY",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
     title: "Rotate PDF",

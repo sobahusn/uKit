@@ -20,6 +20,10 @@ import {
   type GhostRedactReport,
   ghostRedactPdf,
 } from "../../core/pdf/ghostRedact";
+import {
+  applyProofSeal,
+  verifyProofSeal,
+} from "../../core/pdf/proofSeal";
 import { protectPdf } from "../../core/pdf/protectPdf";
 import {
   computePdfFileKey,
@@ -178,6 +182,31 @@ export class PickPdfStampImageCommand extends Command.Service<PickPdfStampImageC
               error._tag === "PickerCanceledError"
                 ? WorkspaceMessage.CanceledPickFiles()
                 : WorkspaceMessage.FailedPickFiles({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class VerifyProofSealCommand extends Command.Service<VerifyProofSealCommand>()(
+  "workspace/VerifyProofSeal",
+  {
+    args: { uri: Schema.String },
+    success: WorkspaceMessage,
+    mode: "switch",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return ({ uri }) =>
+        verifyProofSeal(uri).pipe(
+          Effect.provideService(FileSystemService, fs),
+          Effect.match({
+            onSuccess: (result) =>
+              WorkspaceMessage.LoadedProofSealVerification({ result }),
+            onFailure: () =>
+              WorkspaceMessage.LoadedProofSealVerification({ result: null }),
           }),
         );
     }),
@@ -513,6 +542,30 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   },
                 ).pipe(Effect.provideService(FileSystemService, fs));
                 ghostRedactReport = out.report;
+                rawOutputs = [out];
+                break;
+              }
+              case "proof-seal": {
+                const outFileName = buildOutputName(
+                  first.name,
+                  "sealed",
+                  "pdf",
+                );
+                const outputUri = yield* fs.createTempFileUri(outFileName);
+                const out = yield* applyProofSeal(
+                  first.uri,
+                  {
+                    issuerName: params.proofSealIssuer,
+                    corner: params.proofSealCorner,
+                    stampAllPages: params.proofSealStampAllPages,
+                  },
+                  outputUri,
+                  (progress) => {
+                    publishWorkspaceProgress(
+                      Math.max(0.05, Math.min(0.96, progress)),
+                    );
+                  },
+                ).pipe(Effect.provideService(FileSystemService, fs));
                 rawOutputs = [out];
                 break;
               }

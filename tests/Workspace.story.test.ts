@@ -19,6 +19,11 @@ vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
 
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: vi.fn(async () => "0".repeat(64)),
+}));
+
 vi.mock("../src/core/pdf/pdfJsBridge", () => ({
   renderPdfPageViaWebView: vi.fn(),
 }));

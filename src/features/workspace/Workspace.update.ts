@@ -28,6 +28,7 @@ import {
   ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
   ShareOutputCommand,
+  VerifyProofSealCommand,
 } from "./Workspace.commands";
 import {
   DEFAULT_ACTION_PARAMS,
@@ -129,6 +130,9 @@ export function suggestDefaultOutputName(
       break;
     case "ghost-redact":
       base = `${stem}-redacted`;
+      break;
+    case "proof-seal":
+      base = `${stem}-sealed`;
       break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
@@ -903,6 +907,41 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     ToggledGhostRedactStripMetadata: ({ enabled }) =>
       $.evolve({
         params: UiStruct.evolve({ ghostRedactStripMetadata: enabled }),
+      }),
+
+    SelectedProofSealMode: ({ mode }) => {
+      const next = $.evolve({
+        params: UiStruct.evolve({
+          proofSealMode: mode,
+          proofSealVerification:
+            mode === "verify" ? null : $.model.params.proofSealVerification,
+        }),
+      });
+      const firstPdf = $.model.files.find((f) => f.category === "pdf");
+      if (mode === "verify" && firstPdf) {
+        return next.run(VerifyProofSealCommand.make({ uri: firstPdf.uri }));
+      }
+      return next;
+    },
+
+    UpdatedProofSealIssuer: ({ issuer }) =>
+      $.evolve({
+        params: UiStruct.evolve({ proofSealIssuer: issuer }),
+      }),
+
+    SelectedProofSealCorner: ({ corner }) =>
+      $.evolve({
+        params: UiStruct.evolve({ proofSealCorner: corner }),
+      }),
+
+    ToggledProofSealStampAllPages: ({ enabled }) =>
+      $.evolve({
+        params: UiStruct.evolve({ proofSealStampAllPages: enabled }),
+      }),
+
+    LoadedProofSealVerification: ({ result }) =>
+      $.evolve({
+        params: UiStruct.evolve({ proofSealVerification: result }),
       }),
 
     SelectedPdfToImagesFormat: ({ format }) =>

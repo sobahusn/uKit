@@ -13,6 +13,7 @@ export type UkitActionId =
   | "protect-pdf"
   | "edit-pdf"
   | "ghost-redact"
+  | "proof-seal"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -162,6 +163,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "ghost-redact",
     label: "GhostRedact",
     description: "Irreversibly burn sensitive text & strip metadata",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "proof-seal": {
+    id: "proof-seal",
+    label: "ProofSeal",
+    description: "Cryptographic tamper-evident PDF seal & verifier",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -398,6 +407,7 @@ export function getAvailableActions(
             "protect-pdf",
             "edit-pdf",
             "ghost-redact",
+            "proof-seal",
             "organize-pdf",
             "pdf-split",
             "pdf-rotate",

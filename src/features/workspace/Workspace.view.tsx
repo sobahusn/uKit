@@ -44,6 +44,7 @@ import {
   ProcessFilesCommand,
   SaveOutputCommand,
   ShareOutputCommand,
+  VerifyProofSealCommand,
 } from "./Workspace.commands";
 import {
   estimateOutputSizeSummary,
@@ -63,6 +64,7 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "protect-pdf": "Protect PDF",
   "edit-pdf": "Edit & Annotate PDF",
   "ghost-redact": "GhostRedact",
+  "proof-seal": "ProofSeal",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -815,6 +817,287 @@ function renderToolControls(
 
     case "ghost-redact":
       return renderGhostRedactSection(model, theme);
+
+    case "proof-seal": {
+      const isVerify = model.params.proofSealMode === "verify";
+      const isVerifying = h.isRunning(VerifyProofSealCommand);
+      const verification = model.params.proofSealVerification;
+      const corners = [
+        { id: "bottom-right" as const, label: "Bottom Right" },
+        { id: "bottom-left" as const, label: "Bottom Left" },
+        { id: "top-right" as const, label: "Top Right" },
+      ];
+
+      return h.view
+        .style({ gap: 12 })
+        .children(
+          // 2-Tab Segmented Switcher
+          h.view
+            .style({
+              flexDirection: "row",
+              gap: 8,
+              padding: 4,
+              borderRadius: layout.radiusLg,
+              backgroundColor: theme.colors.bg.elevated,
+              borderWidth: layout.borderWidth,
+              borderColor: theme.colors.border.subtle,
+            })
+            .children(
+              h.view.style({ flex: 1 }).children(
+                m3Chip(h, {
+                  label: "Seal Document",
+                  active: !isVerify,
+                  theme,
+                  onPress: WorkspaceMessage.SelectedProofSealMode({
+                    mode: "seal",
+                  }),
+                }),
+              ),
+              h.view.style({ flex: 1 }).children(
+                m3Chip(h, {
+                  label: "Verify Integrity",
+                  active: isVerify,
+                  theme,
+                  onPress: WorkspaceMessage.SelectedProofSealMode({
+                    mode: "verify",
+                  }),
+                }),
+              ),
+            ),
+
+          !isVerify
+            ? h.view
+                .style({ gap: 12 })
+                .children(
+                  // Signer / Issuer Name
+                  h.view
+                    .style({ gap: 6 })
+                    .children(
+                      h.text
+                        .style({ ...typo.bodyMuted, fontWeight: "600" })
+                        .children("Signer / Issuer Name"),
+                      h.input
+                        .style({
+                          backgroundColor: theme.colors.bg.elevated,
+                          borderWidth: layout.borderWidth,
+                          borderColor: theme.colors.border.subtle,
+                          borderRadius: layout.radiusMd,
+                          paddingHorizontal: 14,
+                          paddingVertical: 11,
+                          fontSize: 15,
+                          color: theme.colors.ink.primary,
+                        })
+                        .prop("value", model.params.proofSealIssuer)
+                        .prop("placeholder", "Enter signer or organization")
+                        .prop("placeholderTextColor", theme.colors.ink.muted)
+                        .on("input", ({ value }) =>
+                          WorkspaceMessage.UpdatedProofSealIssuer({
+                            issuer: value,
+                          }),
+                        ),
+                    ),
+
+                  // Seal Position Selector
+                  h.view
+                    .style({ gap: 6 })
+                    .children(
+                      h.text
+                        .style({ ...typo.bodyMuted, fontWeight: "600" })
+                        .children("Seal Position"),
+                      h.view
+                        .style({ flexDirection: "row", gap: 8 })
+                        .children(
+                          ...corners.map((c) =>
+                            h.view.style({ flex: 1 }).children(
+                              m3Chip(h, {
+                                label: c.label,
+                                active: model.params.proofSealCorner === c.id,
+                                compact: true,
+                                theme,
+                                onPress: WorkspaceMessage.SelectedProofSealCorner({
+                                  corner: c.id,
+                                }),
+                              }),
+                            ),
+                          ),
+                        ),
+                    ),
+
+                  // Stamp All Pages Toggle + SHA-256 Preview Pill
+                  h.view
+                    .style({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    })
+                    .children(
+                      m3Chip(h, {
+                        label: model.params.proofSealStampAllPages
+                          ? "Stamp All Pages: On"
+                          : "Stamp All Pages: Off",
+                        active: model.params.proofSealStampAllPages,
+                        compact: true,
+                        theme,
+                        onPress:
+                          WorkspaceMessage.ToggledProofSealStampAllPages({
+                            enabled: !model.params.proofSealStampAllPages,
+                          }),
+                      }),
+                      h.view
+                        .style({
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: layout.radiusPill,
+                          backgroundColor: theme.colors.accent.soft,
+                        })
+                        .children(
+                          h.text
+                            .style({
+                              ...typo.monoMeta,
+                              fontSize: 10.5,
+                              fontWeight: "700",
+                              color: theme.colors.accent.primary,
+                            })
+                            .children("SHA-256 • Offline"),
+                        ),
+                    ),
+                )
+            : isVerifying
+              ? m3Card(
+                  h,
+                  { theme, tone: "elevated", padding: 14 },
+                  h.text
+                    .style({ ...typo.bodyMuted })
+                    .children("Computing canonical SHA-256 digest..."),
+                )
+              : verification === null || verification.status === "unsealed"
+                ? m3Card(
+                    h,
+                    {
+                      theme,
+                      tone: "elevated",
+                      padding: 14,
+                      style: { gap: 8 },
+                    },
+                    h.view
+                      .style({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                      })
+                      .children(
+                        ukitIcon(h, {
+                          name: "Info",
+                          size: 20,
+                          color: theme.colors.ink.secondary,
+                        }),
+                        h.text
+                          .style({ ...typo.tileLabel, flex: 1 })
+                          .children(
+                            "No ProofSeal signature found on this PDF",
+                          ),
+                      ),
+                    h.text
+                      .style({ ...typo.bodyMuted, fontSize: 12.5 })
+                      .children(
+                        "Switch to Seal Document to embed a tamper-evident SHA-256 ProofSeal badge.",
+                      ),
+                  )
+                : verification.status === "authentic"
+                  ? m3Card(
+                      h,
+                      {
+                        theme,
+                        tone: "elevated",
+                        padding: 14,
+                        style: {
+                          gap: 8,
+                          borderColor: theme.colors.status.success,
+                          backgroundColor: theme.colors.status.successSoft,
+                        },
+                      },
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                        })
+                        .children(
+                          ukitIcon(h, {
+                            name: "ShieldCheck",
+                            size: 22,
+                            color: theme.colors.status.success,
+                          }),
+                          h.text
+                            .style({
+                              ...typo.tileLabel,
+                              flex: 1,
+                              color: theme.colors.status.success,
+                            })
+                            .children(
+                              "Document Integrity Verified — 0 bytes modified since sealing",
+                            ),
+                        ),
+                      h.text
+                        .style({ ...typo.bodyMuted, fontSize: 12.5 })
+                        .children(
+                          `Issuer: ${verification.issuerName ?? "uKit User"} • ${verification.timestamp ?? ""}`,
+                        ),
+                      h.text
+                        .style({
+                          ...typo.monoMeta,
+                          fontSize: 10.5,
+                          color: theme.colors.ink.primary,
+                        })
+                        .children(`SHA-256: ${verification.recordedHash ?? ""}`),
+                    )
+                  : m3Card(
+                      h,
+                      {
+                        theme,
+                        tone: "elevated",
+                        padding: 14,
+                        style: {
+                          gap: 8,
+                          borderColor: theme.colors.status.danger,
+                          backgroundColor: theme.colors.status.dangerSoft,
+                        },
+                      },
+                      h.view
+                        .style({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                        })
+                        .children(
+                          ukitIcon(h, {
+                            name: "ShieldAlert",
+                            size: 22,
+                            color: theme.colors.status.danger,
+                          }),
+                          h.text
+                            .style({
+                              ...typo.tileLabel,
+                              flex: 1,
+                              color: theme.colors.status.danger,
+                            })
+                            .children(
+                              "Tamper Alert — Document content differs from original ProofSeal hash",
+                            ),
+                        ),
+                      h.text
+                        .style({
+                          ...typo.monoMeta,
+                          fontSize: 10.5,
+                          color: theme.colors.ink.primary,
+                        })
+                        .children(
+                          `Recorded: ${verification.recordedHash?.slice(0, 16) ?? ""}...\nComputed: ${verification.computedHash?.slice(0, 16) ?? ""}...`,
+                        ),
+                    ),
+        );
+    }
 
     case "protect-pdf": {
       const pwd = model.params.protectPassword;
