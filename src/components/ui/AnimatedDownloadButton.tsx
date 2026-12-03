@@ -1,16 +1,8 @@
 import { ArrowDown, Check, Play, RotateCcw } from "lucide-react-native";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  type TextInputProps,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
-  useAnimatedProps,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
@@ -46,8 +38,6 @@ const FILL_SPRING = {
   stiffness: 260,
   mass: 0.85,
 } as const;
-
-const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
 function fireLightHaptic() {
   void triggerLightHaptic();
@@ -237,18 +227,13 @@ export function AnimatedDownloadButtonHost({
           );
         }
 
-        // Smooth asymptotic glide from 0% toward 88%, or spring to real milestones >88%
-        if (next.clampedProgress >= 0.88) {
-          fillRatio.set(withSpring(next.clampedProgress, FILL_SPRING));
-        } else if (enteringDownloading || next.clampedProgress > fillRatio.value) {
-          const target = Math.max(next.clampedProgress, 0.88);
-          fillRatio.set(
-            withTiming(target, {
-              duration: 1500,
-              easing: Easing.out(Easing.cubic),
-            }),
-          );
-        }
+        // Track the exact Effect Atom progress (0..1) smoothly without jumping ahead
+        fillRatio.set(
+          withTiming(next.clampedProgress, {
+            duration: 140,
+            easing: Easing.out(Easing.quad),
+          }),
+        );
       } else if (next.status === "completed") {
         cancelAnimation(shimmerPos);
         cancelAnimation(arrowBounceY);
@@ -342,11 +327,10 @@ export function AnimatedDownloadButtonHost({
     ],
   }));
 
-  const downloadingTextAnimatedProps = useAnimatedProps(() => {
-    const pct = Math.max(0, Math.min(100, Math.round(fillRatio.value * 100)));
-    const text = compact ? `${pct}%` : `${downloadingLabel} ${pct}%...`;
-    return { text } as Partial<TextInputProps>;
-  });
+  const progressPercent = Math.max(
+    0,
+    Math.min(100, Math.round(clampedProgress * 100)),
+  );
 
   const isDisabled = disabled || status === "downloading";
 
@@ -462,20 +446,20 @@ export function AnimatedDownloadButtonHost({
           )}
 
           {status === "downloading" ? (
-            <AnimatedTextInput
-              editable={false}
-              defaultValue={compact ? "0%" : `${downloadingLabel} 0%...`}
-              animatedProps={downloadingTextAnimatedProps}
+            <Text
+              numberOfLines={1}
               style={[
                 styles.label,
                 {
                   color: foregroundColor,
                   fontSize: compact ? 12 : 14,
-                  padding: 0,
-                  margin: 0,
                 },
               ]}
-            />
+            >
+              {compact
+                ? `${progressPercent}%`
+                : `${downloadingLabel} ${progressPercent}%...`}
+            </Text>
           ) : (
             <Text
               numberOfLines={1}

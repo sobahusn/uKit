@@ -26,12 +26,16 @@ export function m3Card<Msg, R = never>(
         ? theme.colors.bg.elevated
         : theme.colors.bg.surface;
 
+  const subtleBorderColor = theme.isLight
+    ? "rgba(0, 0, 0, 0.08)"
+    : "rgba(255, 255, 255, 0.08)";
+
   const baseStyle: Native.ViewStyle = {
     backgroundColor,
     borderRadius: options.radius ?? layout.radiusLg,
     padding: options.padding ?? 16,
     borderWidth: options.outlined === false ? 0 : layout.borderWidth,
-    borderColor: theme.colors.border.subtle,
+    borderColor: subtleBorderColor,
     ...m3Elevation(theme, 1),
     ...options.style,
   };

@@ -11,7 +11,6 @@ import {
   m3FileQueue,
   m3ImageCropper,
   m3PreviewViewer,
-  m3ProgressBar,
   m3QualityControl,
   m3StatusToastPill,
   ukitIcon,
@@ -1894,7 +1893,7 @@ function renderCompletedView(
     .children(
       m3Card(
         h,
-        { theme, tone: "tonal", padding: 16 },
+        { theme, tone: "tonal", radius: layout.radiusXl, padding: 16, outlined: false },
         h.view
           .style({ gap: 10 })
           .children(
@@ -1988,7 +1987,7 @@ function renderCompletedView(
             const isSaving = h.isRunning(SaveOutputCommand);
             return m3Card(
               h,
-              { theme, tone: "surface", padding: 14 },
+              { theme, tone: "surface", radius: layout.radiusXl, padding: 16 },
               h.view
                 .key(out.id)
                 .style({ gap: 12 })
@@ -2252,31 +2251,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     gap: 16,
                   })
                   .children(
-                isProcessing
-                  ? m3Card(
-                      h,
-                      { theme, tone: "surface", padding: 18 },
-                      h.view
-                        .style({ gap: 14 })
-                        .children(
-                          h.text
-                            .style({ ...typo.tileLabel })
-                            .children("Processing on device..."),
-                          m3ProgressBar(h, {
-                            progress: Math.round(model.processProgress * 100),
-                            label: model.activeFileName,
-                            theme,
-                          }),
-                          m3Button(h, {
-                            label: "Cancel",
-                            variant: "ghost",
-                            fullWidth: true,
-                            theme,
-                            onPress: WorkspaceMessage.ClickedCancelProcessing(),
-                          }),
-                        ),
-                    )
-                  : model.status === "idle"
+                model.status === "idle"
                     ? h.view
                         .style({ gap: 14 })
                         .children(
@@ -2336,7 +2311,14 @@ export const WorkspaceComponent = WorkspaceDef.make({
                         )
                     : model.status === "configuring"
                       ? h.view
-                          .style({ gap: 16 })
+                          .style({
+                            gap: 16,
+                            opacity: isProcessing ? 0.65 : 1,
+                          })
+                          .prop(
+                            "pointerEvents",
+                            isProcessing ? "none" : "auto",
+                          )
                           .children(
                             model.files.length > 0
                               ? m3FileQueue(h, {
