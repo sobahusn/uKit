@@ -9,6 +9,7 @@ export type UkitActionId =
   | "pdf-merge"
   | "pdf-split"
   | "organize-pdf"
+  | "compress-pdf"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -126,6 +127,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "pdf-to-images",
     label: "PDF to Image",
     description: "Render PDF pages as JPG or PNG images",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "compress-pdf": {
+    id: "compress-pdf",
+    label: "Compress PDF",
+    description: "Reduce PDF file size offline",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -358,6 +367,7 @@ export function getAvailableActions(
       return files.length >= 2
         ? ["pdf-merge", "zip-compress"]
         : [
+            "compress-pdf",
             "organize-pdf",
             "pdf-split",
             "pdf-rotate",

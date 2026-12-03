@@ -117,6 +117,9 @@ export function suggestDefaultOutputName(
     case "organize-pdf":
       base = `${stem}-organized`;
       break;
+    case "compress-pdf":
+      base = `${stem}-compressed`;
+      break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
       break;
@@ -729,6 +732,11 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
     SelectedPdfPageSize: ({ pageSize }) =>
       $.evolve({
         params: UiStruct.evolve({ pdfPageSize: pageSize }),
+      }),
+
+    SelectedPdfCompressionLevel: ({ level }) =>
+      $.evolve({
+        params: UiStruct.evolve({ pdfCompressionLevel: level }),
       }),
 
     SelectedPdfToImagesFormat: ({ format }) =>

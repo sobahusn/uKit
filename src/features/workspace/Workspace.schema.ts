@@ -1,5 +1,9 @@
 import { UiSchema } from "effect/ui";
 import { Schema } from "effect";
+import {
+  type PdfCompressionLevel,
+  estimateCompressedPdfSize,
+} from "../../core/pdf/compressPdf";
 import { ThemeIdSchema } from "../../theme/themes";
 import { formatBytes } from "../../utils/formatters";
 import {
@@ -19,6 +23,7 @@ export const ActionIdSchema = Schema.Literals([
   "pdf-merge",
   "pdf-split",
   "organize-pdf",
+  "compress-pdf",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -37,6 +42,11 @@ export const ImageFormatSchema = Schema.Literals(["jpeg", "png", "webp"]);
 export const PdfImageFormatSchema = Schema.Literals(["jpeg", "png"]);
 export const RotateAngleSchema = Schema.Literals([90, 180, 270]);
 export const PdfPageSizeSchema = Schema.Literals(["Fit", "A4", "Letter"]);
+export const PdfCompressionLevelSchema = Schema.Literals([
+  "light",
+  "recommended",
+  "extreme",
+]);
 export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
 export const WatermarkPositionSchema = Schema.Literals([
   "center-diagonal",
@@ -134,6 +144,7 @@ export const ActionParamsSchema = Schema.Struct({
   splitPageRange: Schema.String,
   rotateAngle: RotateAngleSchema,
   pdfPageSize: PdfPageSizeSchema,
+  pdfCompressionLevel: PdfCompressionLevelSchema,
   pdfToImagesFormat: PdfImageFormatSchema,
   cropAspect: CropAspectSchema,
   customCropRect: Schema.NullOr(ImageCropRectSchema),
@@ -171,6 +182,7 @@ export function resolveLockedOutputExtension(
     case "pdf-merge":
     case "pdf-split":
     case "organize-pdf":
+    case "compress-pdf":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -275,6 +287,17 @@ export function estimateOutputSizeSummary(
       }
       const est = Math.max(1024, Math.round(totalInputBytes * ratio));
       return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "compress-pdf": {
+      const { estimatedBytes, reductionPercent } = estimateCompressedPdfSize(
+        totalInputBytes,
+        params.pdfCompressionLevel as PdfCompressionLevel,
+      );
+      return {
+        bytes: estimatedBytes,
+        label: `~${formatBytes(estimatedBytes)} (-${reductionPercent}%)`,
+        isExact: false,
+      };
     }
     case "pdf-rotate":
     case "pdf-watermark":
@@ -458,6 +481,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   UpdatedSplitPageRange: { range: Schema.String },
   SelectedRotateAngle: { angle: RotateAngleSchema },
   SelectedPdfPageSize: { pageSize: PdfPageSizeSchema },
+  SelectedPdfCompressionLevel: { level: PdfCompressionLevelSchema },
   SelectedPdfToImagesFormat: { format: PdfImageFormatSchema },
   SelectedCropAspect: { aspect: CropAspectSchema },
   UpdatedCropRect: {
@@ -519,6 +543,7 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   splitPageRange: "1",
   rotateAngle: 90,
   pdfPageSize: "A4",
+  pdfCompressionLevel: "recommended",
   pdfToImagesFormat: "jpeg",
   cropAspect: "free",
   customCropRect: null,

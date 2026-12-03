@@ -52,6 +52,7 @@ describe("mimeDetector", () => {
     expect(getAvailableActions([])).toEqual(["qr-generate"]);
 
     expect(getAvailableActions([{ name: "a.pdf" }])).toEqual([
+      "compress-pdf",
       "organize-pdf",
       "pdf-split",
       "pdf-rotate",

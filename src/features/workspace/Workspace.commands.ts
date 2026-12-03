@@ -14,6 +14,7 @@ import {
 } from "../../core/FileSystemLayer";
 import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
+import { compressPdf } from "../../core/pdf/compressPdf";
 import {
   computePdfFileKey,
   getCachedPdfThumbnail,
@@ -375,6 +376,26 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                   indices,
                   buildOutputName(first.name, "organized", "pdf"),
                 );
+                rawOutputs = [out];
+                break;
+              }
+              case "compress-pdf": {
+                const outFileName = buildOutputName(
+                  first.name,
+                  "compressed",
+                  "pdf",
+                );
+                const outputUri = yield* fs.createTempFileUri(outFileName);
+                const out = yield* compressPdf(
+                  first.uri,
+                  params.pdfCompressionLevel,
+                  outputUri,
+                  (progress) => {
+                    publishWorkspaceProgress(
+                      Math.max(0.05, Math.min(0.96, progress)),
+                    );
+                  },
+                ).pipe(Effect.provideService(FileSystemService, fs));
                 rawOutputs = [out];
                 break;
               }

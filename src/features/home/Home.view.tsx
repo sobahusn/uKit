@@ -68,6 +68,14 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "ORGANIZE",
   },
   {
+    action: "compress-pdf",
+    category: "PDF",
+    title: "Compress PDF",
+    description: "Reduce PDF file size offline",
+    icon: "Minimize2",
+    tag: "COMPRESS",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
     title: "Rotate PDF",

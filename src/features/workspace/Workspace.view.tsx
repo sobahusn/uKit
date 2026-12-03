@@ -52,6 +52,7 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "pdf-merge": "Merge PDF",
   "pdf-split": "Split PDF",
   "organize-pdf": "Organize PDF",
+  "compress-pdf": "Compress PDF",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -623,6 +624,147 @@ function renderToolControls(
 
     case "organize-pdf":
       return renderOrganizePdfControls(h, model, theme);
+
+    case "compress-pdf": {
+      const presets = [
+        {
+          id: "extreme" as const,
+          title: "Extreme Compression",
+          subtitle: "Lowest file size, compact quality",
+          meta: "75 DPI • Max savings",
+        },
+        {
+          id: "recommended" as const,
+          title: "Recommended Compression",
+          subtitle: "Balanced quality and size reduction",
+          meta: "110 DPI • Best balance",
+          recommended: true,
+        },
+        {
+          id: "light" as const,
+          title: "Light Compression",
+          subtitle: "High visual clarity, gentle reduction",
+          meta: "150 DPI • Sharp text",
+        },
+      ];
+      return h.view
+        .style({ gap: 10 })
+        .children(
+          h.text
+            .style({ ...typo.tileLabel })
+            .children("Compression Level"),
+          ...presets.map((preset) => {
+            const active = model.params.pdfCompressionLevel === preset.id;
+            return h.view
+              .key(preset.id)
+              .style({
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                borderRadius: layout.radiusLg,
+                borderWidth: active ? 1.5 : layout.borderWidth,
+                borderColor: active
+                  ? theme.colors.accent.primary
+                  : theme.colors.border.subtle,
+                backgroundColor: active
+                  ? theme.colors.accent.soft
+                  : theme.colors.bg.elevated,
+              })
+              .prop("role", "radio")
+              .prop("accessibilityState", { selected: active })
+              .prop(
+                "accessibilityLabel",
+                `${preset.title}: ${preset.subtitle}`,
+              )
+              .on(
+                "press",
+                WorkspaceMessage.SelectedPdfCompressionLevel({
+                  level: preset.id,
+                }),
+              )
+              .children(
+                h.view
+                  .style({ flex: 1, gap: 3 })
+                  .children(
+                    h.view
+                      .style({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      })
+                      .children(
+                        h.text
+                          .style({
+                            ...typo.tileLabel,
+                            fontSize: 14.5,
+                            color: active
+                              ? theme.colors.accent.primary
+                              : theme.colors.ink.primary,
+                          })
+                          .children(preset.title),
+                        preset.recommended
+                          ? h.view
+                              .style({
+                                paddingHorizontal: 7,
+                                paddingVertical: 2,
+                                borderRadius: layout.radiusPill,
+                                backgroundColor: theme.colors.accent.primary,
+                              })
+                              .children(
+                                h.text
+                                  .style({
+                                    fontSize: 9.5,
+                                    fontWeight: "700",
+                                    color: theme.colors.accent.ink,
+                                    letterSpacing: 0.4,
+                                  })
+                                  .children("DEFAULT"),
+                              )
+                          : null,
+                      ),
+                    h.text
+                      .style({ ...typo.bodyMuted, fontSize: 12.5 })
+                      .children(preset.subtitle),
+                    h.text
+                      .style({
+                        ...typo.monoMeta,
+                        fontSize: 10.5,
+                        color: theme.colors.ink.muted,
+                      })
+                      .children(preset.meta),
+                  ),
+                // Material Radio Indicator
+                h.view
+                  .style({
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    borderWidth: 2,
+                    borderColor: active
+                      ? theme.colors.accent.primary
+                      : theme.colors.border.focus,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: theme.colors.bg.surface,
+                  })
+                  .children(
+                    active
+                      ? h.view.style({
+                          width: 11,
+                          height: 11,
+                          borderRadius: 6,
+                          backgroundColor: theme.colors.accent.primary,
+                        })
+                      : null,
+                  ),
+              );
+          }),
+        );
+    }
 
     case "markup-to-pdf":
       return h.text
