@@ -28,13 +28,12 @@ import {
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
-  PickWorkspaceSaveDirectoryCommand,
   ProcessFilesCommand,
-  ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
   ShareOutputCommand,
 } from "./Workspace.commands";
 import {
+  estimateOutputSizeSummary,
   type PdfThumbnailItem,
   resolveLockedOutputExtension,
   WorkspaceMessage,
@@ -1118,89 +1117,6 @@ function renderPreConversionPreview(
   return null;
 }
 
-function renderSaveLocationRow(
-  h: WorkspaceH,
-  model: WorkspaceModelType,
-  theme: AppTheme,
-) {
-  const typo = makeTypography(theme);
-  const isPickingDir =
-    h.isRunning(PickWorkspaceSaveDirectoryCommand) ||
-    h.isRunning(ResetWorkspaceSaveDirectoryCommand);
-  const label = model.saveDirectoryLabel ?? "Default Downloads";
-
-  return h.view
-    .style({ gap: 8 })
-    .children(
-      h.view
-        .style({
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        })
-        .children(
-          h.text
-            .style({ ...typo.bodyMuted, fontWeight: "600" })
-            .children("Save Location"),
-          model.saveDirectoryUri !== null
-            ? m3Chip(h, {
-                label: "Reset",
-                compact: true,
-                theme,
-                onPress: WorkspaceMessage.ClickedResetSaveDirectory(),
-              })
-            : null,
-        ),
-      h.view
-        .style({
-          minHeight: layout.minTouchTarget,
-          borderRadius: layout.radiusMd,
-          borderWidth: layout.borderWidth,
-          borderColor: theme.colors.border.subtle,
-          backgroundColor: theme.colors.bg.elevated,
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          opacity: isPickingDir ? 0.55 : 1,
-        })
-        .prop("role", "button")
-        .prop("accessibilityLabel", `Change save location (${label})`)
-        .on("press", WorkspaceMessage.ClickedPickSaveDirectory())
-        .children(
-          h.view
-            .style({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              flex: 1,
-            })
-            .children(
-              ukitIcon(h, {
-                name: "FolderOpen",
-                size: 16,
-                color: theme.colors.accent.primary,
-              }),
-              h.text
-                .style({ ...typo.bodyFileName, flex: 1 })
-                .prop("numberOfLines", 1)
-                .prop("ellipsizeMode", "middle")
-                .children(isPickingDir ? "Choosing folder..." : label),
-            ),
-          h.text
-            .style({
-              ...typo.monoMeta,
-              color: theme.colors.accent.primary,
-              fontWeight: "700",
-            })
-            .children("Change"),
-        ),
-    );
-}
-
 function renderOutputSettingsCard(
   h: WorkspaceH,
   model: WorkspaceModelType,
@@ -1220,11 +1136,19 @@ function renderOutputSettingsCard(
           lockedExt,
         )
       : null;
+  const sizeSummary = estimateOutputSizeSummary(
+    model.selectedAction,
+    model.files,
+    model.params,
+    model.pdfPageCount,
+    model.zipSummary,
+    model.defaultMaxImageResolution,
+  );
 
   return m3Card(
     h,
     { theme, tone: "surface", padding: 16, style: { gap: 12 } },
-    h.text.style({ ...typo.tileLabel }).children("Output & Save Location"),
+    h.text.style({ ...typo.tileLabel }).children("Output"),
     lockedExt !== null
       ? h.view
           .style({ gap: 6 })
@@ -1277,7 +1201,39 @@ function renderOutputSettingsCard(
               : null,
           )
       : null,
-    renderSaveLocationRow(h, model, theme),
+    h.view
+      .style({
+        minHeight: layout.minTouchTarget,
+        borderRadius: layout.radiusMd,
+        borderWidth: layout.borderWidth,
+        borderColor: theme.colors.border.subtle,
+        backgroundColor: theme.colors.bg.elevated,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+      })
+      .prop(
+        "accessibilityLabel",
+        `${sizeSummary.isExact ? "Calculated File Size" : "Estimated File Size"}: ${sizeSummary.label}`,
+      )
+      .children(
+        h.text
+          .style({ ...typo.bodyMuted, fontWeight: "600" })
+          .children(
+            sizeSummary.isExact ? "Calculated File Size" : "Estimated File Size",
+          ),
+        h.text
+          .style({
+            ...typo.monoMeta,
+            fontSize: 13,
+            fontWeight: "700",
+            color: theme.colors.accent.primary,
+          })
+          .children(sizeSummary.label),
+      ),
   );
 }
 
@@ -1360,12 +1316,6 @@ function renderCompletedView(
                     `Generated ${model.outputs.length} file (${formatBytes(model.totalOutputBytes)})`,
                   ),
           ),
-      ),
-
-      m3Card(
-        h,
-        { theme, tone: "surface", padding: 14 },
-        renderSaveLocationRow(h, model, theme),
       ),
 
       h.view

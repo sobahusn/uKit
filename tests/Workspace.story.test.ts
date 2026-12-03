@@ -127,6 +127,8 @@ import {
   ShareOutputCommand,
 } from "../src/features/workspace/Workspace.commands";
 import {
+  DEFAULT_ACTION_PARAMS,
+  estimateOutputSizeSummary,
   resolveLockedOutputExtension,
   WorkspaceEvents,
   WorkspaceMessage,
@@ -341,6 +343,54 @@ describe("WorkspaceComponent story", () => {
           qrFormat: "png",
         }),
       ).toBe("zip");
+
+      const mergeEstimate = estimateOutputSizeSummary(
+        "pdf-merge",
+        [
+          {
+            id: "a",
+            uri: "file:///a.pdf",
+            name: "a.pdf",
+            size: 1_048_576,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+          {
+            id: "b",
+            uri: "file:///b.pdf",
+            name: "b.pdf",
+            size: 1_048_576,
+            mimeType: "application/pdf",
+            category: "pdf",
+          },
+        ],
+        DEFAULT_ACTION_PARAMS,
+        null,
+        null,
+      );
+      expect(mergeEstimate.isExact).toBe(true);
+      expect(mergeEstimate.bytes).toBe(2_097_152);
+      expect(mergeEstimate.label).toBe("2.00 MB");
+
+      const compressEstimate = estimateOutputSizeSummary(
+        "image-compress",
+        [
+          {
+            id: "img",
+            uri: "file:///photo.jpg",
+            name: "photo.jpg",
+            size: 2_000_000,
+            mimeType: "image/jpeg",
+            category: "image",
+          },
+        ],
+        { ...DEFAULT_ACTION_PARAMS, compressQuality: 50 },
+        null,
+        null,
+      );
+      expect(compressEstimate.isExact).toBe(false);
+      expect(compressEstimate.label).toContain("(Est.)");
+      expect(compressEstimate.bytes).toBeLessThan(2_000_000);
 
       s.send(WorkspaceMessage.ClickedPickSaveDirectory())
         .expectExact(PickWorkspaceSaveDirectoryCommand)

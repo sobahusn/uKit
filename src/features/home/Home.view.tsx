@@ -9,6 +9,7 @@ import {
   m3ErrorBanner,
   type UkitIconName,
   ukitIcon,
+  ukitImage,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
@@ -201,15 +202,14 @@ function renderToolCard(
   return h.view
     .key(tool.action)
     .style({
-      width: "48%",
-      flexGrow: 1,
+      flex: 1,
       backgroundColor: theme.colors.bg.surface,
       borderWidth: layout.borderWidth,
       borderColor: theme.colors.border.subtle,
       borderRadius: layout.radiusLg,
       padding: 14,
       gap: 12,
-      minHeight: 132,
+      minHeight: 128,
       justifyContent: "space-between",
       opacity: disabled ? 0.5 : 1,
       ...m3Elevation(theme, 1),
@@ -229,8 +229,8 @@ function renderToolCard(
         .children(
           h.view
             .style({
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               borderRadius: layout.radiusMd,
               backgroundColor: theme.colors.accent.soft,
               alignItems: "center",
@@ -239,7 +239,7 @@ function renderToolCard(
             .children(
               ukitIcon(h, {
                 name: tool.icon,
-                size: 20,
+                size: 19,
                 color: theme.colors.accent.primary,
                 strokeWidth: 1.9,
               }),
@@ -266,15 +266,44 @@ function renderToolCard(
         .style({ gap: 3 })
         .children(
           h.text
-            .style({ ...typo.tileLabel, fontSize: 15 })
+            .style({ ...typo.tileLabel, fontSize: 14.5 })
             .prop("numberOfLines", 1)
             .children(tool.title),
           h.text
-            .style({ ...typo.bodyMuted, fontSize: 12 })
-            .prop("numberOfLines", 1)
+            .style({ ...typo.bodyMuted, fontSize: 12, lineHeight: 16 })
+            .prop("numberOfLines", 2)
             .children(tool.description),
         ),
     );
+}
+
+function renderToolRows(
+  h: HomeH,
+  tools: readonly ToolSpec[],
+  theme: AppTheme,
+  disabled: boolean,
+) {
+  const rows: (readonly [ToolSpec, ToolSpec | null])[] = [];
+  for (let i = 0; i < tools.length; i += 2) {
+    const first = tools[i];
+    if (first) {
+      rows.push([first, tools[i + 1] ?? null]);
+    }
+  }
+  return rows.map(([left, right]) =>
+    h.view
+      .key(`row-${left.action}`)
+      .style({
+        flexDirection: "row",
+        gap: 12,
+      })
+      .children(
+        renderToolCard(h, left, theme, disabled),
+        right !== null
+          ? renderToolCard(h, right, theme, disabled)
+          : h.view.style({ flex: 1 }),
+      ),
+  );
 }
 
 export const HomeComponent = HomeDef.make({
@@ -305,84 +334,69 @@ export const HomeComponent = HomeDef.make({
         h.view
           .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
           .children(
-            // Material Top App Bar
+            // Clean Edge-to-Edge Material Top App Bar
             h.view
               .style({
                 paddingHorizontal: layout.screenPaddingH,
                 paddingVertical: 12,
+                borderBottomWidth: layout.borderWidth,
+                borderBottomColor: theme.colors.border.subtle,
+                backgroundColor: theme.colors.bg.canvas,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
-                gap: 10,
+                gap: 12,
               })
               .children(
+                h.text.style({ ...typo.wordmark }).children("uKit"),
                 h.view
                   .style({
+                    minHeight: 38,
+                    paddingLeft: model.authUser?.avatarUrl ? 6 : 10,
+                    paddingRight: 12,
+                    paddingVertical: 5,
+                    borderRadius: layout.radiusPill,
+                    borderWidth: layout.borderWidth,
+                    borderColor: theme.colors.border.subtle,
+                    backgroundColor: theme.colors.bg.surface,
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 10,
+                    gap: 8,
                   })
+                  .prop("role", "button")
+                  .prop(
+                    "accessibilityLabel",
+                    model.authUser !== null
+                      ? `Profile: ${model.authUser.displayName}. Open Settings`
+                      : "Guest profile. Open Settings",
+                  )
+                  .on("press", HomeMessage.ClickedProfileChip())
                   .children(
-                    h.text.style({ ...typo.wordmark }).children("uKit"),
-                    h.view
-                      .style({
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 5,
-                        paddingHorizontal: 10,
-                        paddingVertical: 4,
-                        borderRadius: layout.radiusPill,
-                        backgroundColor: theme.colors.bg.tonal,
-                      })
-                      .children(
-                        ukitIcon(h, {
-                          name: "WifiOff",
-                          size: 12,
-                          color: theme.colors.status.success,
-                        }),
-                        h.text
-                          .style({
-                            ...typo.monoMeta,
-                            fontSize: 11,
-                            color: theme.colors.status.success,
-                            fontWeight: "600",
-                          })
-                          .children("Offline Ready"),
-                      ),
-                  ),
-                h.view
-                      .style({
-                        minHeight: 38,
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: layout.radiusPill,
-                        borderWidth: layout.borderWidth,
-                        borderColor: theme.colors.border.subtle,
-                        backgroundColor: theme.colors.bg.surface,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", "Account and theme settings")
-                      .on("press", HomeMessage.ClickedProfileChip())
-                      .children(
-                        ukitIcon(h, {
+                    model.authUser?.avatarUrl
+                      ? ukitImage(h, {
+                          uri: model.authUser.avatarUrl,
+                          width: 24,
+                          height: 24,
+                          borderRadius: 12,
+                        })
+                      : ukitIcon(h, {
                           name: "User",
-                          size: 15,
+                          size: 16,
                           color:
                             model.authUser !== null
                               ? theme.colors.accent.primary
                               : theme.colors.ink.secondary,
                         }),
-                        h.text
-                          .style({
-                            ...typo.bodyMuted,
-                            fontWeight: "600",
-                            color: theme.colors.ink.primary,
-                          })
-                          .children(firstName),
-                      ),
+                    h.text
+                      .style({
+                        ...typo.bodyMuted,
+                        fontWeight: "600",
+                        color: theme.colors.ink.primary,
+                        maxWidth: 112,
+                      })
+                      .prop("numberOfLines", 1)
+                      .children(firstName),
+                  ),
               ),
 
             // Banners
@@ -491,15 +505,9 @@ export const HomeComponent = HomeDef.make({
                 // 2-Column Tool Grid
                 h.view
                   .style({
-                    flexDirection: "row",
-                    flexWrap: "wrap",
                     gap: 12,
                   })
-                  .children(
-                    ...visibleTools.map((tool) =>
-                      renderToolCard(h, tool, theme, isPicking),
-                    ),
-                  ),
+                  .children(...renderToolRows(h, visibleTools, theme, isPicking)),
               ),
           ),
 

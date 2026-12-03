@@ -1,8 +1,9 @@
 import { Tabs } from "expo-router";
 import { History, LayoutGrid, ScanLine, Settings } from "lucide-react-native";
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useActiveTheme } from "../../core/EffectUiRuntime";
 import { triggerLightHaptic } from "../../core/Haptics";
 import { useAnimatedTheme } from "../../theme/AnimatedThemeContext";
@@ -40,6 +41,8 @@ function AnimatedTabBar({
 }: AnimatedTabBarProps) {
   const theme = useActiveTheme();
   const animatedTheme = useAnimatedTheme();
+  const safeAreaInsets = useSafeAreaInsets();
+  const bottomInset = Math.max(0, insets.bottom, safeAreaInsets.bottom);
 
   const barAnimatedStyle = useAnimatedStyle(() => ({
     backgroundColor: animatedTheme
@@ -60,13 +63,15 @@ function AnimatedTabBar({
     <Animated.View
       style={[
         {
-          height: layout.tabBarHeight + Math.max(0, insets.bottom),
-          paddingBottom: Math.max(8, insets.bottom),
-          paddingTop: 6,
-          borderTopWidth: layout.borderWidth,
+          width: "100%",
+          marginHorizontal: 0,
+          borderRadius: 0,
+          minHeight: layout.tabBarHeight + bottomInset,
+          paddingBottom: Math.max(8, bottomInset),
+          paddingTop: 8,
+          borderTopWidth: StyleSheet.hairlineWidth,
           flexDirection: "row",
           alignItems: "center",
-          elevation: 2,
         },
         barAnimatedStyle,
       ]}

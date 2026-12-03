@@ -1,6 +1,7 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
 import { ThemeIdSchema } from "../../theme/themes";
+import { formatBytes } from "../../utils/formatters";
 import {
   extractExtension,
   type UkitActionId,
@@ -180,6 +181,140 @@ export function resolveLockedOutputExtension(
       return params.qrFormat === "svg" ? "svg" : "png";
     case null:
       return null;
+  }
+}
+
+/**
+ * Computes a live estimated or calculated output byte size summary from
+ * queued input files and the active tool's compression/merge parameters.
+ */
+export function estimateOutputSizeSummary(
+  action: UkitActionId | null,
+  files: readonly WorkspaceFile[],
+  params: ActionParams,
+  pdfPageCount: number | null,
+  zipSummary: ZipSummary | null,
+  defaultMaxImageResolution: "original" | "2048" | "1080" = "original",
+): { readonly bytes: number; readonly label: string; readonly isExact: boolean } {
+  const totalInputBytes = files.reduce(
+    (sum, file) => sum + Math.max(0, file.size),
+    0,
+  );
+
+  if (action === "markup-to-pdf") {
+    const est =
+      totalInputBytes > 0
+        ? Math.max(4096, Math.round(totalInputBytes * 1.8))
+        : Math.max(4096, params.markupTitle.trim().length * 256);
+    return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+  }
+
+  if (action === "qr-generate") {
+    const est = params.qrFormat === "svg" ? 2458 : 18432;
+    return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+  }
+
+  if (files.length === 0 || totalInputBytes === 0) {
+    return { bytes: 0, label: "0 B", isExact: true };
+  }
+
+  switch (action) {
+    case "pdf-merge":
+      return {
+        bytes: totalInputBytes,
+        label: formatBytes(totalInputBytes),
+        isExact: true,
+      };
+    case "pdf-split": {
+      const totalPages = pdfPageCount ?? 0;
+      let ratio = 0.5;
+      if (totalPages > 0 && params.splitPageRange.trim().length > 0) {
+        const parts = params.splitPageRange
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0);
+        if (parts.length > 0) {
+          ratio = Math.max(0.1, Math.min(1, parts.length / totalPages));
+        }
+      }
+      const est = Math.max(1024, Math.round(totalInputBytes * ratio));
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "pdf-rotate":
+    case "pdf-watermark":
+    case "image-strip-exif":
+      return {
+        bytes: totalInputBytes,
+        label: `~${formatBytes(totalInputBytes)} (Est.)`,
+        isExact: false,
+      };
+    case "pdf-to-images": {
+      const est = Math.round(totalInputBytes * 1.35);
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "images-to-pdf": {
+      const clampedQuality = Math.max(10, Math.min(100, params.compressQuality));
+      const factor = 0.35 + 0.65 * (clampedQuality / 100);
+      const est = Math.max(2048, Math.round(totalInputBytes * factor));
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "image-compress": {
+      const clampedQuality = Math.max(10, Math.min(100, params.compressQuality));
+      const qualityFactor = Math.max(0.15, (clampedQuality / 100) * 0.85);
+      const resFactor = defaultMaxImageResolution === "original" ? 1 : 0.72;
+      const est = Math.max(
+        1024,
+        Math.round(totalInputBytes * qualityFactor * resFactor),
+      );
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "image-convert": {
+      const clampedQuality = Math.max(10, Math.min(100, params.compressQuality));
+      const factor =
+        params.convertFormat === "png"
+          ? 1.55
+          : params.convertFormat === "webp"
+            ? 0.62
+            : Math.max(0.2, (clampedQuality / 100) * 0.85);
+      const est = Math.max(1024, Math.round(totalInputBytes * factor));
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "image-resize-crop": {
+      let areaRatio = 0.65;
+      const crop = params.customCropRect;
+      const srcW = params.cropSourceWidth ?? 0;
+      const srcH = params.cropSourceHeight ?? 0;
+      if (crop && srcW > 0 && srcH > 0) {
+        areaRatio = Math.max(
+          0.05,
+          Math.min(1, (crop.width * crop.height) / (srcW * srcH)),
+        );
+      }
+      const qualityFactor = Math.max(0.25, params.compressQuality / 100);
+      const est = Math.max(
+        1024,
+        Math.round(totalInputBytes * areaRatio * qualityFactor),
+      );
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "zip-compress": {
+      const est = Math.max(512, Math.round(totalInputBytes * 0.65));
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case "zip-extract": {
+      const uncompressed = zipSummary?.totalUncompressedSize ?? 0;
+      if (uncompressed > 0) {
+        return {
+          bytes: uncompressed,
+          label: formatBytes(uncompressed),
+          isExact: true,
+        };
+      }
+      const est = Math.round(totalInputBytes * 1.5);
+      return { bytes: est, label: `~${formatBytes(est)} (Est.)`, isExact: false };
+    }
+    case null:
+      return { bytes: 0, label: "0 B", isExact: true };
   }
 }
 
