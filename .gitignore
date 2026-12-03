@@ -40,7 +40,7 @@ yarn-error.*
 # generated native folders & build artifacts
 /ios
 /android
-ios/
-android/
+/ios/
+/android/
 *.apk
 *.aab

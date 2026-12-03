@@ -1,7 +1,12 @@
 import { Effect } from "effect";
 import { PDFDocument } from "pdf-lib";
-import PdfThumbnail from "react-native-pdf-thumbnail";
+import * as UkitPdfRenderer from "../../../modules/ukit-pdf-renderer";
 import { FileSystemService } from "../FileSystemLayer";
+import {
+  computePdfFileKey,
+  ensureLocalReadablePdfUri,
+  normalizeFileUri,
+} from "./pdfThumbnails";
 
 export interface OrganizedPdfResult {
   readonly uri: string;
@@ -110,32 +115,6 @@ export function generatePdfPageThumbnails(
   },
 ): Effect.Effect<readonly OrganizePdfThumbnail[], Error, FileSystemService> {
   return Effect.gen(function* () {
-    const rawQuality = options?.quality ?? 85;
-    const thumbQuality = Math.min(
-      100,
-      Math.max(10, Math.round(rawQuality <= 1 ? rawQuality * 100 : rawQuality)),
-    );
-
-    const nativeResult = yield* Effect.tryPromise({
-      try: () =>
-        PdfThumbnail.generateAllPages(sourceUri, {
-          quality: thumbQuality,
-          maxWidth: options?.maxWidth ?? 540,
-          maxHeight: options?.maxHeight ?? 720,
-        }),
-      catch: () => null,
-    }).pipe(Effect.catch(() => Effect.succeed(null)));
-
-    if (nativeResult !== null && nativeResult.length > 0) {
-      return nativeResult.map((thumb, idx) => ({
-        pageNumber: idx + 1,
-        uri: thumb.uri,
-        width: thumb.width,
-        height: thumb.height,
-      }));
-    }
-
-    // Fallback: inspect page count via pdf-lib and emit page-number cards
     const fs = yield* FileSystemService;
     const bytes = yield* fs
       .readBytes(sourceUri)
@@ -149,11 +128,39 @@ export function generatePdfPageThumbnails(
         cause instanceof Error ? cause : new Error(String(cause)),
     });
 
-    return Array.from({ length: pageCount }, (_, idx) => ({
-      pageNumber: idx + 1,
-      uri: null,
-      width: 540,
-      height: 720,
-    }));
+    const fileKey = computePdfFileKey(sourceUri, bytes.byteLength);
+    const localUri = yield* ensureLocalReadablePdfUri(
+      sourceUri,
+      fileKey,
+      bytes,
+    ).pipe(Effect.provideService(FileSystemService, fs));
+
+    const targetWidth = Math.max(64, Math.round(options?.maxWidth ?? 540));
+    const results: OrganizePdfThumbnail[] = [];
+    for (let idx = 0; idx < pageCount; idx += 1) {
+      const rendered = yield* Effect.tryPromise({
+        try: () => UkitPdfRenderer.renderPageAsync(localUri, idx, targetWidth),
+        catch: (cause) =>
+          cause instanceof Error ? cause : new Error(String(cause)),
+      }).pipe(Effect.catch(() => Effect.succeed(null)));
+
+      results.push(
+        rendered !== null
+          ? {
+              pageNumber: idx + 1,
+              uri: normalizeFileUri(rendered.uri),
+              width: rendered.width,
+              height: rendered.height,
+            }
+          : {
+              pageNumber: idx + 1,
+              uri: null,
+              width: 540,
+              height: 720,
+            },
+      );
+    }
+
+    return results;
   });
 }

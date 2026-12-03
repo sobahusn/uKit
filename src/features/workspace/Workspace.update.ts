@@ -443,6 +443,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           width: hit.width,
           height: hit.height,
           loading: false,
+          renderError: hit.error ?? null,
         };
       });
       const nextOrganizePages = $.model.organizePages.map((page) => {
@@ -454,6 +455,7 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
           width: hit.width,
           height: hit.height,
           loading: false,
+          renderError: hit.error ?? null,
         };
       });
       return $.evolve({

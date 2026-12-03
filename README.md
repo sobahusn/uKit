@@ -11,7 +11,7 @@
 
 ## Key Features
 
-### PDF Engine (`pdf-lib` & `react-native-pdf-thumbnail`)
+### PDF Engine (`pdf-lib` & Native Android `PdfRenderer`)
 
 - Merge multiple PDFs with 60fps smooth drag-and-drop queue ordering.
 - Split PDFs by page ranges or interactive page selection strips with full-screen zoom viewer.
@@ -46,7 +46,7 @@
 - **Framework:** Expo SDK 58 (`expo ~58.1.0`), Expo Router, React Native (`0.88.1`), TypeScript (`strict` + `exactOptionalPropertyTypes`)
 - **Architecture & State:** Effect (`^4.1.7`), `@effect/ui`, `@effect/ui-native` (`Native.component`, `UiSchema`, `Command.Service`, Effect Service `Layers`)
 - **Styling, Motion & Gestures:** Custom Material 3 theme engine (`src/theme/`), `react-native-reanimated`, `react-native-gesture-handler`, `lucide-react-native`
-- **On-Device Engines:** `pdf-lib`, `jszip`, `qrcode`, `react-native-pdf-thumbnail`
+- **On-Device Engines:** `pdf-lib`, `jszip`, `qrcode`, `UkitPdfRenderer` (local Expo Module)
 - **Testing:** Vitest (`^5.1.2`) + Effect Story & Protocol tests
 
 ---
@@ -56,7 +56,7 @@
 ### Prerequisites
 
 - [Bun](https://bun.sh/) `1.4.x`
-- Android Studio / Xcode or an [EAS](https://expo.dev/eas) account for native builds (required for `react-native-pdf-thumbnail` and `expo-camera`)
+- Android Studio / Xcode or an [EAS](https://expo.dev/eas) account for native builds (required for `UkitPdfRenderer` and `expo-camera`)
 
 ### Install & Run Locally
 

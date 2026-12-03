@@ -19,8 +19,9 @@ vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
 
-vi.mock("react-native-pdf-thumbnail", () => ({
-  default: { generateAllPages: vi.fn() },
+vi.mock("../modules/ukit-pdf-renderer", () => ({
+  renderPageAsync: vi.fn(),
+  isPdfRendererAvailable: vi.fn(() => true),
 }));
 
 vi.mock("expo-file-system", () => ({

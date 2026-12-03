@@ -1,10 +1,11 @@
 import { Effect, Exit, Layer } from "effect";
+import { PDFDocument } from "pdf-lib";
 import QRCode from "qrcode";
 import { describe, expect, it, vi } from "vitest";
 
 const mockLegacyRead = vi.hoisted(() => vi.fn());
 const mockFileBytes = vi.hoisted(() => vi.fn());
-const mockGenerateAllPages = vi.hoisted(() => vi.fn());
+const mockRenderPageAsync = vi.hoisted(() => vi.fn());
 const mockSafCreate = vi.hoisted(() =>
   vi.fn(async (_dir: string, stem: string, _mime: string) => `content://saved/${stem}`),
 );
@@ -27,8 +28,9 @@ vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
 
-vi.mock("react-native-pdf-thumbnail", () => ({
-  default: { generateAllPages: mockGenerateAllPages },
+vi.mock("../modules/ukit-pdf-renderer", () => ({
+  renderPageAsync: mockRenderPageAsync,
+  isPdfRendererAvailable: vi.fn(() => true),
 }));
 
 vi.mock("expo-file-system", () => ({
@@ -243,11 +245,15 @@ describe("EnginesLayer helpers", () => {
     expect(parseSelectedPages("   ", 6)).toEqual([]);
   });
 
-  it("generates indexed PDF page preview thumbnails via react-native-pdf-thumbnail", async () => {
-    mockGenerateAllPages.mockResolvedValueOnce([
-      { uri: "file:///cache/p1.jpg", width: 240, height: 320 },
-      { uri: "file:///cache/p2.jpg", width: 240, height: 320 },
-    ]);
+  it("generates indexed PDF page preview thumbnails via UkitPdfRenderer", async () => {
+    const sampleDoc = await PDFDocument.create();
+    sampleDoc.addPage([200, 300]);
+    sampleDoc.addPage([200, 300]);
+    const sampleBytes = await sampleDoc.save();
+    mockFileBytes.mockResolvedValueOnce(sampleBytes);
+    mockRenderPageAsync
+      .mockResolvedValueOnce({ uri: "file:///cache/p1.jpg", width: 240, height: 320 })
+      .mockResolvedValueOnce({ uri: "file:///cache/p2.jpg", width: 240, height: 320 });
 
     const thumbs = await Effect.runPromise(
       Effect.gen(function* () {

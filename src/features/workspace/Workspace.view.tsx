@@ -76,7 +76,14 @@ const WorkspacePdfThumbnailsSub = Subscription.make(
   pdfThumbnailUpdatesStream.pipe(
     Stream.map((event) =>
       WorkspaceMessage.UpdatedPdfThumbnailsBatch({
-        updates: [...event.updates],
+        updates: event.updates.map((u) => ({
+        pageNumber: u.pageNumber,
+        uri: u.uri,
+        width: u.width,
+        height: u.height,
+        ...(u.failed !== undefined ? { failed: u.failed } : {}),
+        ...(u.error !== undefined ? { error: u.error } : {}),
+      })),
       }),
     ),
   ),
@@ -661,6 +668,11 @@ function renderPreviewViewerModal(
         inspectedThumb.sourcePageNumber !== undefined
           ? `${inspectedThumb.sourceName} · page ${inspectedThumb.sourcePageNumber}`
           : `${inspectedThumb.width} × ${inspectedThumb.height} px`,
+      emptyMessage:
+        inspectedThumb.renderError ??
+        (inspectedThumb.loading
+          ? "Rendering page preview..."
+          : "Preview rendering unavailable for this page."),
       canPrev: inspectedThumb.pageNumber > 1,
       canNext: inspectedThumb.pageNumber < thumbnails.length,
       selectLabel: isSplitMode

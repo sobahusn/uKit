@@ -1,10 +1,13 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("react-native-pdf-thumbnail", () => ({
-  default: {
-    generateAllPages: vi.fn(async () => []),
-  },
+vi.mock("../modules/ukit-pdf-renderer", () => ({
+  renderPageAsync: vi.fn(async () => ({
+    uri: "file:///cache/ukit_thumbs/mock.jpg",
+    width: 540,
+    height: 720,
+  })),
+  isPdfRendererAvailable: vi.fn(() => true),
 }));
 
 vi.mock("../src/core/FileSystemLayer", () => ({

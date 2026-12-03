@@ -290,6 +290,7 @@ export function m3PreviewViewer<Msg>(
     readonly uri: string | null;
     readonly title: string;
     readonly subtitle?: string | undefined;
+    readonly emptyMessage?: string | undefined;
     readonly canPrev: boolean;
     readonly canNext: boolean;
     readonly selectLabel?: string | undefined;
@@ -320,6 +321,7 @@ export function m3PreviewViewer<Msg>(
     .prop("uri", options.uri)
     .prop("title", options.title)
     .prop("subtitle", options.subtitle)
+    .prop("emptyMessage", options.emptyMessage)
     .prop("canPrev", options.canPrev)
     .prop("canNext", options.canNext)
     .prop("selectLabel", options.selectLabel)

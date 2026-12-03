@@ -1053,6 +1053,11 @@ function renderBridgeNode(
           subtitle={
             typeof rest.subtitle === "string" ? rest.subtitle : undefined
           }
+          emptyMessage={
+            typeof rest.emptyMessage === "string"
+              ? rest.emptyMessage
+              : undefined
+          }
           canPrev={Boolean(rest.canPrev)}
           canNext={Boolean(rest.canNext)}
           selectLabel={

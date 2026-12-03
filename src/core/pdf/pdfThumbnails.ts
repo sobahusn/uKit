@@ -1,7 +1,7 @@
 import { Effect, Queue, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { Directory, File, Paths } from "expo-file-system";
-import PdfThumbnail from "react-native-pdf-thumbnail";
+import * as UkitPdfRenderer from "../../../modules/ukit-pdf-renderer";
 import { FileSystemService } from "../FileSystemLayer";
 
 export interface PdfThumbnailCacheEntry {
@@ -16,6 +16,7 @@ export interface PdfThumbnailPageUpdate {
   readonly width: number;
   readonly height: number;
   readonly failed?: boolean | undefined;
+  readonly error?: string | null | undefined;
 }
 
 export interface PdfThumbnailBatchEvent {
@@ -182,22 +183,20 @@ export function renderSinglePdfThumbnail(
       }
     }
 
-    const quality = Math.min(
-      100,
-      Math.max(10, Math.round(options?.quality ?? 75)),
-    );
-    const maxWidth = options?.maxWidth ?? 540;
-    const maxHeight = options?.maxHeight ?? 720;
+    const targetWidth = Math.max(64, Math.round(options?.maxWidth ?? 540));
 
     const raw = yield* Effect.tryPromise({
       try: () =>
-        PdfThumbnail.generate(normalizeFileUri(localFileUri), pageIndex, {
-          quality,
-          maxWidth,
-          maxHeight,
-        }),
-      catch: (cause) =>
-        cause instanceof Error ? cause : new Error(String(cause)),
+        UkitPdfRenderer.renderPageAsync(
+          normalizeFileUri(localFileUri),
+          pageIndex,
+          targetWidth,
+        ),
+      catch: (cause) => {
+        const err = cause instanceof Error ? cause : new Error(String(cause));
+        console.warn(`[UkitPdfRenderer] page ${pageIndex} failed:`, err.message);
+        return err;
+      },
     });
 
     const entry: PdfThumbnailCacheEntry = {
@@ -278,13 +277,14 @@ export function renderPdfThumbnailsProgressive(
               }),
             ),
             Effect.catch(
-              (): Effect.Effect<PdfThumbnailPageUpdate> =>
+              (cause): Effect.Effect<PdfThumbnailPageUpdate> =>
                 Effect.succeed({
                   pageNumber: item.globalPageNumber,
                   uri: null,
                   width: 540,
                   height: 720,
                   failed: true,
+                  error: cause.message,
                 }),
             ),
           ),

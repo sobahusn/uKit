@@ -27,6 +27,7 @@ export interface PreviewViewerModalHostProps {
   readonly uri: string | null;
   readonly title: string;
   readonly subtitle?: string | undefined;
+  readonly emptyMessage?: string | undefined;
   readonly canPrev: boolean;
   readonly canNext: boolean;
   readonly selectLabel?: string | undefined;
@@ -53,6 +54,7 @@ export function PreviewViewerModalHost({
   uri,
   title,
   subtitle,
+  emptyMessage,
   canPrev,
   canNext,
   selectLabel,
@@ -287,7 +289,7 @@ export function PreviewViewerModalHost({
           ) : (
             <View style={styles.emptyStage}>
               <Text style={styles.emptyText}>
-                Preview rendering unavailable for this page.
+                {emptyMessage ?? "Preview rendering unavailable for this page."}
               </Text>
             </View>
           )}

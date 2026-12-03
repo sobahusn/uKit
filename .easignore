@@ -10,8 +10,8 @@ expo-env.d.ts
 # Native & local generated folders (prevent uploading local SDK paths to EAS)
 /ios
 /android
-ios/
-android/
+/ios/
+/android/
 .kotlin/
 *.orig.*
 *.jks

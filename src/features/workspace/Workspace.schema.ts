@@ -102,6 +102,7 @@ export const PdfThumbnailItemSchema = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   loading: Schema.optional(Schema.Boolean),
+  renderError: Schema.optional(Schema.NullOr(Schema.String)),
   sourceName: Schema.optional(Schema.String),
   sourcePageNumber: Schema.optional(Schema.Number),
 });
@@ -114,6 +115,7 @@ export const OrganizePageItemSchema = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   loading: Schema.optional(Schema.Boolean),
+  renderError: Schema.optional(Schema.NullOr(Schema.String)),
   kept: Schema.Boolean,
 });
 export type OrganizePageItem = typeof OrganizePageItemSchema.Type;
@@ -423,6 +425,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
         width: Schema.Number,
         height: Schema.Number,
         failed: Schema.optional(Schema.Boolean),
+        error: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     ),
   },

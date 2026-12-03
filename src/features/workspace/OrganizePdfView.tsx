@@ -66,6 +66,8 @@ export function renderOrganizePdfControls(
   const typo = makeTypography(theme);
   const totalCount = model.organizePages.length;
   const keptCount = model.organizePages.filter((p) => p.kept).length;
+  const firstRenderError =
+    model.organizePages.find((p) => p.renderError)?.renderError ?? null;
 
   return h.view
     .style({ gap: 12 })
@@ -105,6 +107,16 @@ export function renderOrganizePdfControls(
       h.text
         .style({ ...typo.bodyMuted })
         .children("Organize the pages by dragging and dropping"),
+
+      firstRenderError !== null
+        ? h.text
+            .style({
+              ...typo.monoMeta,
+              fontSize: 11,
+              color: theme.colors.status.danger,
+            })
+            .children(firstRenderError)
+        : null,
 
       // Quick Actions
       h.view
