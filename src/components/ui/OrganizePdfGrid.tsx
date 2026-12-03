@@ -22,7 +22,10 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { triggerSelectionHaptic } from "../../core/Haptics";
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+} from "../../core/Haptics";
 import { requestVisiblePdfThumbnails } from "../../core/pdf/pdfThumbnails";
 import type { OrganizePageItem } from "../../features/workspace/Workspace.schema";
 import { type AppTheme, layout } from "../../theme/themes";
@@ -31,16 +34,29 @@ const GRID_GAP = 10;
 const SCROLLBAR_TRACK_WIDTH = 26;
 const SCROLLBAR_THUMB_HEIGHT = 44;
 
-const GRID_SPRING = {
-  damping: 26,
-  stiffness: 380,
+const LIFT_SPRING = {
+  damping: 20,
+  stiffness: 320,
+} as const;
+
+const NEIGHBOR_SPRING = {
+  damping: 24,
+  stiffness: 340,
   mass: 0.8,
 } as const;
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
-function fireGridHaptic() {
+function fireLightHaptic() {
+  void triggerLightHaptic();
+}
+
+function fireSnapHaptic() {
   void triggerSelectionHaptic();
+}
+
+function setListScrollEnabled(enabled: boolean) {
+  listRegistry.flatList?.setNativeProps({ scrollEnabled: enabled });
 }
 
 interface OrganizePageCardProps {
@@ -48,12 +64,14 @@ interface OrganizePageCardProps {
   readonly index: number;
   readonly itemCount: number;
   readonly numColumns: number;
+  readonly fullscreen: boolean;
   readonly cardWidth: number;
   readonly cardHeight: number;
   readonly theme: AppTheme;
-  readonly activeIndex: SharedValue<number>;
-  readonly dragX: SharedValue<number>;
-  readonly dragY: SharedValue<number>;
+  readonly activeDragIndex: SharedValue<number>;
+  readonly hoveredTargetIndex: SharedValue<number>;
+  readonly dragTranslateX: SharedValue<number>;
+  readonly dragTranslateY: SharedValue<number>;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onTogglePage: (pageIndex: number) => void;
   readonly onInspectPage: (pageNumber: number) => void;
@@ -65,12 +83,14 @@ const OrganizePageCard = React.memo(
     index,
     itemCount,
     numColumns,
+    fullscreen,
     cardWidth,
     cardHeight,
     theme,
-    activeIndex,
-    dragX,
-    dragY,
+    activeDragIndex,
+    hoveredTargetIndex,
+    dragTranslateX,
+    dragTranslateY,
     onReorder,
     onTogglePage,
     onInspectPage,
@@ -79,30 +99,25 @@ const OrganizePageCard = React.memo(
     const rowStep = cardHeight + GRID_GAP;
     const maxRow = Math.max(0, Math.ceil(itemCount / numColumns) - 1);
 
-    // Deliberate 220ms long-press activates drag-and-drop so normal swipes scroll smoothly
+    // 110ms fast long-press lifts immediately without conflicting with quick vertical flick scrolls
     const panGesture = Gesture.Pan()
-      .activateAfterLongPress(220)
+      .activateAfterLongPress(110)
       .onStart(() => {
-        activeIndex.set(index);
-        dragX.set(0);
-        dragY.set(0);
-        scheduleOnRN(fireGridHaptic);
+        activeDragIndex.set(index);
+        hoveredTargetIndex.set(index);
+        dragTranslateX.set(0);
+        dragTranslateY.set(0);
+        scheduleOnRN(setListScrollEnabled, false);
+        scheduleOnRN(fireLightHaptic);
       })
       .onUpdate((event) => {
-        if (activeIndex.value !== index) {
+        if (activeDragIndex.value !== index) {
           return;
         }
-        dragX.set(event.translationX);
-        dragY.set(event.translationY);
-      })
-      .onEnd((event) => {
-        const from = activeIndex.value;
-        activeIndex.set(-1);
-        dragX.set(0);
-        dragY.set(0);
-        if (from !== index) {
-          return;
-        }
+        // 1:1 UI-thread translation with zero spring lag
+        dragTranslateX.set(event.translationX);
+        dragTranslateY.set(event.translationY);
+
         const originCol = index % numColumns;
         const originRow = Math.floor(index / numColumns);
         const colDelta = Math.round(event.translationX / colStep);
@@ -112,38 +127,84 @@ const OrganizePageCard = React.memo(
           Math.min(numColumns - 1, originCol + colDelta),
         );
         const targetRow = Math.max(0, Math.min(maxRow, originRow + rowDelta));
-        const toIndex = Math.max(
+        const nextHover = Math.max(
           0,
           Math.min(itemCount - 1, targetRow * numColumns + targetCol),
         );
-        if (toIndex !== index) {
-          scheduleOnRN(fireGridHaptic);
-          scheduleOnRN(onReorder, index, toIndex);
+
+        if (nextHover !== hoveredTargetIndex.value) {
+          hoveredTargetIndex.set(nextHover);
+          scheduleOnRN(fireSnapHaptic);
         }
       })
       .onFinalize(() => {
-        if (activeIndex.value === index) {
-          activeIndex.set(-1);
-          dragX.set(0);
-          dragY.set(0);
+        const from = activeDragIndex.value;
+        const to = hoveredTargetIndex.value;
+        if (from === index) {
+          activeDragIndex.set(-1);
+          hoveredTargetIndex.set(-1);
+          dragTranslateX.set(0);
+          dragTranslateY.set(0);
+          scheduleOnRN(setListScrollEnabled, fullscreen);
+          if (to >= 0 && to !== from) {
+            scheduleOnRN(fireLightHaptic);
+            scheduleOnRN(onReorder, from, to);
+          }
         }
       });
 
     const animatedStyle = useAnimatedStyle(() => {
-      const isDragging = activeIndex.value === index;
+      const from = activeDragIndex.value;
+      const to = hoveredTargetIndex.value;
+      const isDragging = from === index;
+
+      if (isDragging) {
+        return {
+          width: cardWidth,
+          height: cardHeight,
+          zIndex: 999,
+          elevation: 12,
+          shadowColor: "#000000",
+          shadowOpacity: 0.3,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 8 },
+          transform: [
+            { translateX: dragTranslateX.value },
+            { translateY: dragTranslateY.value },
+            { scale: withSpring(1.06, LIFT_SPRING) },
+          ],
+        };
+      }
+
+      let visualIndex = index;
+      if (from >= 0 && to >= 0 && from !== to) {
+        if (from < to && index > from && index <= to) {
+          visualIndex = index - 1;
+        } else if (from > to && index >= to && index < from) {
+          visualIndex = index + 1;
+        }
+      }
+
+      const originCol = index % numColumns;
+      const originRow = Math.floor(index / numColumns);
+      const visualCol = visualIndex % numColumns;
+      const visualRow = Math.floor(visualIndex / numColumns);
+      const deltaX = (visualCol - originCol) * colStep;
+      const deltaY = (visualRow - originRow) * rowStep;
+
       return {
         width: cardWidth,
         height: cardHeight,
-        zIndex: isDragging ? 100 : 1,
-        elevation: isDragging ? 8 : 1,
+        zIndex: 1,
+        elevation: 1,
         shadowColor: "#000000",
-        shadowOpacity: isDragging ? 0.28 : 0,
-        shadowRadius: isDragging ? 10 : 0,
-        shadowOffset: { width: 0, height: isDragging ? 6 : 0 },
+        shadowOpacity: 0,
+        shadowRadius: 0,
+        shadowOffset: { width: 0, height: 0 },
         transform: [
-          { translateX: isDragging ? dragX.value : 0 },
-          { translateY: isDragging ? dragY.value : 0 },
-          { scale: withSpring(isDragging ? 1.05 : 1, GRID_SPRING) },
+          { translateX: withSpring(deltaX, NEIGHBOR_SPRING) },
+          { translateY: withSpring(deltaY, NEIGHBOR_SPRING) },
+          { scale: withSpring(1, LIFT_SPRING) },
         ],
       };
     });
@@ -293,6 +354,7 @@ const OrganizePageCard = React.memo(
     prev.index === next.index &&
     prev.itemCount === next.itemCount &&
     prev.numColumns === next.numColumns &&
+    prev.fullscreen === next.fullscreen &&
     prev.cardWidth === next.cardWidth &&
     prev.cardHeight === next.cardHeight &&
     prev.theme.id === next.theme.id,
@@ -347,9 +409,10 @@ export function OrganizePdfGridHost({
     : contentHeight;
   const maxScrollOffset = Math.max(1, contentHeight - viewportHeight);
 
-  const activeIndex = useSharedValue(-1);
-  const dragX = useSharedValue(0);
-  const dragY = useSharedValue(0);
+  const activeDragIndex = useSharedValue(-1);
+  const hoveredTargetIndex = useSharedValue(-1);
+  const dragTranslateX = useSharedValue(0);
+  const dragTranslateY = useSharedValue(0);
   const scrollRatio = useSharedValue(0);
   const isScrubbing = useSharedValue(0);
 
@@ -370,7 +433,7 @@ export function OrganizePdfGridHost({
       isScrubbing.set(1);
       const nextRatio = Math.max(0, Math.min(1, event.y / usableTrack));
       scrollRatio.set(nextRatio);
-      scheduleOnRN(fireGridHaptic);
+      scheduleOnRN(fireSnapHaptic);
       scheduleOnRN(scrollToRatio, nextRatio);
     })
     .onUpdate((event) => {
@@ -485,12 +548,14 @@ export function OrganizePdfGridHost({
             index={index}
             itemCount={displayPages.length}
             numColumns={numColumns}
+            fullscreen={fullscreen}
             cardWidth={cardWidth}
             cardHeight={cardHeight}
             theme={theme}
-            activeIndex={activeIndex}
-            dragX={dragX}
-            dragY={dragY}
+            activeDragIndex={activeDragIndex}
+            hoveredTargetIndex={hoveredTargetIndex}
+            dragTranslateX={dragTranslateX}
+            dragTranslateY={dragTranslateY}
             onReorder={onReorder}
             onTogglePage={onTogglePage}
             onInspectPage={onInspectPage}
