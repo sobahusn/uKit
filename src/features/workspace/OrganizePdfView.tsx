@@ -1,5 +1,6 @@
 import { Native } from "@effect/ui-native";
 import { m3Chip, ukitIcon } from "../../components/ui";
+import { parseSelectedPages } from "../../core/EnginesLayer";
 import { type AppTheme, layout, makeTypography } from "../../theme/themes";
 import {
   type OrganizePageItem,
@@ -7,71 +8,156 @@ import {
   type WorkspaceMessageType,
   type WorkspaceModelType,
 } from "./Workspace.schema";
+import type { PdfPageGridMode } from "./components/PdfPageGrid";
 
-const organizeGridElement = Native.defineView(
+type WatermarkPosition = WorkspaceModelType["params"]["watermarkPosition"];
+
+const pdfPageGridElement = Native.defineView(
   () =>
     new Native.Element<
       never,
       never,
       {
         reorder: { readonly fromIndex: number; readonly toIndex: number };
-        togglePage: { readonly pageIndex: number };
+        togglePage: { readonly pageIndex: number; readonly pageNumber: number };
         inspectPage: { readonly pageNumber: number };
       },
-      "ukit-organize-pdf-grid"
-    >("ukit-organize-pdf-grid"),
+      "ukit-pdf-page-grid"
+    >("ukit-pdf-page-grid"),
   { viewName: "RCTView" },
 );
 
-function ukitOrganizePdfGrid(
+function ukitPdfPageGrid(
   _h: Native.H<WorkspaceMessageType>,
   options: {
     readonly pages: readonly OrganizePageItem[];
+    readonly mode: PdfPageGridMode;
     readonly fullscreen: boolean;
+    readonly rotateAngle: number;
+    readonly watermarkText: string;
+    readonly watermarkOpacity: number;
+    readonly watermarkPosition: WatermarkPosition;
     readonly theme: AppTheme;
     readonly onReorder: (fromIndex: number, toIndex: number) => WorkspaceMessageType;
-    readonly onTogglePage: (pageIndex: number) => WorkspaceMessageType;
+    readonly onTogglePage: (
+      pageIndex: number,
+      pageNumber: number,
+    ) => WorkspaceMessageType;
     readonly onInspectPage: (pageNumber: number) => WorkspaceMessageType;
   },
 ) {
   return (
-    organizeGridElement as Native.Element<
+    pdfPageGridElement as Native.Element<
       WorkspaceMessageType,
       never,
       {
         reorder: { readonly fromIndex: number; readonly toIndex: number };
-        togglePage: { readonly pageIndex: number };
+        togglePage: { readonly pageIndex: number; readonly pageNumber: number };
         inspectPage: { readonly pageNumber: number };
       },
-      "ukit-organize-pdf-grid"
+      "ukit-pdf-page-grid"
     >
   )
     .prop("pages", options.pages)
+    .prop("mode", options.mode)
     .prop("fullscreen", options.fullscreen)
+    .prop("rotateAngle", options.rotateAngle)
+    .prop("watermarkText", options.watermarkText)
+    .prop("watermarkOpacity", options.watermarkOpacity)
+    .prop("watermarkPosition", options.watermarkPosition)
     .prop("theme", options.theme)
     .style(options.fullscreen ? { flex: 1 } : {})
     .on("reorder", (event) =>
       options.onReorder(event.fromIndex, event.toIndex),
     )
     .on("togglePage", (event) =>
-      options.onTogglePage(event.pageIndex),
+      options.onTogglePage(event.pageIndex, event.pageNumber),
     )
     .on("inspectPage", (event) =>
       options.onInspectPage(event.pageNumber),
     );
 }
 
-export function renderOrganizePdfControls(
+function resolveGridMode(action: WorkspaceModelType["selectedAction"]): PdfPageGridMode {
+  switch (action) {
+    case "organize-pdf":
+      return "organize";
+    case "pdf-split":
+      return "split";
+    case "pdf-rotate":
+      return "rotate";
+    case "pdf-watermark":
+      return "watermark";
+    case "pdf-merge":
+      return "merge";
+    default:
+      return "view";
+  }
+}
+
+function resolveHintText(mode: PdfPageGridMode): string {
+  switch (mode) {
+    case "organize":
+      return "Long-press and drag pages to reorder, or tap check to exclude";
+    case "split":
+      return "Tap pages to toggle Split selection, or tap Zoom to inspect";
+    case "rotate":
+      return "Live rotation preview — tap any page to zoom";
+    case "watermark":
+      return "Live watermark preview — tap any page to zoom";
+    case "merge":
+      return "Combined PDF page preview — tap any page to zoom";
+    case "view":
+      return "Tap any page to open the full-screen zoom viewer";
+  }
+}
+
+export function renderPdfPageGridSection(
   h: Native.H<WorkspaceMessageType>,
   model: WorkspaceModelType,
   theme: AppTheme,
 ) {
   const typo = makeTypography(theme);
-  const totalCount = model.organizePages.length;
-  const keptCount = model.organizePages.filter((p) => p.kept).length;
-  const firstRenderError =
-    model.organizePages.find((p) => p.renderError)?.renderError ?? null;
+  const mode = resolveGridMode(model.selectedAction);
   const isFullscreen = model.isOrganizeFullscreen;
+
+  const selectedSplitSet =
+    mode === "split"
+      ? new Set(
+          parseSelectedPages(model.params.splitPageRange, model.pdfPageCount),
+        )
+      : null;
+
+  const basePages: readonly OrganizePageItem[] =
+    mode === "organize"
+      ? model.organizePages
+      : model.pdfThumbnails.map((thumb) => ({
+          pageIndex: thumb.pageNumber - 1,
+          pageNumber: thumb.pageNumber,
+          uri: thumb.uri,
+          width: thumb.width,
+          height: thumb.height,
+          ...(thumb.loading !== undefined ? { loading: thumb.loading } : {}),
+          ...(thumb.renderError !== undefined
+            ? { renderError: thumb.renderError }
+            : {}),
+          kept:
+            selectedSplitSet !== null
+              ? selectedSplitSet.has(thumb.pageNumber)
+              : true,
+        }));
+
+  const totalCount = basePages.length;
+  const keptCount = basePages.filter((p) => p.kept).length;
+  const firstRenderError =
+    basePages.find((p) => p.renderError)?.renderError ?? null;
+
+  const badgeText =
+    mode === "organize"
+      ? `${keptCount}/${totalCount}`
+      : mode === "split"
+        ? `${keptCount}/${totalCount} selected`
+        : `${totalCount} pages`;
 
   return h.view
     .style({ gap: 10, ...(isFullscreen ? { flex: 1 } : {}) })
@@ -89,7 +175,7 @@ export function renderOrganizePdfControls(
             .children(
               h.text
                 .style({ ...typo.tileLabel })
-                .children("Organize Pages"),
+                .children(mode === "organize" ? "Organize Pages" : "PDF Page Preview"),
               totalCount > 0
                 ? h.view
                     .style({
@@ -106,7 +192,7 @@ export function renderOrganizePdfControls(
                           fontWeight: "700",
                           color: theme.colors.accent.primary,
                         })
-                        .children(`${keptCount}/${totalCount}`),
+                        .children(badgeText),
                     )
                 : null,
             ),
@@ -130,7 +216,9 @@ export function renderOrganizePdfControls(
             .prop("role", "button")
             .prop(
               "accessibilityLabel",
-              isFullscreen ? "Minimize organize view" : "Expand organize view to full screen",
+              isFullscreen
+                ? "Minimize PDF grid view"
+                : "Expand PDF grid view to full screen",
             )
             .on("press", WorkspaceMessage.ToggledOrganizeFullscreen())
             .children(
@@ -156,7 +244,7 @@ export function renderOrganizePdfControls(
 
       h.text
         .style({ ...typo.bodyMuted, fontSize: 12 })
-        .children("Organize the pages by dragging and dropping"),
+        .children(resolveHintText(mode)),
 
       firstRenderError !== null
         ? h.text
@@ -168,33 +256,59 @@ export function renderOrganizePdfControls(
             .children(firstRenderError)
         : null,
 
-      // Quick Actions
-      h.view
-        .style({
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 8,
-        })
-        .children(
-          m3Chip(h, {
-            label: "Select All",
-            compact: true,
-            theme,
-            onPress: WorkspaceMessage.ClickedOrganizeSelectAll(),
-          }),
-          m3Chip(h, {
-            label: "Reset Order",
-            compact: true,
-            theme,
-            onPress: WorkspaceMessage.ClickedOrganizeResetOrder(),
-          }),
-          m3Chip(h, {
-            label: "Delete Selected",
-            compact: true,
-            theme,
-            onPress: WorkspaceMessage.ClickedOrganizeDeleteSelected(),
-          }),
-        ),
+      // Quick Actions for Organize & Split
+      mode === "organize"
+        ? h.view
+            .style({
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
+            })
+            .children(
+              m3Chip(h, {
+                label: "Select All",
+                compact: true,
+                theme,
+                onPress: WorkspaceMessage.ClickedOrganizeSelectAll(),
+              }),
+              m3Chip(h, {
+                label: "Reset Order",
+                compact: true,
+                theme,
+                onPress: WorkspaceMessage.ClickedOrganizeResetOrder(),
+              }),
+              m3Chip(h, {
+                label: "Delete Selected",
+                compact: true,
+                theme,
+                onPress: WorkspaceMessage.ClickedOrganizeDeleteSelected(),
+              }),
+            )
+        : mode === "split"
+          ? h.view
+              .style({
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 8,
+              })
+              .children(
+                m3Chip(h, {
+                  label: "All",
+                  compact: true,
+                  active:
+                    model.pdfPageCount !== null &&
+                    keptCount === model.pdfPageCount,
+                  theme,
+                  onPress: WorkspaceMessage.ClickedSelectAllPages(),
+                }),
+                m3Chip(h, {
+                  label: "Clear",
+                  compact: true,
+                  theme,
+                  onPress: WorkspaceMessage.ClickedClearPageSelection(),
+                }),
+              )
+          : null,
 
       totalCount === 0
         ? h.view
@@ -208,28 +322,25 @@ export function renderOrganizePdfControls(
                 .style({ ...typo.bodyMuted })
                 .children("Loading PDF pages..."),
             )
-        : ukitOrganizePdfGrid(h, {
-            pages: model.organizePages,
+        : ukitPdfPageGrid(h, {
+            pages: basePages,
+            mode,
             fullscreen: isFullscreen,
+            rotateAngle: model.params.rotateAngle,
+            watermarkText: model.params.watermarkText,
+            watermarkOpacity: model.params.watermarkOpacity,
+            watermarkPosition: model.params.watermarkPosition,
             theme,
             onReorder: (fromIndex, toIndex) =>
               WorkspaceMessage.ReorderedOrganizePages({ fromIndex, toIndex }),
-            onTogglePage: (pageIndex) =>
-              WorkspaceMessage.ToggledOrganizePage({ pageIndex }),
+            onTogglePage: (pageIndex, pageNumber) =>
+              mode === "split"
+                ? WorkspaceMessage.ToggledPreviewPage({ pageNumber })
+                : WorkspaceMessage.ToggledOrganizePage({ pageIndex }),
             onInspectPage: (pageNumber) =>
               WorkspaceMessage.InspectedPdfPage({ pageNumber }),
           }),
-      !isFullscreen && totalCount > 9
-        ? h.text
-            .style({
-              ...typo.monoMeta,
-              fontSize: 11,
-              color: theme.colors.accent.primary,
-              textAlign: "center",
-            })
-            .children(
-              `Showing 9 of ${totalCount} pages · Tap Full Screen to organize all pages`,
-            )
-        : null,
     );
 }
+
+export const renderOrganizePdfControls = renderPdfPageGridSection;

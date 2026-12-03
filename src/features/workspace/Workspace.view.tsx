@@ -24,10 +24,12 @@ import { themeChangesStream } from "../../core/SettingsLayer";
 import { type AppTheme, getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatSizeDeltaPercent } from "../../utils/formatters";
 import type { UkitActionId } from "../../utils/mimeDetector";
-import { renderOrganizePdfControls } from "./OrganizePdfView";
+import {
+  renderOrganizePdfControls,
+  renderPdfPageGridSection,
+} from "./OrganizePdfView";
 import {
   InspectExifCommand,
-  InspectPdfPagesCommand,
   InspectZipCommand,
   PickDocumentsCommand,
   PickImagesCommand,
@@ -741,278 +743,15 @@ function renderPreConversionPreview(
     return null;
   }
 
-  // Full Visual PDF Page Preview (single PDF tools & multi-PDF Merge)
+  // Unified Visual PDF Page Preview Grid (Split, Rotate, Watermark, Merge, PDF-to-Image)
   const allPdfs =
     model.files.length > 0 &&
     model.files.every((file) => file.category === "pdf");
   if (allPdfs && model.selectedAction !== "organize-pdf") {
-    const isInspecting = h.isRunning(InspectPdfPagesCommand);
-    const isSplitMode = model.selectedAction === "pdf-split";
-    const selectedPages = parseSelectedPages(
-      model.params.splitPageRange,
-      model.pdfPageCount,
-    );
-    const selectedSet = new Set(selectedPages);
-    const thumbnails = getPdfPreviewThumbnails(model);
-
     return m3Card(
       h,
-      { theme, tone: "surface", padding: 14, style: { gap: 12 } },
-      h.view
-        .style({
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        })
-        .children(
-          h.text.style({ ...typo.tileLabel }).children("PDF Page Preview"),
-          h.text
-            .style({
-              ...typo.monoMeta,
-              color: theme.colors.accent.primary,
-              fontWeight: "700",
-            })
-            .children(
-              isInspecting
-                ? "Rendering pages..."
-                : isSplitMode && model.pdfPageCount !== null
-                  ? `${selectedPages.length} of ${model.pdfPageCount} selected`
-                  : model.pdfPageCount !== null
-                    ? `${model.pdfPageCount} pages`
-                    : "PDF Document",
-            ),
-        ),
-
-      thumbnails.length > 0
-        ? h.view
-            .style({
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-            })
-            .children(
-              h.text
-                .style({ ...typo.bodyMuted, flex: 1 })
-                .children(
-                  isSplitMode
-                    ? "Tap a page to toggle Split range, or tap Zoom to inspect"
-                    : "Tap any page to open the full-screen zoom viewer",
-                ),
-              isSplitMode
-                ? h.view
-                    .style({ flexDirection: "row", gap: 6 })
-                    .children(
-                      m3Chip(h, {
-                        label: "All",
-                        compact: true,
-                        active:
-                          model.pdfPageCount !== null &&
-                          selectedPages.length === model.pdfPageCount,
-                        theme,
-                        onPress: WorkspaceMessage.ClickedSelectAllPages(),
-                      }),
-                      m3Chip(h, {
-                        label: "Clear",
-                        compact: true,
-                        theme,
-                        onPress: WorkspaceMessage.ClickedClearPageSelection(),
-                      }),
-                    )
-                : null,
-            )
-        : null,
-
-      thumbnails.length === 0
-        ? h.text
-            .style({ ...typo.bodyMuted })
-            .children(
-              isInspecting
-                ? "Preparing crisp page thumbnails..."
-                : "Page thumbnails unavailable for this file.",
-            )
-        : h.scroll
-            .prop("horizontal", true)
-            .prop("showsHorizontalScrollIndicator", false)
-            .prop("contentContainerStyle", { gap: 10 })
-            .children(
-              ...thumbnails.map((thumb) => {
-                const isSelected =
-                  isSplitMode && selectedSet.has(thumb.pageNumber);
-                const isZoomed = model.inspectedPdfPage === thumb.pageNumber;
-                const highlighted = isSelected || isZoomed;
-
-                return h.view
-                  .key(`pdf-page-${thumb.pageNumber}`)
-                  .style({
-                    width: 132,
-                    borderRadius: layout.radiusMd,
-                    borderWidth: highlighted ? 2 : layout.borderWidth,
-                    borderColor: highlighted
-                      ? theme.colors.accent.primary
-                      : theme.colors.border.subtle,
-                    backgroundColor: isSelected
-                      ? theme.colors.accent.soft
-                      : theme.colors.bg.elevated,
-                    padding: 8,
-                    gap: 8,
-                    alignItems: "center",
-                  })
-                  .prop("role", "button")
-                  .prop(
-                    "accessibilityLabel",
-                    isSplitMode
-                      ? `Toggle page ${thumb.pageNumber}`
-                      : `Inspect page ${thumb.pageNumber}`,
-                  )
-                  .prop("accessibilityState", { selected: highlighted })
-                  .on(
-                    "press",
-                    isSplitMode
-                      ? WorkspaceMessage.ToggledPreviewPage({
-                          pageNumber: thumb.pageNumber,
-                        })
-                      : WorkspaceMessage.InspectedPdfPage({
-                          pageNumber: thumb.pageNumber,
-                        }),
-                  )
-                  .children(
-                    h.view
-                      .style({
-                        width: 116,
-                        height: 154,
-                        borderRadius: 10,
-                        overflow: "hidden",
-                        backgroundColor: theme.colors.bg.surface,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      })
-                      .children(
-                        thumb.uri !== null
-                          ? ukitImage(h, {
-                              uri: thumb.uri,
-                              width: 116,
-                              height: 154,
-                              borderRadius: 10,
-                              resizeMode: "cover",
-                            })
-                          : thumb.loading
-                            ? h.view
-                                .style({
-                                  width: "100%",
-                                  height: "100%",
-                                  backgroundColor: theme.colors.bg.tonal,
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                })
-                                .children(
-                                  h.text
-                                    .style({
-                                      ...typo.monoMeta,
-                                      fontSize: 10,
-                                      color: theme.colors.ink.secondary,
-                                    })
-                                    .children(`Page ${thumb.pageNumber}`),
-                                )
-                            : h.view
-                                .style({
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  gap: 4,
-                                })
-                                .children(
-                                  ukitIcon(h, {
-                                    name: "FileImage",
-                                    size: 22,
-                                    color: highlighted
-                                      ? theme.colors.accent.primary
-                                      : theme.colors.ink.secondary,
-                                  }),
-                                  h.text
-                                    .style({ ...typo.monoMeta, fontSize: 11 })
-                                    .children(`p.${thumb.pageNumber}`),
-                                ),
-                      ),
-                    h.view
-                      .style({
-                        width: "100%",
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 4,
-                      })
-                      .children(
-                        h.view
-                          .style({
-                            paddingHorizontal: 7,
-                            paddingVertical: 3,
-                            borderRadius: 8,
-                            backgroundColor: highlighted
-                              ? theme.colors.accent.soft
-                              : theme.colors.bg.tonal,
-                          })
-                          .children(
-                            h.text
-                              .style({
-                                ...typo.monoMeta,
-                                fontSize: 11,
-                                fontWeight: highlighted ? "700" : "600",
-                                color: highlighted
-                                  ? theme.colors.accent.primary
-                                  : theme.colors.ink.primary,
-                              })
-                              .children(`Page ${thumb.pageNumber}`),
-                          ),
-                        h.view
-                          .style({
-                            width: 28,
-                            height: 28,
-                            borderRadius: 9,
-                            backgroundColor: isZoomed
-                              ? theme.colors.accent.soft
-                              : theme.colors.bg.surface,
-                            alignItems: "center",
-                            justifyContent: "center",
-                          })
-                          .prop("role", "button")
-                          .prop(
-                            "accessibilityLabel",
-                            `Zoom page ${thumb.pageNumber}`,
-                          )
-                          .on(
-                            "press",
-                            WorkspaceMessage.InspectedPdfPage({
-                              pageNumber: thumb.pageNumber,
-                            }),
-                          )
-                          .children(
-                            ukitIcon(h, {
-                              name: "ZoomIn",
-                              size: 14,
-                              color: isZoomed
-                                ? theme.colors.accent.primary
-                                : theme.colors.ink.secondary,
-                            }),
-                          ),
-                      ),
-                    thumb.sourceName !== undefined &&
-                      thumb.sourcePageNumber !== undefined
-                      ? h.text
-                          .style({
-                            ...typo.bodyMuted,
-                            fontSize: 10.5,
-                            width: "100%",
-                          })
-                          .prop("numberOfLines", 1)
-                          .prop("ellipsizeMode", "middle")
-                          .children(
-                            `${thumb.sourceName} · p.${thumb.sourcePageNumber}`,
-                          )
-                      : null,
-                  );
-              }),
-            ),
+      { theme, tone: "surface", padding: 16 },
+      renderPdfPageGridSection(h, model, theme),
     );
   }
 
@@ -1495,8 +1234,11 @@ export const WorkspaceComponent = WorkspaceDef.make({
         ? ACTION_LABELS[model.selectedAction]
         : "Active Workspace";
 
+    const allPdfs =
+      model.files.length > 0 &&
+      model.files.every((file) => file.category === "pdf");
     const isOrganizeFullscreen =
-      model.selectedAction === "organize-pdf" &&
+      allPdfs &&
       model.isOrganizeFullscreen &&
       model.status === "configuring" &&
       !isProcessing;
@@ -1566,7 +1308,7 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     paddingTop: 8,
                     paddingBottom: 8,
                   })
-                  .children(renderOrganizePdfControls(h, model, theme))
+                  .children(renderPdfPageGridSection(h, model, theme))
               : h.scroll
                   .style({ flex: 1 })
                   .prop("contentContainerStyle", {

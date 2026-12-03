@@ -109,7 +109,10 @@ import {
   type StatusToastPillPlacement,
   StatusToastPillHost,
 } from "../components/ui/StatusToastPill";
-import { OrganizePdfGridHost } from "../components/ui/OrganizePdfGrid";
+import {
+  PdfPageGridHost,
+  type PdfPageGridMode,
+} from "../features/workspace/components/PdfPageGrid";
 import type { OrganizePageItem } from "../features/workspace/Workspace.schema";
 import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
@@ -1042,29 +1045,49 @@ function renderBridgeNode(
       );
     }
 
-    case "ukit-organize-pdf-grid": {
+    case "ukit-pdf-page-grid": {
       const reorderHandler = node.handlers.reorder;
       const toggleHandler = node.handlers.togglePage;
       const inspectHandler = node.handlers.inspectPage;
       const pages = Array.isArray(rest.pages)
         ? (rest.pages as readonly OrganizePageItem[])
         : [];
+      const mode = (
+        typeof rest.mode === "string" ? rest.mode : "organize"
+      ) as PdfPageGridMode;
       const fullscreen = Boolean(rest.fullscreen);
-      const gridTheme = (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      const rotateAngle =
+        typeof rest.rotateAngle === "number" ? rest.rotateAngle : 0;
+      const watermarkText =
+        typeof rest.watermarkText === "string" ? rest.watermarkText : "";
+      const watermarkOpacity =
+        typeof rest.watermarkOpacity === "number" ? rest.watermarkOpacity : 35;
+      const watermarkPosition = (
+        typeof rest.watermarkPosition === "string"
+          ? rest.watermarkPosition
+          : "center-diagonal"
+      ) as "center-diagonal" | "bottom-right";
+      const gridTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
       return (
-        <OrganizePdfGridHost
+        <PdfPageGridHost
           key={node.id}
           pages={pages}
+          mode={mode}
           fullscreen={fullscreen}
+          rotateAngle={rotateAngle}
+          watermarkText={watermarkText}
+          watermarkOpacity={watermarkOpacity}
+          watermarkPosition={watermarkPosition}
           theme={gridTheme}
           onReorder={(fromIndex, toIndex) => {
             if (reorderHandler && dispatch) {
               dispatch("reorder", reorderHandler, { fromIndex, toIndex });
             }
           }}
-          onTogglePage={(pageIndex) => {
+          onTogglePage={(pageIndex, pageNumber) => {
             if (toggleHandler && dispatch) {
-              dispatch("togglePage", toggleHandler, { pageIndex });
+              dispatch("togglePage", toggleHandler, { pageIndex, pageNumber });
             }
           }}
           onInspectPage={(pageNumber) => {
