@@ -128,8 +128,14 @@ export function compressPdf(
   onProgress?: (progress: number) => void,
 ): Effect.Effect<CompressedPdfResult, Error, FileSystemService> {
   return Effect.gen(function* () {
+    let lastEmittedPct = -1;
     const emit = (value: number) => {
-      onProgress?.(Math.max(0, Math.min(1, value)));
+      const clamped = Math.max(0, Math.min(1, value));
+      const pct = Math.floor(clamped * 100);
+      if (pct > lastEmittedPct) {
+        lastEmittedPct = pct;
+        onProgress?.(clamped);
+      }
     };
 
     emit(0.02);
@@ -241,6 +247,10 @@ export function compressPdf(
       }
 
       emit(0.14 + ((i + 1) / pageCount) * 0.72);
+      // Yield to the JS event loop between pages so UI animations stay at 60fps
+      yield* Effect.promise(
+        () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+      );
     }
 
     let finalBytes = structural.bytes;

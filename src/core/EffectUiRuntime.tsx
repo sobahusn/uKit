@@ -1371,6 +1371,7 @@ function renderBridgeNode(
           watermarkText={watermarkText}
           watermarkOpacity={watermarkOpacity}
           watermarkPosition={watermarkPosition}
+          paused={Boolean(rest.paused)}
           theme={gridTheme}
           onReorder={(fromIndex, toIndex) => {
             if (reorderHandler && dispatch) {

@@ -525,25 +525,28 @@ export interface PdfPageGridHostProps {
   readonly watermarkText?: string | undefined;
   readonly watermarkOpacity?: number | undefined;
   readonly watermarkPosition?: WatermarkPosition | undefined;
+  readonly paused?: boolean | undefined;
   readonly theme: AppTheme;
   readonly onReorder: (fromIndex: number, toIndex: number) => void;
   readonly onTogglePage: (pageIndex: number, pageNumber: number) => void;
   readonly onInspectPage: (pageNumber: number) => void;
 }
 
-export function PdfPageGridHost({
-  pages,
-  mode,
-  fullscreen,
-  rotateAngle = 0,
-  watermarkText = "",
-  watermarkOpacity = 35,
-  watermarkPosition = "center-diagonal",
-  theme,
-  onReorder,
-  onTogglePage,
-  onInspectPage,
-}: PdfPageGridHostProps) {
+export const PdfPageGridHost = React.memo(
+  function PdfPageGridHost({
+    pages,
+    mode,
+    fullscreen,
+    rotateAngle = 0,
+    watermarkText = "",
+    watermarkOpacity = 35,
+    watermarkPosition = "center-diagonal",
+    paused = false,
+    theme,
+    onReorder,
+    onTogglePage,
+    onInspectPage,
+  }: PdfPageGridHostProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const measuredWidth = useSyncExternalStore(
     subscribeGridWidth,
@@ -693,6 +696,7 @@ export function PdfPageGridHost({
         readonly isViewable: boolean;
       }[];
     }) => {
+      if (paused) return;
       const visiblePageNumbers: number[] = [];
       for (const token of viewableItems) {
         if (token.isViewable && token.item) {
@@ -703,7 +707,7 @@ export function PdfPageGridHost({
         requestVisiblePdfThumbnails(visiblePageNumbers, targetThumbWidth);
       }
     },
-    [targetThumbWidth],
+    [paused, targetThumbWidth],
   );
 
   const getItemLayout = useCallback(
@@ -790,9 +794,9 @@ export function PdfPageGridHost({
         nestedScrollEnabled={true}
         keyExtractor={pdfGridKeyExtractor}
         windowSize={3}
-        maxToRenderPerBatch={3}
+        maxToRenderPerBatch={4}
         initialNumToRender={6}
-        updateCellsBatchingPeriod={60}
+        updateCellsBatchingPeriod={50}
         removeClippedSubviews
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={32}
@@ -862,7 +866,18 @@ export function PdfPageGridHost({
       ) : null}
     </View>
   );
-}
+},
+(prev, next) =>
+  prev.pages === next.pages &&
+  prev.mode === next.mode &&
+  prev.fullscreen === next.fullscreen &&
+  prev.rotateAngle === next.rotateAngle &&
+  prev.watermarkText === next.watermarkText &&
+  prev.watermarkOpacity === next.watermarkOpacity &&
+  prev.watermarkPosition === next.watermarkPosition &&
+  prev.paused === next.paused &&
+  prev.theme.id === next.theme.id,
+);
 
 const styles = StyleSheet.create({
   container: {

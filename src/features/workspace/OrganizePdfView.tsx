@@ -37,6 +37,7 @@ function ukitPdfPageGrid(
     readonly watermarkText: string;
     readonly watermarkOpacity: number;
     readonly watermarkPosition: WatermarkPosition;
+    readonly paused: boolean;
     readonly theme: AppTheme;
     readonly onReorder: (fromIndex: number, toIndex: number) => WorkspaceMessageType;
     readonly onTogglePage: (
@@ -65,6 +66,7 @@ function ukitPdfPageGrid(
     .prop("watermarkText", options.watermarkText)
     .prop("watermarkOpacity", options.watermarkOpacity)
     .prop("watermarkPosition", options.watermarkPosition)
+    .prop("paused", options.paused)
     .prop("theme", options.theme)
     .style(options.fullscreen ? { flex: 1 } : {})
     .on("reorder", (event) =>
@@ -330,6 +332,7 @@ export function renderPdfPageGridSection(
             watermarkText: model.params.watermarkText,
             watermarkOpacity: model.params.watermarkOpacity,
             watermarkPosition: model.params.watermarkPosition,
+            paused: model.isProcessing,
             theme,
             onReorder: (fromIndex, toIndex) =>
               WorkspaceMessage.ReorderedOrganizePages({ fromIndex, toIndex }),
