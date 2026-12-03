@@ -47,7 +47,12 @@ export function m3FileQueue<Msg>(
   const canAddMore = options.canAddMore ?? false;
 
   return h.view
-    .style({ gap: 10, backgroundColor: "transparent", borderWidth: 0 })
+    .style({
+      gap: 10,
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      paddingHorizontal: 0,
+    })
     .children(
       h.view
         .style({
@@ -56,6 +61,7 @@ export function m3FileQueue<Msg>(
           justifyContent: "space-between",
           backgroundColor: "transparent",
           borderWidth: 0,
+          paddingHorizontal: 0,
         })
         .children(
           h.text

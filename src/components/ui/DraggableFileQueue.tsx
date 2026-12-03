@@ -216,7 +216,8 @@ function DraggableFileRow({
         {
           backgroundColor: theme.colors.bg.surface,
           borderWidth: layout.borderWidth,
-          borderRadius: layout.radiusLg,
+          borderRadius: layout.radiusXl,
+          overflow: "hidden",
         },
         animatedRowStyle,
       ]}

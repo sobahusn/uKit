@@ -65,6 +65,7 @@ export function m3Button<Msg>(
     minHeight: layout.minTouchTarget,
     minWidth: layout.minTouchTarget,
     borderRadius: layout.radiusLg,
+    overflow: "hidden",
     borderWidth:
       variant === "outlined" || variant === "danger" ? layout.borderWidth : 0,
     borderColor,

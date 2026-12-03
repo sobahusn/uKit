@@ -2077,19 +2077,33 @@ function renderCompletedView(
             variant: "tonal",
             fullWidth: true,
             theme,
-            style: { borderRadius: layout.radiusPill },
+            style: { borderRadius: layout.radiusPill, overflow: "hidden" },
             onPress: WorkspaceMessage.ClickedClose(),
           }),
           model.selectedAction === "qr-generate"
             ? null
-            : m3Button(h, {
-                label: "Process Another File",
-                variant: "ghost",
-                fullWidth: true,
-                theme,
-                style: { backgroundColor: "transparent" },
-                onPress: WorkspaceMessage.ClickedReset(),
-              }),
+            : h.view
+                .style({
+                  minHeight: layout.minTouchTarget,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "transparent",
+                  borderWidth: 0,
+                })
+                .prop("role", "button")
+                .prop("accessibilityLabel", "Process Another File")
+                .on("press", WorkspaceMessage.ClickedReset())
+                .children(
+                  h.text
+                    .style({
+                      ...typo.tileLabel,
+                      fontSize: 14.5,
+                      color: theme.colors.ink.secondary,
+                    })
+                    .children("Process Another File"),
+                ),
         ),
     );
 }
