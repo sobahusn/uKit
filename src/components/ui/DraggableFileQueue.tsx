@@ -134,6 +134,10 @@ function DraggableFileRow({
     ],
   );
 
+  const subtleBorderColor = theme.isLight
+    ? "rgba(0, 0, 0, 0.08)"
+    : "rgba(255, 255, 255, 0.08)";
+
   const animatedRowStyle = useAnimatedStyle(() => {
     const stride = Math.max(48, rowHeight.get() + ROW_GAP);
     const currentActive = activeIndex.get();
@@ -177,7 +181,7 @@ function DraggableFileRow({
       return {
         zIndex: 1,
         elevation: 0,
-        borderColor: theme.colors.border.subtle,
+        borderColor: subtleBorderColor,
         shadowOpacity: 0,
         transform: [
           { translateY: withSpring(shiftY, ROW_SPRING) },
@@ -189,7 +193,7 @@ function DraggableFileRow({
     return {
       zIndex: 1,
       elevation: 0,
-      borderColor: theme.colors.border.subtle,
+      borderColor: subtleBorderColor,
       shadowOpacity: 0,
       transform: [{ translateY: 0 }, { scale: 1 }],
     };
@@ -212,7 +216,7 @@ function DraggableFileRow({
         {
           backgroundColor: theme.colors.bg.surface,
           borderWidth: layout.borderWidth,
-          borderRadius: layout.radiusMd,
+          borderRadius: layout.radiusLg,
         },
         animatedRowStyle,
       ]}

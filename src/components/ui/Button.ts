@@ -64,7 +64,7 @@ export function m3Button<Msg>(
   const baseStyle: Native.ViewStyle = {
     minHeight: layout.minTouchTarget,
     minWidth: layout.minTouchTarget,
-    borderRadius: 14,
+    borderRadius: layout.radiusLg,
     borderWidth:
       variant === "outlined" || variant === "danger" ? layout.borderWidth : 0,
     borderColor,

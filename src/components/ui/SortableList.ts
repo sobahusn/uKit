@@ -47,13 +47,14 @@ export function m3FileQueue<Msg>(
   const canAddMore = options.canAddMore ?? false;
 
   return h.view
-    .style({ gap: 10 })
+    .style({ gap: 10, backgroundColor: "transparent" })
     .children(
       h.view
         .style({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+          backgroundColor: "transparent",
         })
         .children(
           h.text

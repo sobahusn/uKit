@@ -2065,13 +2065,14 @@ function renderCompletedView(
         ),
 
       h.view
-        .style({ gap: 10, marginTop: 4 })
+        .style({ gap: 10, marginTop: 4, backgroundColor: "transparent" })
         .children(
           m3Button(h, {
             label: "Done",
-            variant: "outlined",
+            variant: "tonal",
             fullWidth: true,
             theme,
+            style: { borderRadius: layout.radiusPill },
             onPress: WorkspaceMessage.ClickedClose(),
           }),
           model.selectedAction === "qr-generate"
@@ -2081,6 +2082,7 @@ function renderCompletedView(
                 variant: "ghost",
                 fullWidth: true,
                 theme,
+                style: { backgroundColor: "transparent" },
                 onPress: WorkspaceMessage.ClickedReset(),
               }),
         ),
