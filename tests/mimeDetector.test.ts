@@ -55,6 +55,7 @@ describe("mimeDetector", () => {
       "compress-pdf",
       "protect-pdf",
       "edit-pdf",
+      "ghost-redact",
       "organize-pdf",
       "pdf-split",
       "pdf-rotate",

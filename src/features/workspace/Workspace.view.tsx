@@ -22,6 +22,9 @@ import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import {
   type PdfAnnotation,
 } from "../../core/pdf/annotatePdf";
+import {
+  type RedactionBox,
+} from "../../core/pdf/ghostRedact";
 import { pdfThumbnailUpdatesStream } from "../../core/pdf/pdfThumbnails";
 import { evaluatePasswordStrength } from "../../core/pdf/protectPdf";
 import { workspaceProgressUpdatesStream } from "../../core/ProgressBus";
@@ -59,6 +62,7 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
   "compress-pdf": "Compress PDF",
   "protect-pdf": "Protect PDF",
   "edit-pdf": "Edit & Annotate PDF",
+  "ghost-redact": "GhostRedact",
   "pdf-rotate": "Rotate PDF",
   "pdf-watermark": "Watermark PDF",
   "pdf-to-images": "PDF to Image",
@@ -74,6 +78,78 @@ const ACTION_LABELS: Readonly<Record<UkitActionId, string>> = {
 };
 
 type WorkspaceH = Native.H<WorkspaceMessageType>;
+
+const ghostRedactElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      {
+        changePage: { readonly pageIndex: number };
+        addRegion: { readonly region: RedactionBox };
+        removeRegion: { readonly id: string };
+        clearPage: Record<string, never>;
+        toggleStripMetadata: { readonly enabled: boolean };
+        toggleFullscreen: Record<string, never>;
+      },
+      "ukit-ghost-redact"
+    >("ukit-ghost-redact"),
+  { viewName: "RCTView" },
+);
+
+function renderGhostRedactSection(model: WorkspaceModelType, theme: AppTheme) {
+  const pages =
+    model.organizePages.length > 0
+      ? model.organizePages
+      : getPdfPreviewThumbnails(model).map((item, idx) => ({
+          pageIndex: idx,
+          pageNumber: item.pageNumber,
+          uri: item.uri,
+          width: item.width,
+          height: item.height,
+          loading: item.loading,
+          renderError: item.renderError,
+          kept: true,
+        }));
+
+  return (
+    ghostRedactElement as Native.Element<
+      WorkspaceMessageType,
+      never,
+      {
+        changePage: { readonly pageIndex: number };
+        addRegion: { readonly region: RedactionBox };
+        removeRegion: { readonly id: string };
+        clearPage: Record<string, never>;
+        toggleStripMetadata: { readonly enabled: boolean };
+        toggleFullscreen: Record<string, never>;
+      },
+      "ukit-ghost-redact"
+    >
+  )
+    .prop("pages", pages)
+    .prop("currentPageIndex", model.params.ghostRedactPageIndex)
+    .prop("regions", model.params.ghostRedactRegions)
+    .prop("stripMetadata", model.params.ghostRedactStripMetadata)
+    .prop("fullscreen", model.isOrganizeFullscreen)
+    .prop("theme", theme)
+    .on("changePage", ({ pageIndex }) =>
+      WorkspaceMessage.ChangedGhostRedactPage({ pageIndex }),
+    )
+    .on("addRegion", ({ region }) =>
+      WorkspaceMessage.AddedGhostRedactRegion({ region }),
+    )
+    .on("removeRegion", ({ id }) =>
+      WorkspaceMessage.RemovedGhostRedactRegion({ id }),
+    )
+    .on("clearPage", () => WorkspaceMessage.ClearedGhostRedactPage())
+    .on("toggleStripMetadata", ({ enabled }) =>
+      WorkspaceMessage.ToggledGhostRedactStripMetadata({ enabled }),
+    )
+    .on("toggleFullscreen", () =>
+      WorkspaceMessage.ToggledOrganizeFullscreen(),
+    );
+}
 
 const pdfEditorElement = Native.defineView(
   () =>
@@ -737,6 +813,9 @@ function renderToolControls(
     case "edit-pdf":
       return renderPdfEditorSection(model, theme);
 
+    case "ghost-redact":
+      return renderGhostRedactSection(model, theme);
+
     case "protect-pdf": {
       const pwd = model.params.protectPassword;
       const confirmPwd = model.params.protectConfirmPassword;
@@ -1235,7 +1314,8 @@ function renderPreConversionPreview(
   if (
     allPdfs &&
     model.selectedAction !== "organize-pdf" &&
-    model.selectedAction !== "edit-pdf"
+    model.selectedAction !== "edit-pdf" &&
+    model.selectedAction !== "ghost-redact"
   ) {
     return m3Card(
       h,
@@ -1592,6 +1672,28 @@ function renderCompletedView(
                   .children(
                     `Generated ${model.outputs.length} file (${formatBytes(model.totalOutputBytes)})`,
                   ),
+            model.params.ghostRedactReport !== null
+              ? h.view
+                  .style({
+                    marginTop: 6,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: layout.radiusPill,
+                    backgroundColor: theme.colors.status.successSoft,
+                    alignSelf: "flex-start",
+                  })
+                  .children(
+                    h.text
+                      .style({
+                        fontSize: 11.5,
+                        fontWeight: "700",
+                        color: theme.colors.status.success,
+                      })
+                      .children(
+                        `${model.params.ghostRedactReport.redactedRegionCount} sensitive region${model.params.ghostRedactReport.redactedRegionCount === 1 ? "" : "s"} burned • ${model.params.ghostRedactReport.strippedMetadataCount} metadata tag${model.params.ghostRedactReport.strippedMetadataCount === 1 ? "" : "s"} purged`,
+                      ),
+                  )
+              : null,
           ),
       ),
 
@@ -1854,7 +1956,9 @@ export const WorkspaceComponent = WorkspaceDef.make({
                   .children(
                     model.selectedAction === "edit-pdf"
                       ? renderPdfEditorSection(model, theme)
-                      : renderPdfPageGridSection(h, model, theme),
+                      : model.selectedAction === "ghost-redact"
+                        ? renderGhostRedactSection(model, theme)
+                        : renderPdfPageGridSection(h, model, theme),
                   )
               : h.scroll
                   .style({ flex: 1 })

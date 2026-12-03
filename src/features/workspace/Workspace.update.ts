@@ -127,6 +127,9 @@ export function suggestDefaultOutputName(
     case "edit-pdf":
       base = `${stem}-annotated`;
       break;
+    case "ghost-redact":
+      base = `${stem}-redacted`;
+      break;
     case "pdf-rotate":
       base = `${stem}-rotated`;
       break;
@@ -863,6 +866,45 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
       });
     },
 
+    ChangedGhostRedactPage: ({ pageIndex }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          ghostRedactPageIndex: Math.max(0, pageIndex),
+        }),
+      }),
+
+    AddedGhostRedactRegion: ({ region }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          ghostRedactRegions: [...$.model.params.ghostRedactRegions, region],
+        }),
+      }),
+
+    RemovedGhostRedactRegion: ({ id }) =>
+      $.evolve({
+        params: UiStruct.evolve({
+          ghostRedactRegions: $.model.params.ghostRedactRegions.filter(
+            (r) => r.id !== id,
+          ),
+        }),
+      }),
+
+    ClearedGhostRedactPage: () => {
+      const pageIndex = $.model.params.ghostRedactPageIndex;
+      return $.evolve({
+        params: UiStruct.evolve({
+          ghostRedactRegions: $.model.params.ghostRedactRegions.filter(
+            (r) => r.pageIndex !== pageIndex,
+          ),
+        }),
+      });
+    },
+
+    ToggledGhostRedactStripMetadata: ({ enabled }) =>
+      $.evolve({
+        params: UiStruct.evolve({ ghostRedactStripMetadata: enabled }),
+      }),
+
     SelectedPdfToImagesFormat: ({ format }) =>
       $.evolve({
         params: UiStruct.evolve({ pdfToImagesFormat: format }),
@@ -1048,12 +1090,15 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
         processProgress: 0,
       }).run(Command.interrupt(ProcessFilesCommand)),
 
-    SucceededProcess: ({ outputs, totalOutputBytes }) =>
+    SucceededProcess: ({ outputs, totalOutputBytes, ghostRedactReport }) =>
       $.evolve({
         status: "completed",
         outputs: [...outputs],
         totalOutputBytes,
         processProgress: 1,
+        params: UiStruct.evolve({
+          ghostRedactReport: ghostRedactReport ?? null,
+        }),
         errorMessage: null,
         statusNotice: "Conversion Complete",
         statusRevision: $.model.statusRevision + 1,

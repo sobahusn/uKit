@@ -16,6 +16,10 @@ import { triggerSuccessHaptic } from "../../core/Haptics";
 import { HistoryService } from "../../core/HistoryLayer";
 import { applyPdfAnnotations } from "../../core/pdf/annotatePdf";
 import { compressPdf } from "../../core/pdf/compressPdf";
+import {
+  type GhostRedactReport,
+  ghostRedactPdf,
+} from "../../core/pdf/ghostRedact";
 import { protectPdf } from "../../core/pdf/protectPdf";
 import {
   computePdfFileKey,
@@ -380,6 +384,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
           publishWorkspaceProgress(0.05);
           const maxDimension = resolveMaxDimensionPixels(maxResolution);
           let rawOutputs: readonly EngineOutput[] = [];
+          let ghostRedactReport: GhostRedactReport | null = null;
           const first = files[0];
 
           if (action === "qr-generate") {
@@ -483,6 +488,31 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
                     );
                   },
                 ).pipe(Effect.provideService(FileSystemService, fs));
+                rawOutputs = [out];
+                break;
+              }
+              case "ghost-redact": {
+                const outFileName = buildOutputName(
+                  first.name,
+                  "redacted",
+                  "pdf",
+                );
+                const outputUri = yield* fs.createTempFileUri(outFileName);
+                const out = yield* ghostRedactPdf(
+                  first.uri,
+                  params.ghostRedactRegions,
+                  {
+                    stripMetadata: params.ghostRedactStripMetadata,
+                    burnPagesMode: "redacted-only",
+                  },
+                  outputUri,
+                  (progress) => {
+                    publishWorkspaceProgress(
+                      Math.max(0.05, Math.min(0.96, progress)),
+                    );
+                  },
+                ).pipe(Effect.provideService(FileSystemService, fs));
+                ghostRedactReport = out.report;
                 rawOutputs = [out];
                 break;
               }
@@ -706,13 +736,15 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
           return {
             outputs: mappedOutputs,
             totalOutputBytes,
+            ghostRedactReport,
           };
         }).pipe(
           Effect.match({
-            onSuccess: ({ outputs, totalOutputBytes }) =>
+            onSuccess: ({ outputs, totalOutputBytes, ghostRedactReport }) =>
               WorkspaceMessage.SucceededProcess({
                 outputs,
                 totalOutputBytes,
+                ghostRedactReport,
               }),
             onFailure: (error) =>
               WorkspaceMessage.FailedProcess({

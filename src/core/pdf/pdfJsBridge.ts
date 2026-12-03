@@ -6,6 +6,13 @@ export interface RenderedPdfPage {
   readonly height: number;
 }
 
+export interface CanvasRedactionRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 interface PendingRenderRequest {
   readonly resolve: (page: RenderedPdfPage) => void;
   readonly reject: (err: Error) => void;
@@ -15,6 +22,7 @@ interface PendingRenderRequest {
   readonly pageIndex: number;
   readonly targetWidth: number;
   readonly quality: number;
+  readonly redactions?: readonly CanvasRedactionRect[] | undefined;
   readonly retriedCache: boolean;
 }
 
@@ -86,6 +94,7 @@ function sendRenderPayload(
   targetWidth: number,
   quality: number,
   forceIncludeBytes: boolean,
+  redactions?: readonly CanvasRedactionRect[],
 ): void {
   const needsBytes = forceIncludeBytes || !cachedKeysInWebView.has(pdfKey);
   const base64Pdf = needsBytes ? bytesToBase64(pdfBytes) : null;
@@ -101,6 +110,7 @@ function sendRenderPayload(
       pageIndex,
       targetWidth,
       quality,
+      redactions,
     }),
   );
 }
@@ -157,6 +167,7 @@ export function handlePdfWebViewMessage(rawData: string): void {
       pending.targetWidth,
       pending.quality,
       true,
+      pending.redactions,
     );
     return;
   }
@@ -188,6 +199,7 @@ export function renderPdfPageViaWebView(
   pageIndex: number,
   targetWidth = 540,
   quality = 0.8,
+  redactions?: readonly CanvasRedactionRect[],
 ): Promise<RenderedPdfPage> {
   if (webViewInitError !== null) {
     return Promise.reject(new Error(webViewInitError));
@@ -218,6 +230,7 @@ export function renderPdfPageViaWebView(
       pageIndex,
       targetWidth: safeWidth,
       quality: safeQuality,
+      redactions,
       retriedCache: false,
     });
 
@@ -229,6 +242,7 @@ export function renderPdfPageViaWebView(
       safeWidth,
       safeQuality,
       false,
+      redactions,
     );
   });
 }
@@ -342,6 +356,13 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
             ctx.fillRect(0, 0, w, h);
 
             await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            if (Array.isArray(msg.redactions) && msg.redactions.length > 0) {
+              ctx.fillStyle = "#000000";
+              for (var rIdx = 0; rIdx < msg.redactions.length; rIdx++) {
+                var r = msg.redactions[rIdx];
+                ctx.fillRect(r.x * w, r.y * h, r.width * w, r.height * h);
+              }
+            }
             var dataUrl = canvas.toDataURL("image/jpeg", msg.quality || 0.8);
             page.cleanup();
 

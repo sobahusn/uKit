@@ -12,6 +12,7 @@ export type UkitActionId =
   | "compress-pdf"
   | "protect-pdf"
   | "edit-pdf"
+  | "ghost-redact"
   | "pdf-rotate"
   | "pdf-watermark"
   | "pdf-to-images"
@@ -153,6 +154,14 @@ const ACTION_DESCRIPTORS: Readonly<Record<UkitActionId, UkitActionDescriptor>> =
     id: "edit-pdf",
     label: "Edit & Annotate PDF",
     description: "Add text, highlights, drawings, and shapes",
+    category: "pdf",
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  "ghost-redact": {
+    id: "ghost-redact",
+    label: "GhostRedact",
+    description: "Irreversibly burn sensitive text & strip metadata",
     category: "pdf",
     minFiles: 1,
     maxFiles: 1,
@@ -388,6 +397,7 @@ export function getAvailableActions(
             "compress-pdf",
             "protect-pdf",
             "edit-pdf",
+            "ghost-redact",
             "organize-pdf",
             "pdf-split",
             "pdf-rotate",

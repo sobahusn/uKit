@@ -92,6 +92,14 @@ const TOOL_CATALOG: readonly ToolSpec[] = [
     tag: "EDIT",
   },
   {
+    action: "ghost-redact",
+    category: "PDF",
+    title: "GhostRedact",
+    description: "Irreversibly burn sensitive text & strip metadata",
+    icon: "ShieldAlert",
+    tag: "REDACT",
+  },
+  {
     action: "pdf-rotate",
     category: "PDF",
     title: "Rotate PDF",

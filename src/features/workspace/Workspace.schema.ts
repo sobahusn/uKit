@@ -4,6 +4,9 @@ import {
   type PdfAnnotation,
 } from "../../core/pdf/annotatePdf";
 import {
+  type RedactionBox,
+} from "../../core/pdf/ghostRedact";
+import {
   type PdfCompressionLevel,
   estimateCompressedPdfSize,
 } from "../../core/pdf/compressPdf";
@@ -29,6 +32,7 @@ export const ActionIdSchema = Schema.Literals([
   "compress-pdf",
   "protect-pdf",
   "edit-pdf",
+  "ghost-redact",
   "pdf-rotate",
   "pdf-watermark",
   "pdf-to-images",
@@ -64,6 +68,15 @@ export const PdfAnnotationSchema = Schema.declare(
   (input: unknown): input is PdfAnnotation =>
     typeof input === "object" && input !== null && "type" in input,
 );
+export const RedactionBoxSchema = Schema.declare(
+  (input: unknown): input is RedactionBox =>
+    typeof input === "object" && input !== null && "pageIndex" in input,
+);
+export const GhostRedactReportSchema = Schema.Struct({
+  redactedRegionCount: Schema.Number,
+  burnedPageCount: Schema.Number,
+  strippedMetadataCount: Schema.Number,
+});
 export const CropAspectSchema = Schema.Literals(["free", "1:1", "4:3", "16:9"]);
 export const WatermarkPositionSchema = Schema.Literals([
   "center-diagonal",
@@ -184,6 +197,10 @@ export const ActionParamsSchema = Schema.Struct({
   pdfEditorFontSize: Schema.Number,
   pdfEditorPendingText: Schema.String,
   pdfAnnotations: Schema.Array(PdfAnnotationSchema),
+  ghostRedactPageIndex: Schema.Number,
+  ghostRedactRegions: Schema.Array(RedactionBoxSchema),
+  ghostRedactStripMetadata: Schema.Boolean,
+  ghostRedactReport: Schema.NullOr(GhostRedactReportSchema),
   qrContent: Schema.String,
   qrFormat: QrFormatSchema,
   outputFileName: Schema.String,
@@ -214,6 +231,7 @@ export function resolveLockedOutputExtension(
     case "compress-pdf":
     case "protect-pdf":
     case "edit-pdf":
+    case "ghost-redact":
     case "pdf-rotate":
     case "pdf-watermark":
     case "images-to-pdf":
@@ -334,6 +352,7 @@ export function estimateOutputSizeSummary(
     case "pdf-watermark":
     case "protect-pdf":
     case "edit-pdf":
+    case "ghost-redact":
     case "image-strip-exif":
       return {
         bytes: totalInputBytes,
@@ -549,6 +568,11 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedPickPdfStampImage: {},
   UndidPdfAnnotation: {},
   ClearedPdfPageAnnotations: {},
+  ChangedGhostRedactPage: { pageIndex: Schema.Number },
+  AddedGhostRedactRegion: { region: RedactionBoxSchema },
+  RemovedGhostRedactRegion: { id: Schema.String },
+  ClearedGhostRedactPage: {},
+  ToggledGhostRedactStripMetadata: { enabled: Schema.Boolean },
   UpdatedQrContent: { content: Schema.String },
   SelectedQrFormat: { format: QrFormatSchema },
   UpdatedOutputFileName: { name: Schema.String },
@@ -565,6 +589,7 @@ export const WorkspaceMessage = UiSchema.TaggedEnum({
   SucceededProcess: {
     outputs: Schema.Array(OutputFileSchema),
     totalOutputBytes: Schema.Number,
+    ghostRedactReport: Schema.optional(Schema.NullOr(GhostRedactReportSchema)),
   },
   FailedProcess: { reason: Schema.String },
   ClickedShareOutput: { uri: Schema.String, mimeType: Schema.String },
@@ -621,6 +646,10 @@ export const DEFAULT_ACTION_PARAMS: ActionParams = {
   pdfEditorFontSize: 20,
   pdfEditorPendingText: "",
   pdfAnnotations: [],
+  ghostRedactPageIndex: 0,
+  ghostRedactRegions: [],
+  ghostRedactStripMetadata: true,
+  ghostRedactReport: null,
   qrContent: "",
   qrFormat: "png",
   outputFileName: "",

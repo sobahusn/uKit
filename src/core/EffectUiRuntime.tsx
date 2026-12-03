@@ -116,6 +116,8 @@ import {
 } from "../components/ui/StatusToastPill";
 import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
 import type { PdfAnnotation } from "../core/pdf/annotatePdf";
+import type { RedactionBox } from "../core/pdf/ghostRedact";
+import { GhostRedactCanvasHost } from "../features/workspace/components/GhostRedactCanvasHost";
 import {
   PdfEditorHost,
   type PdfEditorShapeKind,
@@ -1108,6 +1110,70 @@ function renderBridgeNode(
           onOpenScanner={() => {
             if (openScannerHandler && dispatch) {
               dispatch("openScanner", openScannerHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
+    case "ukit-ghost-redact": {
+      const changePageHandler = node.handlers.changePage;
+      const addRegionHandler = node.handlers.addRegion;
+      const removeRegionHandler = node.handlers.removeRegion;
+      const clearPageHandler = node.handlers.clearPage;
+      const toggleStripHandler = node.handlers.toggleStripMetadata;
+      const toggleFullscreenHandler = node.handlers.toggleFullscreen;
+      const redactTheme =
+        (rest.theme as AppTheme | undefined) ?? getTheme(getCurrentThemeId());
+      return (
+        <GhostRedactCanvasHost
+          key={node.id}
+          pages={
+            Array.isArray(rest.pages)
+              ? (rest.pages as readonly OrganizePageItem[])
+              : []
+          }
+          currentPageIndex={
+            typeof rest.currentPageIndex === "number"
+              ? rest.currentPageIndex
+              : 0
+          }
+          regions={
+            Array.isArray(rest.regions)
+              ? (rest.regions as readonly RedactionBox[])
+              : []
+          }
+          stripMetadata={Boolean(rest.stripMetadata)}
+          fullscreen={Boolean(rest.fullscreen)}
+          theme={redactTheme}
+          onChangePage={(pageIndex) => {
+            if (changePageHandler && dispatch) {
+              dispatch("changePage", changePageHandler, { pageIndex });
+            }
+          }}
+          onAddRegion={(region) => {
+            if (addRegionHandler && dispatch) {
+              dispatch("addRegion", addRegionHandler, { region });
+            }
+          }}
+          onRemoveRegion={(id) => {
+            if (removeRegionHandler && dispatch) {
+              dispatch("removeRegion", removeRegionHandler, { id });
+            }
+          }}
+          onClearPage={() => {
+            if (clearPageHandler && dispatch) {
+              dispatch("clearPage", clearPageHandler, {});
+            }
+          }}
+          onToggleStripMetadata={(enabled) => {
+            if (toggleStripHandler && dispatch) {
+              dispatch("toggleStripMetadata", toggleStripHandler, { enabled });
+            }
+          }}
+          onToggleFullscreen={() => {
+            if (toggleFullscreenHandler && dispatch) {
+              dispatch("toggleFullscreen", toggleFullscreenHandler, {});
             }
           }}
         />
