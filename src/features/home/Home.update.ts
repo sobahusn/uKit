@@ -149,9 +149,6 @@ export const updateHome = HomeDef.update(($, message) =>
     ClosedWorkspace: () =>
       $.evolve({ workspaceSession: null }).run(LoadHomeDefaultsCommand.make()),
 
-    RequestedOpenUShare: () =>
-      $.evolve({ workspaceSession: null }).emit(HomeEvents.RequestedOpenUShare()),
-
     DismissedNotice: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }),
   }),

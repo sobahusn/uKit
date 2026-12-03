@@ -8,31 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true,
-      "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Allow uKit Mobile to discover nearby devices on your Wi-Fi network for offline LAN transfers.",
-        "NSBonjourServices": [
-          "_ushare._tcp",
-          "_ushare._udp"
-        ],
-        "UIBackgroundModes": [
-          "fetch",
-          "processing"
-        ],
-        "CFBundleDocumentTypes": [
-          {
-            "CFBundleTypeName": "Shared File",
-            "LSHandlerRank": "Alternate",
-            "LSItemContentTypes": [
-              "public.data",
-              "public.content",
-              "com.adobe.pdf",
-              "public.image",
-              "public.plain-text"
-            ]
-          }
-        ]
-      }
+      "supportsTablet": true
     },
     "android": {
       "package": "com.sobahusn.ukit",
@@ -49,55 +25,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.INTERNET",
-        "android.permission.ACCESS_NETWORK_STATE",
-        "android.permission.ACCESS_WIFI_STATE",
-        "android.permission.CHANGE_WIFI_MULTICAST_STATE",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-        "android.permission.WAKE_LOCK",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
-      ],
-      "intentFilters": [
-        {
-          "action": "android.intent.action.SEND",
-          "category": [
-            "android.intent.category.DEFAULT"
-          ],
-          "data": [
-            {
-              "mimeType": "*/*"
-            }
-          ]
-        },
-        {
-          "action": "android.intent.action.SEND_MULTIPLE",
-          "category": [
-            "android.intent.category.DEFAULT"
-          ],
-          "data": [
-            {
-              "mimeType": "*/*"
-            }
-          ]
-        },
-        {
-          "action": "android.intent.action.VIEW",
-          "category": [
-            "android.intent.category.DEFAULT",
-            "android.intent.category.BROWSABLE"
-          ],
-          "data": [
-            {
-              "scheme": "ukit",
-              "host": "share"
-            },
-            {
-              "scheme": "ukit",
-              "host": "ushare"
-            }
-          ]
-        }
+        "android.permission.ACCESS_NETWORK_STATE"
       ]
     },
     "web": {
@@ -123,9 +51,7 @@
       ],
       "expo-document-picker",
       "expo-sharing",
-      "expo-web-browser",
-      "expo-task-manager",
-      "expo-background-fetch"
+      "expo-web-browser"
     ],
     "extra": {
       "router": {

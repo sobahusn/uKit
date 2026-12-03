@@ -26,7 +26,6 @@ import {
   ProcessFilesCommand,
   ResetWorkspaceSaveDirectoryCommand,
   SaveOutputCommand,
-  SendOutputsViaUShareCommand,
   ShareOutputCommand,
 } from "./Workspace.commands";
 import {
@@ -796,15 +795,6 @@ export const updateWorkspace = WorkspaceDef.update(($, message) =>
 
     FailedSaveOutput: ({ reason }) =>
       $.evolve({ errorMessage: reason }),
-
-    ClickedSendViaUShare: () =>
-      $.evolve({ errorMessage: null }).run(
-        SendOutputsViaUShareCommand.make({
-          outputs: [...$.model.outputs],
-        }),
-      ),
-
-    SucceededSendViaUShare: () => $.emit(WorkspaceEvents.RequestedOpenUShare()),
 
     ClickedReset: () =>
       $.set({

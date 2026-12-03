@@ -1442,14 +1442,6 @@ function renderCompletedView(
         .style({ gap: 10, marginTop: 4 })
         .children(
           m3Button(h, {
-            label: "Send via uShare",
-            icon: "Radio",
-            variant: "tonal",
-            fullWidth: true,
-            theme,
-            onPress: WorkspaceMessage.ClickedSendViaUShare(),
-          }),
-          m3Button(h, {
             label: "Done",
             variant: "outlined",
             fullWidth: true,

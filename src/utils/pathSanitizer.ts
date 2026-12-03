@@ -139,7 +139,7 @@ export function sanitizeCrossOsFileName(
     readonly maxBytes?: number | undefined;
   },
 ): string {
-  const fallbackBase = options?.fallbackBase ?? "ushare_file";
+  const fallbackBase = options?.fallbackBase ?? "ukit_file";
   const maxBytes = Math.max(16, options?.maxBytes ?? MAX_FILENAME_UTF8_BYTES);
 
   const trimmedRaw = rawName.trim();

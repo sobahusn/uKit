@@ -351,43 +351,6 @@ export const HomeComponent = HomeDef.make({
                       ),
                   ),
                 h.view
-                  .style({
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                  })
-                  .children(
-                    h.view
-                      .style({
-                        minHeight: 38,
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: layout.radiusPill,
-                        borderWidth: layout.borderWidth,
-                        borderColor: theme.colors.border.subtle,
-                        backgroundColor: theme.colors.bg.tonal,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 5,
-                      })
-                      .prop("role", "button")
-                      .prop("accessibilityLabel", "Open uShare LAN transfer")
-                      .on("press", HomeMessage.RequestedOpenUShare())
-                      .children(
-                        ukitIcon(h, {
-                          name: "Radio",
-                          size: 14,
-                          color: theme.colors.accent.primary,
-                        }),
-                        h.text
-                          .style({
-                            ...typo.bodyMuted,
-                            fontWeight: "600",
-                            color: theme.colors.accent.primary,
-                          })
-                          .children("uShare"),
-                      ),
-                    h.view
                       .style({
                         minHeight: 38,
                         paddingHorizontal: 10,
@@ -420,7 +383,6 @@ export const HomeComponent = HomeDef.make({
                           })
                           .children(firstName),
                       ),
-                  ),
               ),
 
             // Banners
@@ -558,7 +520,6 @@ export const HomeComponent = HomeDef.make({
             },
             onEmit: {
               Closed: () => HomeMessage.ClosedWorkspace(),
-              RequestedOpenUShare: () => HomeMessage.RequestedOpenUShare(),
             },
           }),
       );

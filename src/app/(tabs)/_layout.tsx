@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { History, LayoutGrid, Radio, ScanLine, Settings } from "lucide-react-native";
+import { History, LayoutGrid, ScanLine, Settings } from "lucide-react-native";
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -21,8 +21,6 @@ function renderTabIcon(
   switch (routeName) {
     case "ucam":
       return <ScanLine size={20} color={color} strokeWidth={strokeWidth} />;
-    case "ushare":
-      return <Radio size={20} color={color} strokeWidth={strokeWidth} />;
     case "history":
       return <History size={20} color={color} strokeWidth={strokeWidth} />;
     case "settings":
@@ -180,7 +178,6 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />
       <Tabs.Screen name="ucam" options={{ title: "UCam" }} />
-      <Tabs.Screen name="ushare" options={{ title: "uShare" }} />
       <Tabs.Screen name="history" options={{ title: "History" }} />
       <Tabs.Screen name="settings" options={{ title: "Settings" }} />
     </Tabs>

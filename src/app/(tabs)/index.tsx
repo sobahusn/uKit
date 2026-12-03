@@ -12,8 +12,6 @@ export default function HomeTabScreen() {
     (event: HomeEventsType) => {
       if (event._tag === "RequestedOpenSettings") {
         router.navigate("/settings");
-      } else if (event._tag === "RequestedOpenUShare") {
-        router.push("/(tabs)/ushare");
       }
     },
     [router],

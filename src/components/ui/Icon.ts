@@ -50,7 +50,6 @@ export type UkitIconName =
   | "Plus"
   | "HardDrive"
   | "ZoomIn"
-  | "Radio"
   | "Send"
   | "Lock"
   | "Star"
