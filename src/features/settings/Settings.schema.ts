@@ -41,6 +41,7 @@ export const SettingsModel = Schema.Struct({
   filenamePattern: FilenamePatternSchema,
   tempCacheBytes: Schema.Number,
   savedOutputsBytes: Schema.Number,
+  guestDisplayName: Schema.String,
   confirmClearCacheVisible: Schema.Boolean,
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
@@ -56,6 +57,7 @@ export type SettingsModelType = typeof SettingsModel.Type;
 export const SettingsMessage = UiSchema.TaggedEnum({
   ThemeChanged: { themeId: ThemeIdSchema },
   AuthChanged: { authUser: Schema.NullOr(AuthUserSchema) },
+  GuestProfileChanged: { displayName: Schema.String },
   CacheMetricsUpdated: { tempCacheBytes: Schema.Number },
   LoadedSettings: {
     themeId: ThemeIdSchema,
@@ -107,6 +109,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   FailedSettings: { reason: Schema.String },
   ClickedPurgeAll: {},
   SucceededPurgeAll: { freedBytes: Schema.Number },
+  ClickedEditProfile: {},
+  ClickedOpenSupportUrl: { url: Schema.String },
   ClickedReplayWelcome: {},
   DismissedNotice: {},
 });

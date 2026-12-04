@@ -26,6 +26,7 @@ export type WorkspaceSession = typeof WorkspaceSessionSchema.Type;
 export const HomeModel = Schema.Struct({
   themeId: ThemeIdSchema,
   authUser: Schema.NullOr(AuthUserSchema),
+  guestDisplayName: Schema.String,
   activeCategory: HomeCategorySchema,
   defaultQuality: Schema.Number,
   defaultPageSize: PdfPageSizeSchema,
@@ -42,6 +43,7 @@ export type HomeModelType = typeof HomeModel.Type;
 export const HomeMessage = UiSchema.TaggedEnum({
   ThemeChanged: { themeId: ThemeIdSchema },
   AuthChanged: { authUser: Schema.NullOr(AuthUserSchema) },
+  GuestProfileChanged: { displayName: Schema.String },
   SelectedCategory: { category: HomeCategorySchema },
   LoadedHomeDefaults: {
     themeId: ThemeIdSchema,

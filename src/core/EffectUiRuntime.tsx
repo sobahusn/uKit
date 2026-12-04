@@ -26,6 +26,7 @@ import {
   FolderUp,
   GripVertical,
   HardDrive,
+  Heart,
   History,
   ImagePlus,
   Images,
@@ -115,6 +116,7 @@ import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { SelectedFilesSectionHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
 import { ConfirmDeleteDialogHost } from "../components/ui/ConfirmDeleteDialog";
+import { GuestAvatarHost } from "../features/profile/GuestAvatarView";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
@@ -418,6 +420,7 @@ const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<LucideProps>>>
   LayoutGrid,
   List,
   ArrowUpDown,
+  Heart,
   ScanLine,
   Camera,
   Wand2,
@@ -1586,6 +1589,21 @@ function renderBridgeNode(
               ? () => dispatch("toggleSelect", toggleSelectHandler, {})
               : undefined
           }
+        />
+      );
+    }
+
+    case "ukit-guest-avatar": {
+      const avatarTheme = getTheme(
+        typeof rest.themeId === "string"
+          ? (rest.themeId as ThemeId)
+          : getCurrentThemeId(),
+      );
+      return (
+        <GuestAvatarHost
+          key={node.id}
+          size={typeof rest.size === "number" ? rest.size : 36}
+          theme={avatarTheme}
         />
       );
     }

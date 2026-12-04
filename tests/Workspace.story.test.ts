@@ -15,6 +15,14 @@ vi.mock("expo-image-manipulator", () => ({
   ImageManipulator: { manipulate: vi.fn() },
 }));
 
+vi.mock("expo-linking", () => ({
+  openURL: vi.fn(async () => true),
+}));
+
+vi.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
+}));
+
 vi.mock("expo-print", () => ({
   printToFileAsync: vi.fn(),
 }));
