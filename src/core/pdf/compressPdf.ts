@@ -2,7 +2,11 @@ import { Effect } from "effect";
 import * as ImageManipulator from "expo-image-manipulator";
 import { PDFDocument } from "pdf-lib";
 import { FileSystemService } from "../FileSystemLayer";
-import { renderPdfPageViaWebView } from "./pdfJsBridge";
+import { base64ToBytes, stripDataUrlPrefix } from "../utils/base64";
+import {
+  evictPdfFromWebViewCache,
+  renderPdfPageViaWebView,
+} from "./pdfJsBridge";
 import { computePdfFileKey } from "./pdfThumbnails";
 
 export type PdfCompressionLevel = "light" | "recommended" | "extreme";
@@ -45,23 +49,6 @@ export interface CompressedPdfResult {
   readonly originalSize: number;
   readonly mimeType: "application/pdf";
   readonly pageCount: number;
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, "");
-  if (typeof atob === "function") {
-    const bin = atob(clean);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out;
-  }
-  return Uint8Array.from(Buffer.from(clean, "base64"));
-}
-
-function stripDataUrlPrefix(dataUri: string): string {
-  return dataUri.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
 }
 
 /**
@@ -201,21 +188,32 @@ export function compressPdf(
               .createTempFileUri(tempName)
               .pipe(Effect.mapError((e) => new Error(e.message))),
           );
-          const writtenUri = await Effect.runPromise(
-            fs
-              .writeBytes(tempUri, initialJpegBytes)
-              .pipe(Effect.mapError((e) => new Error(e.message))),
-          );
-          const result = await ImageManipulator.manipulateAsync(
-            writtenUri,
-            [{ resize: { width: targetWidth } }],
-            {
-              compress: preset.quality,
-              format: ImageManipulator.SaveFormat.JPEG,
-              base64: true,
-            },
-          );
-          return result.base64 ? base64ToBytes(result.base64) : initialJpegBytes;
+          let writtenTempUri: string | null = null;
+          try {
+            writtenTempUri = await Effect.runPromise(
+              fs
+                .writeBytes(tempUri, initialJpegBytes)
+                .pipe(Effect.mapError((e) => new Error(e.message))),
+            );
+            const result = await ImageManipulator.manipulateAsync(
+              writtenTempUri,
+              [{ resize: { width: targetWidth } }],
+              {
+                compress: preset.quality,
+                format: ImageManipulator.SaveFormat.JPEG,
+                base64: true,
+              },
+            );
+            return result.base64
+              ? base64ToBytes(result.base64)
+              : initialJpegBytes;
+          } finally {
+            if (writtenTempUri !== null) {
+              await Effect.runPromise(
+                fs.deleteFile(writtenTempUri).pipe(Effect.ignore),
+              );
+            }
+          }
         },
         catch: (cause) =>
           cause instanceof Error ? cause : new Error(String(cause)),
@@ -254,6 +252,7 @@ export function compressPdf(
     }
 
     let finalBytes = structural.bytes;
+    evictPdfFromWebViewCache(fileKey);
 
     if (rasterSucceeded && rasterDoc.getPageCount() === pageCount) {
       const rasterBytes = yield* Effect.tryPromise({

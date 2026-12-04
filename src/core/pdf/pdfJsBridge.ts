@@ -1,3 +1,4 @@
+import { bytesToBase64 } from "../utils/base64";
 import { PDFJS_IIFE_SOURCE } from "./pdfjsBundle";
 
 export interface RenderedPdfPage {
@@ -30,25 +31,6 @@ interface WebViewHandle {
   postMessage(message: string): void;
 }
 
-const BASE64_CHARS =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let out = "";
-  const len = bytes.length;
-  for (let i = 0; i < len; i += 3) {
-    const b0 = bytes[i] ?? 0;
-    const b1 = i + 1 < len ? (bytes[i + 1] ?? 0) : 0;
-    const b2 = i + 2 < len ? (bytes[i + 2] ?? 0) : 0;
-
-    out += BASE64_CHARS[b0 >> 2];
-    out += BASE64_CHARS[((b0 & 3) << 4) | (b1 >> 4)];
-    out += i + 1 < len ? BASE64_CHARS[((b1 & 15) << 2) | (b2 >> 6)] : "=";
-    out += i + 2 < len ? BASE64_CHARS[b2 & 63] : "=";
-  }
-  return out;
-}
-
 let webViewRef: WebViewHandle | null = null;
 let isWebViewLoaded = false;
 let requestCounter = 0;
@@ -72,6 +54,17 @@ export function registerPdfWebViewRef(ref: WebViewHandle | null): void {
     isWebViewLoaded = false;
     webViewInitError = null;
     cachedKeysInWebView.clear();
+  }
+}
+
+/**
+ * Releases cached `PDFDocumentProxy` memory in the hidden WebView once a
+ * multi-page PDF operation completes.
+ */
+export function evictPdfFromWebViewCache(pdfKey: string): void {
+  cachedKeysInWebView.delete(pdfKey);
+  if (webViewRef !== null && isWebViewLoaded) {
+    webViewRef.postMessage(JSON.stringify({ type: "evict", pdfKey }));
   }
 }
 
@@ -365,6 +358,8 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
             }
             var dataUrl = canvas.toDataURL("image/jpeg", msg.quality || 0.8);
             page.cleanup();
+            canvas.width = 0;
+            canvas.height = 0;
 
             post({
               type: "rendered",
@@ -373,6 +368,7 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
               width: w,
               height: h
             });
+            dataUrl = "";
           } catch (e) {
             post({
               type: "error",
@@ -391,6 +387,11 @@ export const PDFJS_WEBVIEW_HTML = `<!DOCTYPE html>
           var msg = JSON.parse(raw);
           if (msg && msg.type === "render") {
             handleRender(msg);
+          } else if (msg && msg.type === "evict" && msg.pdfKey && docCache[msg.pdfKey]) {
+            try {
+              docCache[msg.pdfKey].destroy();
+            } catch (_destroyErr) {}
+            delete docCache[msg.pdfKey];
           }
         } catch (_e) {}
       }

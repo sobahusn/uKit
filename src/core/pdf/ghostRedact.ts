@@ -1,7 +1,11 @@
 import { Effect } from "effect";
 import { PDFDocument, PDFName, rgb } from "pdf-lib";
 import { FileSystemService } from "../FileSystemLayer";
-import { renderPdfPageViaWebView } from "./pdfJsBridge";
+import { base64ToBytes, stripDataUrlPrefix } from "../utils/base64";
+import {
+  evictPdfFromWebViewCache,
+  renderPdfPageViaWebView,
+} from "./pdfJsBridge";
 import { computePdfFileKey } from "./pdfThumbnails";
 
 export interface RedactionBox {
@@ -43,23 +47,6 @@ const INFO_METADATA_KEYS = [
   "CreationDate",
   "ModDate",
 ] as const;
-
-function base64ToBytes(base64: string): Uint8Array {
-  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, "");
-  if (typeof atob === "function") {
-    const bin = atob(clean);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out;
-  }
-  return Uint8Array.from(Buffer.from(clean, "base64"));
-}
-
-function stripDataUrlPrefix(dataUri: string): string {
-  return dataUri.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
-}
 
 /**
  * Counts populated document info fields and embedded XMP `/Metadata` streams.
@@ -218,6 +205,8 @@ export async function ghostRedactPdfBytes(
 
     onProgress?.(0.14 + ((i + 1) / pageCount) * 0.72);
   }
+
+  evictPdfFromWebViewCache(fileKey);
 
   if (options.stripMetadata) {
     purgePdfMetadata(outDoc);

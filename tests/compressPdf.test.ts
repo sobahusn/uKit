@@ -6,6 +6,7 @@ vi.mock("../src/core/pdf/pdfJsBridge", () => ({
   renderPdfPageViaWebView: vi.fn(async () => {
     throw new Error("WebView unavailable in headless test");
   }),
+  evictPdfFromWebViewCache: vi.fn(),
 }));
 
 vi.mock("expo-image-manipulator", () => ({
