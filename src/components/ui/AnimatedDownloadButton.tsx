@@ -1,4 +1,5 @@
 import { ArrowDown, Check, Play, RotateCcw } from "lucide-react-native";
+import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -172,19 +173,20 @@ export interface AnimatedDownloadButtonHostProps {
   readonly onPress: () => void;
 }
 
-export function AnimatedDownloadButtonHost({
-  status,
-  progress,
-  icon = "download",
-  idleLabel = "Save Output",
-  downloadingLabel = "Saving",
-  completedLabel = "Saved",
-  errorLabel = "Retry Save",
-  compact = false,
-  disabled = false,
-  theme,
-  onPress,
-}: AnimatedDownloadButtonHostProps) {
+export const AnimatedDownloadButtonHost = React.memo(
+  function AnimatedDownloadButtonHost({
+    status,
+    progress,
+    icon = "download",
+    idleLabel = "Save Output",
+    downloadingLabel = "Saving",
+    completedLabel = "Saved",
+    errorLabel = "Retry Save",
+    compact = false,
+    disabled = false,
+    theme,
+    onPress,
+  }: AnimatedDownloadButtonHostProps) {
   const clampedProgress = Math.max(0, Math.min(1, progress));
 
   const containerWidth = useSharedValue(0);
@@ -478,7 +480,19 @@ export function AnimatedDownloadButtonHost({
       </Pressable>
     </Animated.View>
   );
-}
+},
+(prev, next) =>
+  prev.status === next.status &&
+  prev.progress === next.progress &&
+  prev.icon === next.icon &&
+  prev.idleLabel === next.idleLabel &&
+  prev.downloadingLabel === next.downloadingLabel &&
+  prev.completedLabel === next.completedLabel &&
+  prev.errorLabel === next.errorLabel &&
+  prev.compact === next.compact &&
+  prev.disabled === next.disabled &&
+  prev.theme.id === next.theme.id,
+);
 
 const styles = StyleSheet.create({
   button: {

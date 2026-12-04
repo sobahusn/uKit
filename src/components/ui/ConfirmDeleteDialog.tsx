@@ -1,6 +1,13 @@
 import { Trash2 } from "lucide-react-native";
 import React from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { triggerLightHaptic } from "../../core/Haptics";
 
 export interface ConfirmDeleteDialogHostProps {
@@ -39,6 +46,9 @@ export function ConfirmDeleteDialogHost({
   onConfirm,
   onCancel,
 }: ConfirmDeleteDialogHostProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  const dialogMaxWidth = Math.min(400, Math.max(280, windowWidth - 48));
+
   if (!visible) {
     return null;
   }
@@ -64,6 +74,7 @@ export function ConfirmDeleteDialogHost({
           style={[
             styles.card,
             {
+              maxWidth: dialogMaxWidth,
               backgroundColor: surfaceHighColor,
               borderColor: outlineColor,
             },

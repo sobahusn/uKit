@@ -500,6 +500,7 @@ export const HomeComponent = HomeDef.make({
             // Scrollable Main Body
             h.scroll
               .style({ flex: 1 })
+              .prop("removeClippedSubviews", true)
               .prop("contentContainerStyle", {
                 paddingHorizontal: layout.screenPaddingH,
                 paddingTop: 6,

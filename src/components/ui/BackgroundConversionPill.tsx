@@ -1,4 +1,5 @@
 import { AlertCircle, Check, ChevronUp, X } from "lucide-react-native";
+import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -36,16 +37,17 @@ export interface BackgroundConversionPillHostProps {
   readonly onDismiss?: (() => void) | undefined;
 }
 
-export function BackgroundConversionPillHost({
-  visible,
-  status,
-  progress,
-  title,
-  subtitle,
-  theme,
-  onPress,
-  onDismiss,
-}: BackgroundConversionPillHostProps) {
+export const BackgroundConversionPillHost = React.memo(
+  function BackgroundConversionPillHost({
+    visible,
+    status,
+    progress,
+    title,
+    subtitle,
+    theme,
+    onPress,
+    onDismiss,
+  }: BackgroundConversionPillHostProps) {
   const clamped = Math.max(0, Math.min(1, progress));
   const pct =
     status === "completed"
@@ -223,7 +225,15 @@ export function BackgroundConversionPillHost({
       </Pressable>
     </Animated.View>
   );
-}
+},
+(prev, next) =>
+  prev.visible === next.visible &&
+  prev.status === next.status &&
+  prev.progress === next.progress &&
+  prev.title === next.title &&
+  prev.subtitle === next.subtitle &&
+  prev.theme.id === next.theme.id,
+);
 
 const styles = StyleSheet.create({
   anchor: {

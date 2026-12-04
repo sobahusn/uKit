@@ -742,6 +742,7 @@ export const HistoryComponent = HistoryDef.make({
             // Recent Files Scroll List / Grid
             h.scroll
               .style({ flex: 1 })
+              .prop("removeClippedSubviews", true)
               .prop("contentContainerStyle", {
                 paddingHorizontal: layout.screenPaddingH,
                 paddingBottom: 28,

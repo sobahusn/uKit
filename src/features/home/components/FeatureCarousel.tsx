@@ -469,7 +469,10 @@ export function FeatureCarouselHost({
   onOpenScanner,
 }: FeatureCarouselHostProps) {
   const { width: windowWidth } = useWindowDimensions();
-  const cardWidth = Math.max(260, windowWidth - layout.screenPaddingH * 2);
+  const cardWidth = Math.max(
+    260,
+    Math.min(540, windowWidth - layout.screenPaddingH * 2),
+  );
   const snapInterval = cardWidth + CARD_GAP;
 
   const scrollX = useSharedValue(0);
@@ -538,6 +541,15 @@ export function FeatureCarouselHost({
     ],
   );
 
+  const getItemLayout = useCallback(
+    (_: ArrayLike<FeatureCardSpec> | null | undefined, index: number) => ({
+      length: snapInterval,
+      offset: snapInterval * index,
+      index,
+    }),
+    [snapInterval],
+  );
+
   return (
     <View style={styles.wrapper}>
       <Animated.FlatList
@@ -546,6 +558,10 @@ export function FeatureCarouselHost({
         horizontal
         keyExtractor={featureCardKeyExtractor}
         renderItem={renderItem}
+        getItemLayout={getItemLayout}
+        windowSize={5}
+        maxToRenderPerBatch={3}
+        removeClippedSubviews
         onScroll={scrollHandler}
         scrollEventThrottle={16}
         snapToInterval={snapInterval}
