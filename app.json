@@ -51,7 +51,8 @@
       ],
       "expo-document-picker",
       "expo-sharing",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-splash-screen"
     ],
     "extra": {
       "router": {
