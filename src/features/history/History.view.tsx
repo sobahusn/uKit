@@ -5,7 +5,9 @@ import {
   m3AnimatedDownloadButton,
   m3Button,
   m3Card,
+  m3Chip,
   m3ErrorBanner,
+  m3MorphingDeleteButton,
   ukitIcon,
 } from "../../components/ui";
 import { historyEntriesUpdatesStream } from "../../core/HistoryLayer";
@@ -19,9 +21,11 @@ import { getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes, formatTimestamp } from "../../utils/formatters";
 import {
   ClearCacheCommand,
+  DeleteHistoryEntriesCommand,
   DeleteHistoryEntryCommand,
   LoadHistoryCommand,
   SaveHistoryEntryCommand,
+  ShareHistoryEntriesCommand,
   ShareHistoryEntryCommand,
 } from "./History.commands";
 import { HistoryMessage } from "./History.schema";
@@ -220,11 +224,133 @@ export const HistoryComponent = HistoryDef.make({
                 justifyContent: "space-between",
               })
               .children(
-                h.text.style({ ...typo.sectionTitle }).children("Recent Files"),
-                h.text
-                  .style({ ...typo.monoMeta })
-                  .children(`${model.entries.length} items`),
+                h.view
+                  .style({ flexDirection: "row", alignItems: "center", gap: 8 })
+                  .children(
+                    h.text
+                      .style({ ...typo.sectionTitle })
+                      .children("Recent Files"),
+                    h.text
+                      .style({ ...typo.monoMeta })
+                      .children(`${model.entries.length} items`),
+                  ),
+                model.entries.length > 0
+                  ? model.selectionMode
+                    ? m3Chip(h, {
+                        label: "Done",
+                        active: true,
+                        compact: true,
+                        theme,
+                        onPress: HistoryMessage.ExitedSelectionMode(),
+                      })
+                    : m3Chip(h, {
+                        label: "Select",
+                        compact: true,
+                        theme,
+                        onPress: HistoryMessage.EnteredSelectionMode({}),
+                      })
+                  : null,
               ),
+
+            // Multi-Select Action Bar
+            model.selectionMode && model.entries.length > 0
+              ? h.view
+                  .style({
+                    paddingHorizontal: layout.screenPaddingH,
+                    marginBottom: 10,
+                    gap: 8,
+                  })
+                  .children(
+                    h.view
+                      .style({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 14,
+                        backgroundColor: theme.colors.bg.surface,
+                        borderWidth: layout.borderWidth,
+                        borderColor: theme.colors.border.subtle,
+                      })
+                      .children(
+                        h.view
+                          .style({
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                          })
+                          .children(
+                            m3Chip(h, {
+                              label:
+                                model.selectedIds.length ===
+                                  model.entries.length &&
+                                model.entries.length > 0
+                                  ? "Deselect All"
+                                  : "Select All",
+                              active:
+                                model.selectedIds.length ===
+                                  model.entries.length &&
+                                model.entries.length > 0,
+                              compact: true,
+                              theme,
+                              onPress: HistoryMessage.ToggledSelectAll(),
+                            }),
+                            h.text
+                              .style({
+                                ...typo.monoMeta,
+                                fontSize: 11.5,
+                                color: theme.colors.ink.secondary,
+                              })
+                              .children(
+                                `${model.selectedIds.length} of ${model.entries.length} selected`,
+                              ),
+                          ),
+                        m3Chip(h, {
+                          label: "Cancel",
+                          compact: true,
+                          theme,
+                          onPress: HistoryMessage.ExitedSelectionMode(),
+                        }),
+                      ),
+                    model.selectedIds.length > 0
+                      ? h.view
+                          .style({
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          })
+                          .children(
+                            m3Button(h, {
+                              label: `Share (${model.selectedIds.length})`,
+                              variant: "tonal",
+                              icon: "Share2",
+                              disabled: h.isRunning(ShareHistoryEntriesCommand),
+                              theme,
+                              style: { height: 42, paddingHorizontal: 14 },
+                              onPress: HistoryMessage.ClickedShareSelected(),
+                            }),
+                            m3MorphingDeleteButton(h, {
+                              confirming: model.confirmingBatchDelete,
+                              idleLabel: `Delete (${model.selectedIds.length})`,
+                              confirmLabel: `Confirm Delete (${model.selectedIds.length})`,
+                              disabled: h.isRunning(
+                                DeleteHistoryEntriesCommand,
+                              ),
+                              accessibilityLabel: `Delete ${model.selectedIds.length} selected items`,
+                              theme,
+                              onRequestConfirm:
+                                HistoryMessage.RequestedConfirmBatchDelete(),
+                              onConfirmDelete:
+                                HistoryMessage.ConfirmedBatchDelete(),
+                              onCancelConfirm:
+                                HistoryMessage.CancelledConfirmBatchDelete(),
+                            }),
+                          )
+                      : null,
+                  )
+              : null,
 
             // Recent Files Scroll List
             h.scroll
@@ -264,28 +390,87 @@ export const HistoryComponent = HistoryDef.make({
                         ...model.entries.map((entry) => {
                           const isSharing = h.isRunning(ShareHistoryEntryCommand);
                           const isSaving = h.isRunning(SaveHistoryEntryCommand);
-                          const isDeleting = h.isRunning(
-                            DeleteHistoryEntryCommand,
-                          );
+                          const isDeleting =
+                            h.isRunning(DeleteHistoryEntryCommand) ||
+                            h.isRunning(DeleteHistoryEntriesCommand);
                           const isSaved = model.savedEntryIds.includes(entry.id);
                           const isSavingThis =
                             isSaving && model.savingEntryId === entry.id;
                           const isErrorThis = model.errorEntryId === entry.id;
+                          const isSelected = model.selectedIds.includes(
+                            entry.id,
+                          );
+                          const isConfirmingThis =
+                            model.confirmingDeleteId === entry.id;
+
+                          let rowCard = h.view
+                            .style({
+                              padding: 12,
+                              borderRadius: layout.radiusLg,
+                              backgroundColor: isSelected
+                                ? theme.colors.bg.tonal
+                                : theme.colors.bg.surface,
+                              borderWidth: isSelected ? 1.5 : layout.borderWidth,
+                              borderColor: isSelected
+                                ? theme.colors.accent.primary
+                                : theme.colors.border.subtle,
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 10,
+                            })
+                            .prop("role", "button")
+                            .prop(
+                              "accessibilityLabel",
+                              model.selectionMode
+                                ? `Toggle selection for ${entry.name}`
+                                : `History item ${entry.name}`,
+                            );
+
+                          if (model.selectionMode) {
+                            rowCard = rowCard.on(
+                              "press",
+                              HistoryMessage.ToggledSelectEntry({
+                                id: entry.id,
+                              }),
+                            );
+                          } else {
+                            rowCard = rowCard.on(
+                              "longPress" as never,
+                              HistoryMessage.EnteredSelectionMode({
+                                initialId: entry.id,
+                              }) as never,
+                            );
+                          }
+
                           return h.view
                             .key(entry.id)
                             .children(
-                              m3Card(
-                                h,
-                                {
-                                  theme,
-                                  tone: "surface",
-                                  padding: 12,
-                                  style: {
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 10,
-                                  },
-                                },
+                              rowCard.children(
+                                model.selectionMode
+                                  ? h.view
+                                      .style({
+                                        width: 22,
+                                        height: 22,
+                                        borderRadius: 7,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        backgroundColor: isSelected
+                                          ? theme.colors.accent.primary
+                                          : "transparent",
+                                        borderWidth: isSelected ? 0 : 1.5,
+                                        borderColor: theme.colors.border.focus,
+                                      })
+                                      .children(
+                                        isSelected
+                                          ? ukitIcon(h, {
+                                              name: "Check",
+                                              size: 14,
+                                              color: theme.colors.accent.ink,
+                                              strokeWidth: 2.6,
+                                            })
+                                          : null,
+                                      )
+                                  : null,
                                 h.view
                                   .style({
                                     paddingHorizontal: 8,
@@ -317,87 +502,89 @@ export const HistoryComponent = HistoryDef.make({
                                         `${formatBytes(entry.size)} · ${formatTimestamp(entry.createdAt)}`,
                                       ),
                                   ),
-                                m3AnimatedDownloadButton(h, {
-                                  status: isSavingThis
-                                    ? "downloading"
-                                    : isSaved
-                                      ? "completed"
-                                      : isErrorThis
-                                        ? "error"
-                                        : "idle",
-                                  progress: isSavingThis ? 0 : isSaved ? 1 : 0,
-                                  idleLabel: "Save",
-                                  downloadingLabel: "Saving",
-                                  completedLabel: "Saved",
-                                  errorLabel: "Retry",
-                                  compact: true,
-                                  disabled: isSaving && !isSavingThis,
-                                  theme,
-                                  onPress: HistoryMessage.ClickedSaveEntry({
-                                    id: entry.id,
-                                    uri: entry.uri,
-                                    name: entry.name,
-                                    mimeType: entry.mimeType,
-                                  }),
-                                }),
-                                h.view
-                                  .style({
-                                    width: 38,
-                                    height: 38,
-                                    borderRadius: 10,
-                                    backgroundColor: theme.colors.accent.soft,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    opacity: isSharing ? 0.45 : 1,
-                                  })
-                                  .prop("role", "button")
-                                  .prop(
-                                    "accessibilityLabel",
-                                    `Share ${entry.name}`,
-                                  )
-                                  .on(
-                                    "press",
-                                    HistoryMessage.ClickedShareEntry({
-                                      uri: entry.uri,
-                                      mimeType: entry.mimeType,
-                                    }),
-                                  )
-                                  .children(
-                                    ukitIcon(h, {
-                                      name: "Share2",
-                                      size: 16,
-                                      color: theme.colors.accent.primary,
-                                    }),
-                                  ),
-                                h.view
-                                  .style({
-                                    width: 38,
-                                    height: 38,
-                                    borderRadius: 10,
-                                    backgroundColor:
-                                      theme.colors.status.dangerSoft,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    opacity: isDeleting ? 0.45 : 1,
-                                  })
-                                  .prop("role", "button")
-                                  .prop(
-                                    "accessibilityLabel",
-                                    `Delete ${entry.name}`,
-                                  )
-                                  .on(
-                                    "press",
-                                    HistoryMessage.ClickedDeleteEntry({
-                                      id: entry.id,
-                                    }),
-                                  )
-                                  .children(
-                                    ukitIcon(h, {
-                                      name: "Trash2",
-                                      size: 16,
-                                      color: theme.colors.status.danger,
-                                    }),
-                                  ),
+                                !model.selectionMode
+                                  ? m3AnimatedDownloadButton(h, {
+                                      status: isSavingThis
+                                        ? "downloading"
+                                        : isSaved
+                                          ? "completed"
+                                          : isErrorThis
+                                            ? "error"
+                                            : "idle",
+                                      progress: isSavingThis
+                                        ? 0
+                                        : isSaved
+                                          ? 1
+                                          : 0,
+                                      idleLabel: "Save",
+                                      downloadingLabel: "Saving",
+                                      completedLabel: "Saved",
+                                      errorLabel: "Retry",
+                                      compact: true,
+                                      disabled: isSaving && !isSavingThis,
+                                      theme,
+                                      onPress: HistoryMessage.ClickedSaveEntry({
+                                        id: entry.id,
+                                        uri: entry.uri,
+                                        name: entry.name,
+                                        mimeType: entry.mimeType,
+                                      }),
+                                    })
+                                  : null,
+                                !model.selectionMode
+                                  ? h.view
+                                      .style({
+                                        width: 38,
+                                        height: 38,
+                                        borderRadius: 10,
+                                        backgroundColor:
+                                          theme.colors.accent.soft,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        opacity: isSharing ? 0.45 : 1,
+                                      })
+                                      .prop("role", "button")
+                                      .prop(
+                                        "accessibilityLabel",
+                                        `Share ${entry.name}`,
+                                      )
+                                      .on(
+                                        "press",
+                                        HistoryMessage.ClickedShareEntry({
+                                          uri: entry.uri,
+                                          mimeType: entry.mimeType,
+                                        }),
+                                      )
+                                      .children(
+                                        ukitIcon(h, {
+                                          name: "Share2",
+                                          size: 16,
+                                          color: theme.colors.accent.primary,
+                                        }),
+                                      )
+                                  : null,
+                                !model.selectionMode
+                                  ? m3MorphingDeleteButton(h, {
+                                      confirming: isConfirmingThis,
+                                      idleLabel: "Delete",
+                                      confirmLabel: "Confirm",
+                                      compact: true,
+                                      iconOnlyIdle: true,
+                                      disabled: isDeleting,
+                                      accessibilityLabel: `Delete ${entry.name}`,
+                                      theme,
+                                      onRequestConfirm:
+                                        HistoryMessage.RequestedConfirmDeleteEntry(
+                                          { id: entry.id },
+                                        ),
+                                      onConfirmDelete:
+                                        HistoryMessage.ClickedDeleteEntry({
+                                          id: entry.id,
+                                        }),
+                                      onCancelConfirm:
+                                        HistoryMessage.CancelledConfirmDeleteEntry(),
+                                    })
+                                  : null,
                               ),
                             );
                         }),

@@ -50,3 +50,12 @@ export async function triggerMediumHaptic(): Promise<void> {
     // Ignore on emulators or devices without haptic hardware
   }
 }
+
+export async function triggerWarningHaptic(): Promise<void> {
+  if (!canTriggerHaptics()) return;
+  try {
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+  } catch {
+    // Ignore on emulators or devices without haptic hardware
+  }
+}

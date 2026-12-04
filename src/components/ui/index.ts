@@ -15,6 +15,7 @@ export {
   m3BottomDrawer,
   m3Collapsible,
   m3ImageCropper,
+  m3MorphingDeleteButton,
   m3PreviewViewer,
 } from "./AnimatedPrimitives";
 export {

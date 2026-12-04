@@ -314,6 +314,21 @@ const backgroundConversionPillElement = Native.defineView(
   { viewName: "RCTView" },
 );
 
+const morphingDeleteButtonElement = Native.defineView(
+  () =>
+    new Native.Element<
+      never,
+      never,
+      {
+        requestConfirm: Record<string, never>;
+        confirmDelete: Record<string, never>;
+        cancelConfirm: Record<string, never>;
+      },
+      "ukit-morphing-delete-button"
+    >("ukit-morphing-delete-button"),
+  { viewName: "RCTView" },
+);
+
 export function m3BackgroundConversionPill<Msg>(
   _h: Native.H<Msg>,
   options: {
@@ -349,4 +364,51 @@ export function m3BackgroundConversionPill<Msg>(
   return options.onDismiss !== undefined
     ? base.on("dismiss", options.onDismiss)
     : base;
+}
+
+export function m3MorphingDeleteButton<Msg>(
+  _h: Native.H<Msg>,
+  options: {
+    readonly confirming: boolean;
+    readonly idleLabel: string;
+    readonly confirmLabel: string;
+    readonly compact?: boolean | undefined;
+    readonly iconOnlyIdle?: boolean | undefined;
+    readonly disabled?: boolean | undefined;
+    readonly accessibilityLabel?: string | undefined;
+    readonly theme?: AppTheme | undefined;
+    readonly onRequestConfirm: View.Handler<Msg, Record<string, never>>;
+    readonly onConfirmDelete: View.Handler<Msg, Record<string, never>>;
+    readonly onCancelConfirm: View.Handler<Msg, Record<string, never>>;
+  },
+) {
+  const theme = options.theme ?? THEMES.charcoal;
+  return (
+    morphingDeleteButtonElement as Native.Element<
+      Msg,
+      never,
+      {
+        requestConfirm: Record<string, never>;
+        confirmDelete: Record<string, never>;
+        cancelConfirm: Record<string, never>;
+      },
+      "ukit-morphing-delete-button"
+    >
+  )
+    .prop("confirming", options.confirming)
+    .prop("idleLabel", options.idleLabel)
+    .prop("confirmLabel", options.confirmLabel)
+    .prop("compact", options.compact ?? false)
+    .prop("iconOnlyIdle", options.iconOnlyIdle ?? false)
+    .prop("disabled", options.disabled ?? false)
+    .prop("accessibilityLabel", options.accessibilityLabel)
+    .prop("dangerColor", theme.colors.status.danger)
+    .prop("dangerSoftColor", theme.colors.status.dangerSoft)
+    .prop("onDangerColor", "#FFFFFF")
+    .prop("surfaceColor", theme.colors.bg.elevated)
+    .prop("inkSecondaryColor", theme.colors.ink.secondary)
+    .prop("borderColor", theme.colors.border.subtle)
+    .on("requestConfirm", options.onRequestConfirm)
+    .on("confirmDelete", options.onConfirmDelete)
+    .on("cancelConfirm", options.onCancelConfirm);
 }

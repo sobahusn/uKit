@@ -7,6 +7,7 @@ import {
   resolveTargetSaveDirectory,
   SettingsService,
 } from "../../core/SettingsLayer";
+import { refreshTempCacheMetrics } from "../../core/storage/cacheMetrics";
 import { HistoryMessage } from "./History.schema";
 
 export class LoadHistoryCommand extends Command.Service<LoadHistoryCommand>()(
@@ -50,12 +51,78 @@ export class DeleteHistoryEntryCommand extends Command.Service<DeleteHistoryEntr
       return ({ id }) =>
         Effect.gen(function* () {
           const entries = yield* history.removeEntry(id);
+          refreshTempCacheMetrics();
           const cacheSizeBytes = yield* fs.getCacheSize;
           return { entries: [...entries], cacheSizeBytes };
         }).pipe(
           Effect.match({
             onSuccess: ({ entries, cacheSizeBytes }) =>
               HistoryMessage.SucceededDeleteEntry({ entries, cacheSizeBytes }),
+            onFailure: (error) =>
+              HistoryMessage.FailedHistory({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class DeleteHistoryEntriesCommand extends Command.Service<DeleteHistoryEntriesCommand>()(
+  "history/DeleteEntries",
+  {
+    args: { ids: Schema.Array(Schema.String) },
+    success: HistoryMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      const history = yield* HistoryService;
+      return ({ ids }) =>
+        Effect.gen(function* () {
+          const entries = yield* history.removeEntries(ids);
+          refreshTempCacheMetrics();
+          const cacheSizeBytes = yield* fs.getCacheSize;
+          return { entries: [...entries], cacheSizeBytes };
+        }).pipe(
+          Effect.match({
+            onSuccess: ({ entries, cacheSizeBytes }) =>
+              HistoryMessage.SucceededDeleteEntry({ entries, cacheSizeBytes }),
+            onFailure: (error) =>
+              HistoryMessage.FailedHistory({ reason: error.message }),
+          }),
+        );
+    }),
+  );
+}
+
+export class ShareHistoryEntriesCommand extends Command.Service<ShareHistoryEntriesCommand>()(
+  "history/ShareEntries",
+  {
+    args: {
+      items: Schema.Array(
+        Schema.Struct({
+          uri: Schema.String,
+          mimeType: Schema.String,
+        }),
+      ),
+    },
+    success: HistoryMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const fs = yield* FileSystemService;
+      return ({ items }) =>
+        Effect.gen(function* () {
+          for (const item of items) {
+            yield* fs.shareFile(item.uri, {
+              mimeType: item.mimeType,
+              dialogTitle: "Share uKit file",
+            });
+          }
+        }).pipe(
+          Effect.match({
+            onSuccess: () => HistoryMessage.SucceededShareEntry(),
             onFailure: (error) =>
               HistoryMessage.FailedHistory({ reason: error.message }),
           }),

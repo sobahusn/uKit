@@ -23,6 +23,9 @@ export interface HistoryServiceShape {
   readonly removeEntry: (
     id: string,
   ) => Effect.Effect<readonly HistoryEntryRecord[], FileSystemError>;
+  readonly removeEntries: (
+    ids: readonly string[],
+  ) => Effect.Effect<readonly HistoryEntryRecord[], FileSystemError>;
   readonly clearAllEntries: Effect.Effect<void, FileSystemError>;
 }
 
@@ -120,6 +123,26 @@ export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> 
           .writeText(getHistoryFileUri(), JSON.stringify(entries))
           .pipe(Effect.asVoid);
 
+      const removeEntries = (
+        ids: readonly string[],
+      ): Effect.Effect<readonly HistoryEntryRecord[], FileSystemError> =>
+        Effect.gen(function* () {
+          if (ids.length === 0) {
+            return yield* readStoredEntries();
+          }
+          const idSet = new Set(ids);
+          const existing = yield* readStoredEntries();
+          for (const target of existing) {
+            if (idSet.has(target.id)) {
+              yield* fs.deleteFile(target.uri).pipe(Effect.ignore);
+            }
+          }
+          const next = existing.filter((entry) => !idSet.has(entry.id));
+          yield* writeStoredEntries(next);
+          publishHistoryEntries(next);
+          return next;
+        });
+
       return {
         listEntries: readStoredEntries().pipe(
           Effect.tap((entries) =>
@@ -146,18 +169,9 @@ export const HistoryLive: Layer.Layer<HistoryService, never, FileSystemService> 
             return merged;
           }),
 
-        removeEntry: (id) =>
-          Effect.gen(function* () {
-            const existing = yield* readStoredEntries();
-            const target = existing.find((entry) => entry.id === id);
-            if (target) {
-              yield* fs.deleteFile(target.uri).pipe(Effect.ignore);
-            }
-            const next = existing.filter((entry) => entry.id !== id);
-            yield* writeStoredEntries(next);
-            publishHistoryEntries(next);
-            return next;
-          }),
+        removeEntry: (id) => removeEntries([id]),
+
+        removeEntries,
 
         clearAllEntries: writeStoredEntries([]).pipe(
           Effect.tap(() =>

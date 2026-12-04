@@ -113,6 +113,7 @@ import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { SelectedFilesSectionHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
+import { MorphingDeleteButtonHost } from "../components/ui/MorphingDeleteButton";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
 import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
@@ -132,9 +133,11 @@ import type { OrganizePageItem } from "../features/workspace/Workspace.schema";
 import type { CropAspectOption, ImageCropRect } from "./EnginesLayer";
 import {
   ClearCacheCommand,
+  DeleteHistoryEntriesCommand,
   DeleteHistoryEntryCommand,
   LoadHistoryCommand,
   SaveHistoryEntryCommand,
+  ShareHistoryEntriesCommand,
   ShareHistoryEntryCommand,
 } from "../features/history/History.commands";
 import {
@@ -563,6 +566,7 @@ function ThemedBridgePressable({
   accessibilityLabel,
   accessibilityState,
   onPress,
+  onLongPress,
   children,
 }: {
   readonly style: Record<string, unknown>;
@@ -574,7 +578,8 @@ function ThemedBridgePressable({
   readonly accessibilityRole?: AccessibilityRole | undefined;
   readonly accessibilityLabel?: string | undefined;
   readonly accessibilityState?: AccessibilityState | undefined;
-  readonly onPress: () => void;
+  readonly onPress?: (() => void) | undefined;
+  readonly onLongPress?: (() => void) | undefined;
   readonly children: React.ReactNode;
 }) {
   const animatedTheme = useAnimatedTheme();
@@ -622,8 +627,9 @@ function ThemedBridgePressable({
         if (accessibilityRole === "button") {
           void triggerLightHaptic();
         }
-        onPress();
+        onPress?.();
       }}
+      onLongPress={onLongPress}
       style={[style as ViewStyle, animStyle]}
     >
       {children}
@@ -1575,6 +1581,69 @@ function renderBridgeNode(
       );
     }
 
+    case "ukit-morphing-delete-button": {
+      const requestConfirmHandler = node.handlers.requestConfirm;
+      const confirmDeleteHandler = node.handlers.confirmDelete;
+      const cancelConfirmHandler = node.handlers.cancelConfirm;
+      return (
+        <MorphingDeleteButtonHost
+          key={node.id}
+          confirming={Boolean(rest.confirming)}
+          idleLabel={typeof rest.idleLabel === "string" ? rest.idleLabel : "Delete"}
+          confirmLabel={
+            typeof rest.confirmLabel === "string" ? rest.confirmLabel : "Confirm"
+          }
+          compact={Boolean(rest.compact)}
+          iconOnlyIdle={Boolean(rest.iconOnlyIdle)}
+          disabled={Boolean(rest.disabled)}
+          dangerColor={
+            typeof rest.dangerColor === "string" ? rest.dangerColor : "#EF4444"
+          }
+          dangerSoftColor={
+            typeof rest.dangerSoftColor === "string"
+              ? rest.dangerSoftColor
+              : "rgba(239, 68, 68, 0.14)"
+          }
+          onDangerColor={
+            typeof rest.onDangerColor === "string" ? rest.onDangerColor : "#FFFFFF"
+          }
+          surfaceColor={
+            typeof rest.surfaceColor === "string" ? rest.surfaceColor : "#1E222A"
+          }
+          inkSecondaryColor={
+            typeof rest.inkSecondaryColor === "string"
+              ? rest.inkSecondaryColor
+              : "#9CA3AF"
+          }
+          borderColor={
+            typeof rest.borderColor === "string"
+              ? rest.borderColor
+              : "rgba(255,255,255,0.12)"
+          }
+          accessibilityLabel={
+            typeof rest.accessibilityLabel === "string"
+              ? rest.accessibilityLabel
+              : undefined
+          }
+          onRequestConfirm={() => {
+            if (requestConfirmHandler && dispatch) {
+              dispatch("requestConfirm", requestConfirmHandler, {});
+            }
+          }}
+          onConfirmDelete={() => {
+            if (confirmDeleteHandler && dispatch) {
+              dispatch("confirmDelete", confirmDeleteHandler, {});
+            }
+          }}
+          onCancelConfirm={() => {
+            if (cancelConfirmHandler && dispatch) {
+              dispatch("cancelConfirm", cancelConfirmHandler, {});
+            }
+          }}
+        />
+      );
+    }
+
     case "ukit-animated-theme-card": {
       const pressHandler = node.handlers.press;
       return (
@@ -1812,6 +1881,7 @@ function renderBridgeNode(
 
     default: {
       const pressHandler = node.handlers.press;
+      const longPressHandler = node.handlers.longPress;
       if (rest.accessibilityHint === "ukit-animated-theme-card") {
         const selected = Boolean(
           (rest.accessibilityState as { readonly selected?: boolean } | undefined)
@@ -1867,7 +1937,7 @@ function renderBridgeNode(
             prevTheme,
           );
 
-      if (pressHandler && dispatch) {
+      if ((pressHandler || longPressHandler) && dispatch) {
         const hasHardShadow =
           typeof style.shadowOffset === "object" && style.shadowOffset !== null;
         return (
@@ -1884,7 +1954,16 @@ function renderBridgeNode(
             accessibilityState={
               rest.accessibilityState as AccessibilityState | undefined
             }
-            onPress={() => dispatch("press", pressHandler, {})}
+            onPress={
+              pressHandler
+                ? () => dispatch("press", pressHandler, {})
+                : undefined
+            }
+            onLongPress={
+              longPressHandler
+                ? () => dispatch("longPress", longPressHandler, {})
+                : undefined
+            }
           >
             {children}
           </ThemedBridgePressable>
@@ -1951,7 +2030,9 @@ const CommandsLayer = Layer.mergeAll(
   SaveOutputCommand.layer,
   LoadHistoryCommand.layer,
   DeleteHistoryEntryCommand.layer,
+  DeleteHistoryEntriesCommand.layer,
   ShareHistoryEntryCommand.layer,
+  ShareHistoryEntriesCommand.layer,
   SaveHistoryEntryCommand.layer,
   ClearCacheCommand.layer,
   LoadHomeDefaultsCommand.layer,
