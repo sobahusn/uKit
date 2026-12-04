@@ -26,6 +26,7 @@ import {
   markBootHydrated,
   readOnboardingFlagSync,
   replayOnboarding,
+  resolveLoadingPhrase,
   setOnboardingSlide,
 } from "../src/core/OnboardingStore";
 
@@ -49,5 +50,12 @@ describe("OnboardingStore", () => {
     replayOnboarding();
     expect(getOnboardingState().bootPhase).toBe("welcome");
     expect(getOnboardingState().activeSlide).toBe(0);
+
+    expect(resolveLoadingPhrase(0)).toBe("Welcome to uKit");
+    expect(resolveLoadingPhrase(0.44)).toBe("Welcome to uKit");
+    expect(resolveLoadingPhrase(0.45)).toBe("100% Offline Workspace");
+    expect(resolveLoadingPhrase(0.84)).toBe("100% Offline Workspace");
+    expect(resolveLoadingPhrase(0.85)).toBe("Preparing Tools...");
+    expect(resolveLoadingPhrase(1)).toBe("Preparing Tools...");
   });
 });

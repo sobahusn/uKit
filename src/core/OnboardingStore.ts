@@ -5,6 +5,7 @@ export type AppBootPhase = "loading" | "welcome" | "ready";
 
 export interface OnboardingState {
   readonly bootPhase: AppBootPhase;
+  readonly bootProgress: number;
   readonly hasCompletedOnboarding: boolean;
   readonly activeSlide: number;
 }
@@ -12,10 +13,12 @@ export interface OnboardingState {
 const ONBOARDING_FILE_NAME = "ukit-onboarding.json";
 
 export const hasCompletedOnboardingAtom = Atom.make<boolean>(false);
+export const bootProgressAtom = Atom.make<number>(0);
 const onboardingRegistry = AtomRegistry.make();
 
 let currentState: OnboardingState = {
   bootPhase: "loading",
+  bootProgress: 0.15,
   hasCompletedOnboarding: false,
   activeSlide: 0,
 };
@@ -33,6 +36,20 @@ function getOnboardingFile(): File {
   return new File(Paths.document, ONBOARDING_FILE_NAME);
 }
 
+/**
+ * Maps startup progress (0..1) to the sequential TextMorph phrase.
+ */
+export function resolveLoadingPhrase(progress: number): string {
+  const clamped = Math.max(0, Math.min(1, progress));
+  if (clamped < 0.45) {
+    return "Welcome to uKit";
+  }
+  if (clamped < 0.85) {
+    return "100% Offline Workspace";
+  }
+  return "Preparing Tools...";
+}
+
 export function getOnboardingState(): OnboardingState {
   return currentState;
 }
@@ -42,6 +59,16 @@ export function subscribeOnboardingState(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function setBootProgress(progress: number): void {
+  const clamped = Math.max(0, Math.min(1, progress));
+  onboardingRegistry.set(bootProgressAtom, clamped);
+  currentState = {
+    ...currentState,
+    bootProgress: clamped,
+  };
+  notify();
 }
 
 export function setOnboardingSlide(index: number): void {
@@ -84,6 +111,7 @@ export function completeOnboarding(): void {
   writeOnboardingFlagSync(true);
   currentState = {
     bootPhase: "ready",
+    bootProgress: 1,
     hasCompletedOnboarding: true,
     activeSlide: 0,
   };
@@ -101,12 +129,18 @@ export function replayOnboarding(): void {
 
 export function markBootHydrated(hasCompleted: boolean): void {
   onboardingRegistry.set(hasCompletedOnboardingAtom, hasCompleted);
+  onboardingRegistry.set(bootProgressAtom, 1);
   currentState = {
     bootPhase: hasCompleted ? "ready" : "welcome",
+    bootProgress: 1,
     hasCompletedOnboarding: hasCompleted,
     activeSlide: 0,
   };
   notify();
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 export function ensureAppBootHydrated(
@@ -118,9 +152,9 @@ export function ensureAppBootHydrated(
   }
   hydrationStarted = true;
 
-  const startedAt = Date.now();
   const completed = readOnboardingFlagSync();
   onboardingRegistry.set(hasCompletedOnboardingAtom, completed);
+  setBootProgress(0.2);
 
   void (async () => {
     try {
@@ -135,14 +169,16 @@ export function ensureAppBootHydrated(
       // Ignore if splash screen was already hidden
     }
 
-    const elapsed = Date.now() - startedAt;
-    const minDisplayMs = 450;
-    if (elapsed < minDisplayMs) {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, minDisplayMs - elapsed),
-      );
-    }
+    await waitMs(420);
+    setBootProgress(0.6);
 
+    await waitMs(420);
+    setBootProgress(0.92);
+
+    await waitMs(280);
+    setBootProgress(1);
+
+    await waitMs(120);
     markBootHydrated(completed);
   })();
 }
