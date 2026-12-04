@@ -120,6 +120,7 @@ export const SettingsComponent = SettingsDef.make({
         : "Optional sign-in • Tools work offline";
 
     return SafeArea(h)
+      .prop("edges", ["top", "left", "right"])
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
       .children(
         h.view

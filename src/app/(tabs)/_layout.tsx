@@ -66,7 +66,7 @@ function AnimatedTabBar({
           width: "100%",
           marginHorizontal: 0,
           borderRadius: 0,
-          minHeight: layout.tabBarHeight + bottomInset,
+          height: layout.tabBarHeight + bottomInset,
           paddingBottom: Math.max(8, bottomInset),
           paddingTop: 8,
           borderTopWidth: StyleSheet.hairlineWidth,

@@ -418,6 +418,7 @@ export const HomeComponent = HomeDef.make({
         : "Guest";
 
     return SafeArea(h)
+      .prop("edges", ["top", "left", "right"])
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
       .children(
         h.view
@@ -503,8 +504,8 @@ export const HomeComponent = HomeDef.make({
               .prop("removeClippedSubviews", true)
               .prop("contentContainerStyle", {
                 paddingHorizontal: layout.screenPaddingH,
-                paddingTop: 6,
-                paddingBottom: 28,
+                paddingTop: 10,
+                paddingBottom: 24,
                 gap: 18,
               })
               .children(
