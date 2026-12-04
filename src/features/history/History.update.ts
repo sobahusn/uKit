@@ -1,6 +1,11 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { triggerMediumHaptic } from "../../core/Haptics";
+import {
+  nextHistorySortOrder,
+  setHistorySortOrderAtom,
+  setHistoryViewModeAtom,
+} from "../../core/HistoryLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
 import { formatBytes } from "../../utils/formatters";
 import {
@@ -25,10 +30,11 @@ function makeInitialHistoryModel(): HistoryModelType {
     cacheSizeBytes: 0,
     savingEntryId: null,
     savedEntryIds: [],
+    viewMode: "list",
+    sortOrder: "newest",
     selectionMode: false,
     selectedIds: [],
-    confirmingDeleteId: null,
-    confirmingBatchDelete: false,
+    pendingDeleteTarget: null,
     errorEntryId: null,
     errorMessage: null,
     noticeMessage: null,
@@ -61,13 +67,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
         entries: [...entries],
         selectedIds: nextSelected,
         selectionMode: entries.length === 0 ? false : $.model.selectionMode,
-        confirmingDeleteId:
-          $.model.confirmingDeleteId !== null &&
-          validIds.has($.model.confirmingDeleteId)
-            ? $.model.confirmingDeleteId
-            : null,
-        confirmingBatchDelete:
-          nextSelected.length > 0 ? $.model.confirmingBatchDelete : false,
+        pendingDeleteTarget: null,
       });
     },
 
@@ -120,23 +120,72 @@ export const updateHistory = HistoryDef.update(($, message) =>
         errorMessage: reason,
       }),
 
+    SetViewMode: ({ viewMode }) => {
+      setHistoryViewModeAtom(viewMode);
+      return $.evolve({ viewMode });
+    },
+
+    SetSortOrder: ({ sortOrder }) => {
+      setHistorySortOrderAtom(sortOrder);
+      return $.evolve({ sortOrder });
+    },
+
+    CycledSortOrder: () => {
+      const next = nextHistorySortOrder($.model.sortOrder);
+      setHistorySortOrderAtom(next);
+      return $.evolve({ sortOrder: next });
+    },
+
+    RequestedDeleteEntry: ({ id, name }) =>
+      $.evolve({
+        pendingDeleteTarget: { kind: "single", id, name },
+      }),
+
+    RequestedDeleteSelected: () =>
+      $.model.selectedIds.length === 0
+        ? $.model
+        : $.evolve({
+            pendingDeleteTarget: {
+              kind: "batch",
+              count: $.model.selectedIds.length,
+            },
+          }),
+
+    CancelledDeleteDialog: () =>
+      $.evolve({
+        pendingDeleteTarget: null,
+      }),
+
+    ConfirmedDeleteDialog: () => {
+      const target = $.model.pendingDeleteTarget;
+      if (target === null) {
+        return $.model;
+      }
+      if (target.kind === "single") {
+        return $.evolve({
+          pendingDeleteTarget: null,
+          errorMessage: null,
+          noticeMessage: null,
+        }).run(DeleteHistoryEntryCommand.make({ id: target.id }));
+      }
+      if ($.model.selectedIds.length === 0) {
+        return $.evolve({ pendingDeleteTarget: null });
+      }
+      return $.evolve({
+        pendingDeleteTarget: null,
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(
+        DeleteHistoryEntriesCommand.make({ ids: [...$.model.selectedIds] }),
+      );
+    },
+
     ClickedDeleteEntry: ({ id }) =>
       $.evolve({
-        confirmingDeleteId: null,
+        pendingDeleteTarget: null,
         errorMessage: null,
         noticeMessage: null,
       }).run(DeleteHistoryEntryCommand.make({ id })),
-
-    RequestedConfirmDeleteEntry: ({ id }) =>
-      $.evolve({
-        confirmingDeleteId: id,
-        confirmingBatchDelete: false,
-      }),
-
-    CancelledConfirmDeleteEntry: () =>
-      $.evolve({
-        confirmingDeleteId: null,
-      }),
 
     EnteredSelectionMode: ({ initialId }) => {
       if (initialId !== undefined) {
@@ -150,8 +199,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
       return $.evolve({
         selectionMode: true,
         selectedIds: nextSelected,
-        confirmingDeleteId: null,
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
         errorMessage: null,
       });
     },
@@ -160,8 +208,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
       $.evolve({
         selectionMode: false,
         selectedIds: [],
-        confirmingDeleteId: null,
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
       }),
 
     ToggledSelectEntry: ({ id }) => {
@@ -171,7 +218,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
         : [...$.model.selectedIds, id];
       return $.evolve({
         selectedIds: nextSelected,
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
       });
     },
 
@@ -183,32 +230,8 @@ export const updateHistory = HistoryDef.update(($, message) =>
         selectedIds: allSelected
           ? []
           : $.model.entries.map((entry) => entry.id),
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
       });
-    },
-
-    RequestedConfirmBatchDelete: () =>
-      $.model.selectedIds.length === 0
-        ? $.model
-        : $.evolve({
-            confirmingBatchDelete: true,
-            confirmingDeleteId: null,
-          }),
-
-    CancelledConfirmBatchDelete: () =>
-      $.evolve({
-        confirmingBatchDelete: false,
-      }),
-
-    ConfirmedBatchDelete: () => {
-      if ($.model.selectedIds.length === 0) {
-        return $.model;
-      }
-      return $.evolve({
-        confirmingBatchDelete: false,
-        errorMessage: null,
-        noticeMessage: null,
-      }).run(DeleteHistoryEntriesCommand.make({ ids: [...$.model.selectedIds] }));
     },
 
     ClickedShareSelected: () => {
@@ -233,8 +256,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
         cacheSizeBytes,
         selectionMode: false,
         selectedIds: [],
-        confirmingDeleteId: null,
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
         noticeMessage: "Entry removed",
         noticeRevision: $.model.noticeRevision + 1,
       }),
@@ -251,8 +273,7 @@ export const updateHistory = HistoryDef.update(($, message) =>
         cacheSizeBytes: 0,
         selectionMode: false,
         selectedIds: [],
-        confirmingDeleteId: null,
-        confirmingBatchDelete: false,
+        pendingDeleteTarget: null,
         noticeMessage:
           freedBytes > 0
             ? `Cache Cleared · ${formatBytes(freedBytes)} freed`

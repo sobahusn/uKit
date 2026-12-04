@@ -32,6 +32,8 @@ import {
   Info,
   Laptop,
   LayoutGrid,
+  List,
+  ArrowUpDown,
   Lock,
   LogOut,
   type LucideProps,
@@ -112,8 +114,8 @@ import { BottomDrawerHost } from "../components/ui/BottomDrawer";
 import { CollapsibleSectionHost } from "../components/ui/CollapsibleSection";
 import { SelectedFilesSectionHost } from "../components/ui/DraggableFileQueue";
 import type { UkitIconName } from "../components/ui/Icon";
+import { ConfirmDeleteDialogHost } from "../components/ui/ConfirmDeleteDialog";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
-import { MorphingDeleteButtonHost } from "../components/ui/MorphingDeleteButton";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
 import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
@@ -414,6 +416,8 @@ function createBridgeHost(onCommit: () => void): Renderer.Host<BridgeNode> {
 
 const ICON_MAP: Readonly<Record<UkitIconName, React.ComponentType<LucideProps>>> = {
   LayoutGrid,
+  List,
+  ArrowUpDown,
   ScanLine,
   Camera,
   Wand2,
@@ -1581,21 +1585,48 @@ function renderBridgeNode(
       );
     }
 
-    case "ukit-morphing-delete-button": {
-      const requestConfirmHandler = node.handlers.requestConfirm;
-      const confirmDeleteHandler = node.handlers.confirmDelete;
-      const cancelConfirmHandler = node.handlers.cancelConfirm;
+    case "ukit-confirm-delete-dialog": {
+      const confirmHandler = node.handlers.confirm;
+      const cancelHandler = node.handlers.cancel;
       return (
-        <MorphingDeleteButtonHost
+        <ConfirmDeleteDialogHost
           key={node.id}
-          confirming={Boolean(rest.confirming)}
-          idleLabel={typeof rest.idleLabel === "string" ? rest.idleLabel : "Delete"}
-          confirmLabel={
-            typeof rest.confirmLabel === "string" ? rest.confirmLabel : "Confirm"
+          visible={Boolean(rest.visible)}
+          title={typeof rest.title === "string" ? rest.title : "Delete?"}
+          message={
+            typeof rest.message === "string"
+              ? rest.message
+              : "This action cannot be undone."
           }
-          compact={Boolean(rest.compact)}
-          iconOnlyIdle={Boolean(rest.iconOnlyIdle)}
-          disabled={Boolean(rest.disabled)}
+          confirmLabel={
+            typeof rest.confirmLabel === "string" ? rest.confirmLabel : "Yes"
+          }
+          cancelLabel={
+            typeof rest.cancelLabel === "string" ? rest.cancelLabel : "Cancel"
+          }
+          surfaceHighColor={
+            typeof rest.surfaceHighColor === "string"
+              ? rest.surfaceHighColor
+              : "#1E222A"
+          }
+          outlineColor={
+            typeof rest.outlineColor === "string"
+              ? rest.outlineColor
+              : "rgba(255,255,255,0.12)"
+          }
+          tonalColor={
+            typeof rest.tonalColor === "string" ? rest.tonalColor : "#2A2F3A"
+          }
+          inkPrimaryColor={
+            typeof rest.inkPrimaryColor === "string"
+              ? rest.inkPrimaryColor
+              : "#FFFFFF"
+          }
+          inkSecondaryColor={
+            typeof rest.inkSecondaryColor === "string"
+              ? rest.inkSecondaryColor
+              : "#9CA3AF"
+          }
           dangerColor={
             typeof rest.dangerColor === "string" ? rest.dangerColor : "#EF4444"
           }
@@ -1604,40 +1635,14 @@ function renderBridgeNode(
               ? rest.dangerSoftColor
               : "rgba(239, 68, 68, 0.14)"
           }
-          onDangerColor={
-            typeof rest.onDangerColor === "string" ? rest.onDangerColor : "#FFFFFF"
-          }
-          surfaceColor={
-            typeof rest.surfaceColor === "string" ? rest.surfaceColor : "#1E222A"
-          }
-          inkSecondaryColor={
-            typeof rest.inkSecondaryColor === "string"
-              ? rest.inkSecondaryColor
-              : "#9CA3AF"
-          }
-          borderColor={
-            typeof rest.borderColor === "string"
-              ? rest.borderColor
-              : "rgba(255,255,255,0.12)"
-          }
-          accessibilityLabel={
-            typeof rest.accessibilityLabel === "string"
-              ? rest.accessibilityLabel
-              : undefined
-          }
-          onRequestConfirm={() => {
-            if (requestConfirmHandler && dispatch) {
-              dispatch("requestConfirm", requestConfirmHandler, {});
+          onConfirm={() => {
+            if (confirmHandler && dispatch) {
+              dispatch("confirm", confirmHandler, {});
             }
           }}
-          onConfirmDelete={() => {
-            if (confirmDeleteHandler && dispatch) {
-              dispatch("confirmDelete", confirmDeleteHandler, {});
-            }
-          }}
-          onCancelConfirm={() => {
-            if (cancelConfirmHandler && dispatch) {
-              dispatch("cancelConfirm", cancelConfirmHandler, {});
+          onCancel={() => {
+            if (cancelHandler && dispatch) {
+              dispatch("cancel", cancelHandler, {});
             }
           }}
         />

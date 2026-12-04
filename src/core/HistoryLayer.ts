@@ -41,8 +41,70 @@ function getHistoryFileUri(): string {
   return new File(Paths.document, HISTORY_FILE_NAME).uri;
 }
 
+export type HistoryViewMode = "list" | "grid";
+export type HistorySortOrder = "newest" | "oldest" | "name-asc" | "size-desc";
+
+export function sortHistoryEntries<
+  T extends { readonly name: string; readonly size: number; readonly createdAt: number },
+>(entries: readonly T[], sortOrder: HistorySortOrder): readonly T[] {
+  const copy = [...entries];
+  switch (sortOrder) {
+    case "newest":
+      return copy.sort((a, b) => b.createdAt - a.createdAt);
+    case "oldest":
+      return copy.sort((a, b) => a.createdAt - b.createdAt);
+    case "name-asc":
+      return copy.sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      );
+    case "size-desc":
+      return copy.sort((a, b) => b.size - a.size);
+  }
+}
+
+export function nextHistorySortOrder(
+  current: HistorySortOrder,
+): HistorySortOrder {
+  switch (current) {
+    case "newest":
+      return "oldest";
+    case "oldest":
+      return "name-asc";
+    case "name-asc":
+      return "size-desc";
+    case "size-desc":
+      return "newest";
+  }
+}
+
+export function formatHistorySortLabel(sortOrder: HistorySortOrder): string {
+  switch (sortOrder) {
+    case "newest":
+      return "Newest First";
+    case "oldest":
+      return "Oldest First";
+    case "name-asc":
+      return "Name (A–Z)";
+    case "size-desc":
+      return "Largest Size";
+  }
+}
+
 export const historyEntriesAtom = Atom.make<readonly HistoryEntryRecord[]>([]);
+export const historyViewModeAtom = Atom.make<HistoryViewMode>("list");
+export const historySortOrderAtom = Atom.make<HistorySortOrder>("newest");
+export const sortedHistoryEntriesAtom = Atom.make((get) =>
+  sortHistoryEntries(get(historyEntriesAtom), get(historySortOrderAtom)),
+);
 const historyEntriesRegistry = AtomRegistry.make();
+
+export function setHistoryViewModeAtom(viewMode: HistoryViewMode): void {
+  historyEntriesRegistry.set(historyViewModeAtom, viewMode);
+}
+
+export function setHistorySortOrderAtom(sortOrder: HistorySortOrder): void {
+  historyEntriesRegistry.set(historySortOrderAtom, sortOrder);
+}
 const historyEntriesListeners = new Set<
   (entries: readonly HistoryEntryRecord[]) => void
 >();

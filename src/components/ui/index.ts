@@ -14,8 +14,8 @@ export {
   m3BackgroundConversionPill,
   m3BottomDrawer,
   m3Collapsible,
+  m3ConfirmDeleteDialog,
   m3ImageCropper,
-  m3MorphingDeleteButton,
   m3PreviewViewer,
 } from "./AnimatedPrimitives";
 export {

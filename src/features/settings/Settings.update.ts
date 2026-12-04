@@ -41,6 +41,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     filenamePattern: DEFAULT_LOCAL_SETTINGS.filenamePattern,
     tempCacheBytes: 0,
     savedOutputsBytes: 0,
+    confirmClearCacheVisible: false,
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
     exportDirectoryUri: "documents/ukit",
@@ -101,6 +102,9 @@ export const updateSettings = SettingsDef.update(($, message) =>
       themeId === $.model.themeId ? $.model : $.evolve({ themeId }),
 
     AuthChanged: ({ authUser }) => $.evolve({ authUser }),
+
+    CacheMetricsUpdated: ({ tempCacheBytes }) =>
+      $.evolve({ tempCacheBytes }),
 
     LoadedSettings: ({
       themeId,
@@ -221,10 +225,18 @@ export const updateSettings = SettingsDef.update(($, message) =>
     ClickedRefreshStorage: () =>
       $.evolve({ errorMessage: null }).run(LoadSettingsCommand.make()),
 
+    RequestedClearCacheConfirm: () =>
+      $.evolve({ confirmClearCacheVisible: true }),
+
+    CancelledClearCacheConfirm: () =>
+      $.evolve({ confirmClearCacheVisible: false }),
+
     ClickedClearTempCache: () =>
-      $.evolve({ errorMessage: null, noticeMessage: null }).run(
-        ClearTempCacheCommand.make(),
-      ),
+      $.evolve({
+        confirmClearCacheVisible: false,
+        errorMessage: null,
+        noticeMessage: null,
+      }).run(ClearTempCacheCommand.make()),
 
     SucceededClearTempCache: ({ freedBytes }) =>
       $.evolve({

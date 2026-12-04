@@ -21,11 +21,26 @@ vi.mock("expo-haptics", () => ({
   notificationAsync: async () => {},
 }));
 
+vi.mock("expo-image-manipulator", () => ({
+  FlipType: { Horizontal: "horizontal", Vertical: "vertical" },
+  SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
+  ImageManipulator: { manipulate: vi.fn() },
+}));
+
+vi.mock("expo-print", () => ({
+  printToFileAsync: vi.fn(),
+}));
+
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: vi.fn(async () => "0".repeat(64)),
+}));
+
 let mockHistoryJson = JSON.stringify([
   {
     id: "h1",
-    name: "doc1.pdf",
-    uri: "file:///cache/doc1.pdf",
+    name: "zeta.pdf",
+    uri: "file:///cache/zeta.pdf",
     size: 1000,
     mimeType: "application/pdf",
     extension: "PDF",
@@ -34,9 +49,9 @@ let mockHistoryJson = JSON.stringify([
   },
   {
     id: "h2",
-    name: "doc2.pdf",
-    uri: "file:///cache/doc2.pdf",
-    size: 2000,
+    name: "alpha.pdf",
+    uri: "file:///cache/alpha.pdf",
+    size: 5000,
     mimeType: "application/pdf",
     extension: "PDF",
     actionId: "merge-pdf",
@@ -44,8 +59,8 @@ let mockHistoryJson = JSON.stringify([
   },
   {
     id: "h3",
-    name: "pic.jpg",
-    uri: "file:///cache/pic.jpg",
+    name: "beta.jpg",
+    uri: "file:///cache/beta.jpg",
     size: 3000,
     mimeType: "image/jpeg",
     extension: "JPG",
@@ -87,6 +102,22 @@ vi.mock("expo-sharing", () => ({
   shareAsync: async () => {},
 }));
 
+vi.mock("expo-auth-session", () => ({
+  makeRedirectUri: () => "ukit://auth",
+  AuthRequest: class {},
+  ResponseType: { Token: "token", Code: "code" },
+}));
+
+vi.mock("expo-web-browser", () => ({
+  maybeCompleteAuthSession: () => {},
+}));
+
+vi.mock("expo-secure-store", () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}));
+
 import {
   FileSystemService,
   type FileSystemServiceShape,
@@ -95,20 +126,28 @@ import {
   HistoryLive,
   HistoryService,
   historyEntriesAtom,
+  sortHistoryEntries,
 } from "../src/core/HistoryLayer";
 import {
   DeleteHistoryEntriesCommand,
+  DeleteHistoryEntryCommand,
   LoadHistoryCommand,
   ShareHistoryEntriesCommand,
 } from "../src/features/history/History.commands";
 import { HistoryMessage } from "../src/features/history/History.schema";
 import { HistoryComponent } from "../src/features/history/History.view";
+import {
+  ClearTempCacheCommand,
+  LoadSettingsCommand,
+} from "../src/features/settings/Settings.commands";
+import { SettingsMessage } from "../src/features/settings/Settings.schema";
+import { SettingsComponent } from "../src/features/settings/Settings.view";
 
 const SAMPLE_ENTRIES = [
   {
     id: "h1",
-    name: "doc1.pdf",
-    uri: "file:///cache/doc1.pdf",
+    name: "zeta.pdf",
+    uri: "file:///cache/zeta.pdf",
     size: 1000,
     mimeType: "application/pdf",
     extension: "PDF",
@@ -117,9 +156,9 @@ const SAMPLE_ENTRIES = [
   },
   {
     id: "h2",
-    name: "doc2.pdf",
-    uri: "file:///cache/doc2.pdf",
-    size: 2000,
+    name: "alpha.pdf",
+    uri: "file:///cache/alpha.pdf",
+    size: 5000,
     mimeType: "application/pdf",
     extension: "PDF",
     actionId: "merge-pdf",
@@ -127,8 +166,8 @@ const SAMPLE_ENTRIES = [
   },
   {
     id: "h3",
-    name: "pic.jpg",
-    uri: "file:///cache/pic.jpg",
+    name: "beta.jpg",
+    uri: "file:///cache/beta.jpg",
     size: 3000,
     mimeType: "image/jpeg",
     extension: "JPG",
@@ -137,8 +176,31 @@ const SAMPLE_ENTRIES = [
   },
 ];
 
-describe("History multi-select & morphing delete", () => {
-  it("handles selection mode, select all / deselect all, two-step confirm, share, and batch delete", () => {
+describe("History multi-select, grid/list, sort, & Yes/Cancel delete dialog", () => {
+  it("sorts entries deterministically across newest, oldest, name-asc, and size-desc", () => {
+    expect(sortHistoryEntries(SAMPLE_ENTRIES, "newest").map((e) => e.id)).toEqual([
+      "h3",
+      "h2",
+      "h1",
+    ]);
+    expect(sortHistoryEntries(SAMPLE_ENTRIES, "oldest").map((e) => e.id)).toEqual([
+      "h1",
+      "h2",
+      "h3",
+    ]);
+    expect(sortHistoryEntries(SAMPLE_ENTRIES, "name-asc").map((e) => e.id)).toEqual([
+      "h2",
+      "h3",
+      "h1",
+    ]);
+    expect(sortHistoryEntries(SAMPLE_ENTRIES, "size-desc").map((e) => e.id)).toEqual([
+      "h2",
+      "h3",
+      "h1",
+    ]);
+  });
+
+  it("handles viewMode, sort cycling, selection mode, and Yes/Cancel delete dialog", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(HistoryComponent, {});
 
@@ -146,15 +208,45 @@ describe("History multi-select & morphing delete", () => {
         LoadHistoryCommand,
         HistoryMessage.LoadedHistory({
           entries: SAMPLE_ENTRIES,
-          cacheSizeBytes: 6000,
+          cacheSizeBytes: 9000,
         }),
       );
 
-      // Single-row morphing delete confirm & cancel
-      s.send(HistoryMessage.RequestedConfirmDeleteEntry({ id: "h1" }));
-      expect(s.model.confirmingDeleteId).toBe("h1");
-      s.send(HistoryMessage.CancelledConfirmDeleteEntry());
-      expect(s.model.confirmingDeleteId).toBeNull();
+      // View mode toggle (list <-> grid)
+      expect(s.model.viewMode).toBe("list");
+      s.send(HistoryMessage.SetViewMode({ viewMode: "grid" }));
+      expect(s.model.viewMode).toBe("grid");
+
+      // Sort order cycling
+      expect(s.model.sortOrder).toBe("newest");
+      s.send(HistoryMessage.CycledSortOrder());
+      expect(s.model.sortOrder).toBe("oldest");
+      s.send(HistoryMessage.CycledSortOrder());
+      expect(s.model.sortOrder).toBe("name-asc");
+      s.send(HistoryMessage.CycledSortOrder());
+      expect(s.model.sortOrder).toBe("size-desc");
+
+      // Single-row Yes/Cancel dialog: Cancel & Yes
+      s.send(HistoryMessage.RequestedDeleteEntry({ id: "h1", name: "zeta.pdf" }));
+      expect(s.model.pendingDeleteTarget).toEqual({
+        kind: "single",
+        id: "h1",
+        name: "zeta.pdf",
+      });
+      s.send(HistoryMessage.CancelledDeleteDialog());
+      expect(s.model.pendingDeleteTarget).toBeNull();
+
+      s.send(HistoryMessage.RequestedDeleteEntry({ id: "h1", name: "zeta.pdf" }));
+      s.send(HistoryMessage.ConfirmedDeleteDialog())
+        .expectExact(DeleteHistoryEntryCommand)
+        .resolve(
+          DeleteHistoryEntryCommand,
+          HistoryMessage.SucceededDeleteEntry({
+            entries: SAMPLE_ENTRIES.slice(1),
+            cacheSizeBytes: 8000,
+          }),
+        );
+      expect(s.model.entries.map((e) => e.id)).toEqual(["h2", "h3"]);
 
       // Long-press enters selection mode with initialId
       s.send(HistoryMessage.EnteredSelectionMode({ initialId: "h2" }));
@@ -163,24 +255,13 @@ describe("History multi-select & morphing delete", () => {
 
       // Select all / deselect all
       s.send(HistoryMessage.ToggledSelectAll());
-      expect(s.model.selectedIds).toEqual(["h1", "h2", "h3"]);
+      expect(s.model.selectedIds).toEqual(["h2", "h3"]);
       s.send(HistoryMessage.ToggledSelectAll());
       expect(s.model.selectedIds).toEqual([]);
 
-      // Toggle two items and enter batch confirm
-      s.send(HistoryMessage.ToggledSelectEntry({ id: "h1" }));
-      s.send(HistoryMessage.ToggledSelectEntry({ id: "h3" }));
-      expect(s.model.selectedIds).toEqual(["h1", "h3"]);
-
-      s.send(HistoryMessage.RequestedConfirmBatchDelete());
-      expect(s.model.confirmingBatchDelete).toBe(true);
-
-      // Toggling selection auto-reverts batch confirm
+      // Toggle two items and share
       s.send(HistoryMessage.ToggledSelectEntry({ id: "h2" }));
-      expect(s.model.confirmingBatchDelete).toBe(false);
-      expect(s.model.selectedIds).toEqual(["h1", "h3", "h2"]);
-
-      // Share selected dispatches ShareHistoryEntriesCommand
+      s.send(HistoryMessage.ToggledSelectEntry({ id: "h3" }));
       s.send(HistoryMessage.ClickedShareSelected())
         .expectExact(ShareHistoryEntriesCommand)
         .resolve(
@@ -188,11 +269,14 @@ describe("History multi-select & morphing delete", () => {
           HistoryMessage.SucceededShareEntry(),
         );
 
-      // Confirm batch delete dispatches DeleteHistoryEntriesCommand & exits selection mode
-      s.send(HistoryMessage.RequestedConfirmBatchDelete());
-      expect(s.model.confirmingBatchDelete).toBe(true);
+      // Batch Yes/Cancel delete dialog
+      s.send(HistoryMessage.RequestedDeleteSelected());
+      expect(s.model.pendingDeleteTarget).toEqual({
+        kind: "batch",
+        count: 2,
+      });
 
-      s.send(HistoryMessage.ConfirmedBatchDelete())
+      s.send(HistoryMessage.ConfirmedDeleteDialog())
         .expectExact(DeleteHistoryEntriesCommand)
         .resolve(
           DeleteHistoryEntriesCommand,
@@ -204,8 +288,52 @@ describe("History multi-select & morphing delete", () => {
 
       expect(s.model.selectionMode).toBe(false);
       expect(s.model.selectedIds).toEqual([]);
-      expect(s.model.confirmingBatchDelete).toBe(false);
+      expect(s.model.pendingDeleteTarget).toBeNull();
       expect(s.model.entries).toEqual([]);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("handles Settings Temporary Cache confirmation dialog and live cache updates", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(SettingsComponent, {});
+      s.expectExact(LoadSettingsCommand).resolve(
+        LoadSettingsCommand,
+        SettingsMessage.LoadedSettings({
+          themeId: "charcoal",
+          authUser: null,
+          displayName: "Local Operator",
+          workspaceLabel: "On-Device Workspace",
+          defaultCompressQuality: 70,
+          defaultPdfPageSize: "A4",
+          autoDeleteTempAfterShare: false,
+          hapticsEnabled: true,
+          defaultMaxImageResolution: "original",
+          filenamePattern: "original",
+          tempCacheBytes: 2048,
+          savedOutputsBytes: 4096,
+          saveDirectoryUri: null,
+          saveDirectoryLabel: null,
+          exportDirectoryUri: "file:///docs/ukit",
+        }),
+      );
+
+      s.send(SettingsMessage.CacheMetricsUpdated({ tempCacheBytes: 12_345 }));
+      expect(s.model.tempCacheBytes).toBe(12_345);
+
+      s.send(SettingsMessage.RequestedClearCacheConfirm());
+      expect(s.model.confirmClearCacheVisible).toBe(true);
+      s.send(SettingsMessage.CancelledClearCacheConfirm());
+      expect(s.model.confirmClearCacheVisible).toBe(false);
+
+      s.send(SettingsMessage.RequestedClearCacheConfirm());
+      s.send(SettingsMessage.ClickedClearTempCache())
+        .expectExact(ClearTempCacheCommand)
+        .resolve(
+          ClearTempCacheCommand,
+          SettingsMessage.SucceededClearTempCache({ freedBytes: 12_345 }),
+        );
+      expect(s.model.confirmClearCacheVisible).toBe(false);
+      expect(s.model.tempCacheBytes).toBe(0);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
@@ -251,8 +379,8 @@ describe("History multi-select & morphing delete", () => {
     }).pipe(Effect.provide(layer), Effect.runPromise);
 
     expect(deletedUris).toEqual([
-      "file:///cache/doc1.pdf",
-      "file:///cache/pic.jpg",
+      "file:///cache/zeta.pdf",
+      "file:///cache/beta.jpg",
     ]);
     expect(remaining.map((e) => e.id)).toEqual(["h2"]);
     expect(JSON.parse(mockHistoryJson).map((e: { id: string }) => e.id)).toEqual(["h2"]);

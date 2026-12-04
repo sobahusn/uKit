@@ -41,6 +41,7 @@ export const SettingsModel = Schema.Struct({
   filenamePattern: FilenamePatternSchema,
   tempCacheBytes: Schema.Number,
   savedOutputsBytes: Schema.Number,
+  confirmClearCacheVisible: Schema.Boolean,
   saveDirectoryUri: Schema.NullOr(Schema.String),
   saveDirectoryLabel: Schema.NullOr(Schema.String),
   exportDirectoryUri: Schema.String,
@@ -55,6 +56,7 @@ export type SettingsModelType = typeof SettingsModel.Type;
 export const SettingsMessage = UiSchema.TaggedEnum({
   ThemeChanged: { themeId: ThemeIdSchema },
   AuthChanged: { authUser: Schema.NullOr(AuthUserSchema) },
+  CacheMetricsUpdated: { tempCacheBytes: Schema.Number },
   LoadedSettings: {
     themeId: ThemeIdSchema,
     authUser: Schema.NullOr(AuthUserSchema),
@@ -83,6 +85,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   ToggledHaptics: { checked: Schema.Boolean },
   ToggledSettingsSection: { section: SettingsExpandableSectionSchema },
   ClickedRefreshStorage: {},
+  RequestedClearCacheConfirm: {},
+  CancelledClearCacheConfirm: {},
   ClickedClearTempCache: {},
   SucceededClearTempCache: { freedBytes: Schema.Number },
   ClickedClearSavedOutputs: {},

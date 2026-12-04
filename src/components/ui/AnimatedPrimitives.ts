@@ -314,18 +314,17 @@ const backgroundConversionPillElement = Native.defineView(
   { viewName: "RCTView" },
 );
 
-const morphingDeleteButtonElement = Native.defineView(
+const confirmDeleteDialogElement = Native.defineView(
   () =>
     new Native.Element<
       never,
       never,
       {
-        requestConfirm: Record<string, never>;
-        confirmDelete: Record<string, never>;
-        cancelConfirm: Record<string, never>;
+        confirm: Record<string, never>;
+        cancel: Record<string, never>;
       },
-      "ukit-morphing-delete-button"
-    >("ukit-morphing-delete-button"),
+      "ukit-confirm-delete-dialog"
+    >("ukit-confirm-delete-dialog"),
   { viewName: "RCTView" },
 );
 
@@ -366,49 +365,43 @@ export function m3BackgroundConversionPill<Msg>(
     : base;
 }
 
-export function m3MorphingDeleteButton<Msg>(
+export function m3ConfirmDeleteDialog<Msg>(
   _h: Native.H<Msg>,
   options: {
-    readonly confirming: boolean;
-    readonly idleLabel: string;
-    readonly confirmLabel: string;
-    readonly compact?: boolean | undefined;
-    readonly iconOnlyIdle?: boolean | undefined;
-    readonly disabled?: boolean | undefined;
-    readonly accessibilityLabel?: string | undefined;
+    readonly visible: boolean;
+    readonly title: string;
+    readonly message: string;
+    readonly confirmLabel?: string | undefined;
+    readonly cancelLabel?: string | undefined;
     readonly theme?: AppTheme | undefined;
-    readonly onRequestConfirm: View.Handler<Msg, Record<string, never>>;
-    readonly onConfirmDelete: View.Handler<Msg, Record<string, never>>;
-    readonly onCancelConfirm: View.Handler<Msg, Record<string, never>>;
+    readonly onConfirm: View.Handler<Msg, Record<string, never>>;
+    readonly onCancel: View.Handler<Msg, Record<string, never>>;
   },
 ) {
   const theme = options.theme ?? THEMES.charcoal;
   return (
-    morphingDeleteButtonElement as Native.Element<
+    confirmDeleteDialogElement as Native.Element<
       Msg,
       never,
       {
-        requestConfirm: Record<string, never>;
-        confirmDelete: Record<string, never>;
-        cancelConfirm: Record<string, never>;
+        confirm: Record<string, never>;
+        cancel: Record<string, never>;
       },
-      "ukit-morphing-delete-button"
+      "ukit-confirm-delete-dialog"
     >
   )
-    .prop("confirming", options.confirming)
-    .prop("idleLabel", options.idleLabel)
-    .prop("confirmLabel", options.confirmLabel)
-    .prop("compact", options.compact ?? false)
-    .prop("iconOnlyIdle", options.iconOnlyIdle ?? false)
-    .prop("disabled", options.disabled ?? false)
-    .prop("accessibilityLabel", options.accessibilityLabel)
+    .prop("visible", options.visible)
+    .prop("title", options.title)
+    .prop("message", options.message)
+    .prop("confirmLabel", options.confirmLabel ?? "Yes")
+    .prop("cancelLabel", options.cancelLabel ?? "Cancel")
+    .prop("surfaceHighColor", theme.colors.bg.elevated)
+    .prop("outlineColor", theme.colors.border.subtle)
+    .prop("tonalColor", theme.colors.bg.tonal)
+    .prop("inkPrimaryColor", theme.colors.ink.primary)
+    .prop("inkSecondaryColor", theme.colors.ink.secondary)
     .prop("dangerColor", theme.colors.status.danger)
     .prop("dangerSoftColor", theme.colors.status.dangerSoft)
-    .prop("onDangerColor", "#FFFFFF")
-    .prop("surfaceColor", theme.colors.bg.elevated)
-    .prop("inkSecondaryColor", theme.colors.ink.secondary)
-    .prop("borderColor", theme.colors.border.subtle)
-    .on("requestConfirm", options.onRequestConfirm)
-    .on("confirmDelete", options.onConfirmDelete)
-    .on("cancelConfirm", options.onCancelConfirm);
+    .on("confirm", options.onConfirm)
+    .on("cancel", options.onCancel);
 }

@@ -4,8 +4,11 @@ import { Stream } from "effect";
 import {
   m3AnimatedSwitch,
   m3AnimatedThemeCard,
+  m3Button,
+  m3Card,
   m3Chip,
   m3Collapsible,
+  m3ConfirmDeleteDialog,
   m3ErrorBanner,
   m3SettingsDivider,
   m3SettingsGroup,
@@ -15,6 +18,10 @@ import {
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import {
+  cacheSizeUpdatesStream,
+  computeCacheUsageMetrics,
+} from "../../core/storage/cacheMetrics";
 import { DEFAULT_SAVE_DIRECTORY_LABEL } from "../../core/storage/saveLocation";
 import {
   getTheme,
@@ -54,6 +61,15 @@ const SettingsAuthSub = Subscription.make(
   ),
 );
 
+const SettingsCacheSub = Subscription.make(
+  "settings/cache",
+  cacheSizeUpdatesStream.pipe(
+    Stream.map((tempCacheBytes) =>
+      SettingsMessage.CacheMetricsUpdated({ tempCacheBytes }),
+    ),
+  ),
+);
+
 function formatResolutionLabel(mode: "original" | "2048" | "1080"): string {
   switch (mode) {
     case "2048":
@@ -79,10 +95,11 @@ function formatPatternLabel(pattern: "original" | "ukit" | "date"): string {
 export const SettingsComponent = SettingsDef.make({
   init: initSettings,
   update: updateSettings,
-  subscriptions: () => [SettingsThemeSub, SettingsAuthSub],
+  subscriptions: () => [SettingsThemeSub, SettingsAuthSub, SettingsCacheSub],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
+    const cacheMetrics = computeCacheUsageMetrics(model.tempCacheBytes);
     const isLoading = h.isRunning(LoadSettingsCommand);
     const isSaving =
       h.isRunning(SaveSettingsCommand) ||
@@ -531,10 +548,10 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                 ),
 
-                // 4. INTERACTION & STORAGE
+                // 4. STORAGE & CACHE
                 m3SettingsGroup(
                   h,
-                  { title: "Interaction & Storage", theme },
+                  { title: "Storage & Cache", theme },
                   m3SettingsRow(h, {
                     icon: "Smartphone",
                     title: "Haptic Feedback",
@@ -563,19 +580,86 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                   m3SettingsDivider(h, theme),
 
-                  m3SettingsRow(h, {
-                    icon: "HardDrive",
-                    title: "Temp Cache",
-                    subtitle: formatBytes(model.tempCacheBytes),
-                    theme,
-                    rightContent: m3Chip(h, {
-                      label: isClearingTemp ? "..." : "Clear",
-                      compact: true,
-                      disabled: isClearingTemp || isPurging,
-                      theme,
-                      onPress: SettingsMessage.ClickedClearTempCache(),
-                    }),
-                  }),
+                  h.view
+                    .style({ padding: 12 })
+                    .children(
+                      m3Card(
+                        h,
+                        {
+                          theme,
+                          tone: "elevated",
+                          radius: 18,
+                          padding: 14,
+                          style: { gap: 12 },
+                        },
+                        h.view
+                          .style({
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            backgroundColor: "transparent",
+                            borderWidth: 0,
+                            gap: 8,
+                          })
+                          .children(
+                            h.view
+                              .style({
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 8,
+                                backgroundColor: "transparent",
+                                borderWidth: 0,
+                              })
+                              .children(
+                                ukitIcon(h, {
+                                  name: "HardDrive",
+                                  size: 18,
+                                  color: theme.colors.accent.primary,
+                                }),
+                                h.text
+                                  .style({ ...typo.tileLabel })
+                                  .children("Temporary Cache"),
+                              ),
+                            h.text
+                              .style({
+                                ...typo.monoMeta,
+                                color: theme.colors.accent.primary,
+                                fontWeight: "700",
+                              })
+                              .children(cacheMetrics.summaryLabel),
+                          ),
+                        h.view
+                          .style({
+                            width: "100%",
+                            height: 8,
+                            borderRadius: layout.radiusPill,
+                            backgroundColor: theme.colors.bg.canvas,
+                            overflow: "hidden",
+                          })
+                          .children(
+                            cacheMetrics.barPercent > 0
+                              ? h.view.style({
+                                  width: `${cacheMetrics.barPercent}%`,
+                                  height: "100%",
+                                  borderRadius: layout.radiusPill,
+                                  backgroundColor: theme.colors.accent.primary,
+                                })
+                              : null,
+                          ),
+                        m3Button(h, {
+                          label: isClearingTemp ? "Clearing..." : "Clear Cache",
+                          variant: "danger",
+                          icon: "Trash2",
+                          fullWidth: true,
+                          disabled:
+                            isClearingTemp ||
+                            isPurging ||
+                            model.tempCacheBytes === 0,
+                          theme,
+                          onPress: SettingsMessage.RequestedClearCacheConfirm(),
+                        }),
+                      ),
+                    ),
                   m3SettingsDivider(h, theme),
 
                   m3SettingsRow(h, {
@@ -616,6 +700,17 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                 ),
               ),
+
+            m3ConfirmDeleteDialog(h, {
+              visible: model.confirmClearCacheVisible,
+              title: "Clear Temporary Cache?",
+              message: "This action cannot be undone.",
+              confirmLabel: "Yes",
+              cancelLabel: "Cancel",
+              theme,
+              onConfirm: SettingsMessage.ClickedClearTempCache(),
+              onCancel: SettingsMessage.CancelledClearCacheConfirm(),
+            }),
           ),
       );
   },
