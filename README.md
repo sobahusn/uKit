@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="uKit Mobile Logo" width="96" height="96" />
+<img src="assets/splash-icon.png" alt="uKit Mobile Logo" width="96" height="96" />
 
 # uKit
 
@@ -70,7 +70,7 @@ Built-in cryptographic and visual privacy tools that work completely offline:
 
 ### Security & APK Verification
 
-Because `uKit-Mobile-v1.1.0.apk` is signed and distributed directly via GitHub Releases rather than the Google Play Store, Android's Google Play Protect may show an *"App isn't recognized"* prompt during sideloading. After verifying the APK checksum below, tap **`More details`** → **`Install anyway`**.
+Because `uKit-Mobile-v1.1.0.apk` is signed and distributed directly via GitHub Releases rather than the Google Play Store, Android's Google Play Protect may show an _"App isn't recognized"_ prompt during sideloading. After verifying the APK checksum below, tap **`More details`** → **`Install anyway`**.
 
 ```bash
 sha256sum uKit-Mobile-v1.1.0.apk
