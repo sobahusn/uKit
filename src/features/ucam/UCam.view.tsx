@@ -12,6 +12,7 @@ import {
 } from "../../components/ui";
 import { resolveOutputFileName } from "../../core/FileSystemLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import { DEFAULT_SAVE_DIRECTORY_LABEL } from "../../core/storage/saveLocation";
 import { getTheme, layout, makeTypography } from "../../theme/themes";
 import { formatBytes } from "../../utils/formatters";
 import {
@@ -70,7 +71,8 @@ export const UCamComponent = UCamDef.make({
       "ukit-scan.pdf",
       "pdf",
     );
-    const activeSaveLabel = model.saveDirectoryLabel ?? "Default Downloads";
+    const activeSaveLabel =
+      model.saveDirectoryLabel ?? DEFAULT_SAVE_DIRECTORY_LABEL;
 
     return SafeArea(h)
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })

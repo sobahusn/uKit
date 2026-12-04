@@ -43,7 +43,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     savedOutputsBytes: 0,
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
-    exportDirectoryUri: "documents/ukit-exports",
+    exportDirectoryUri: "documents/ukit",
     expandedSection: null,
     savedRevision: 0,
     errorMessage: null,
@@ -97,7 +97,8 @@ export const initSettings = SettingsDef.init(($) =>
 
 export const updateSettings = SettingsDef.update(($, message) =>
   SettingsMessage.match(message, {
-    ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
+    ThemeChanged: ({ themeId }) =>
+      themeId === $.model.themeId ? $.model : $.evolve({ themeId }),
 
     AuthChanged: ({ authUser }) => $.evolve({ authUser }),
 
@@ -139,6 +140,9 @@ export const updateSettings = SettingsDef.update(($, message) =>
       }),
 
     SelectedTheme: ({ themeId }) => {
+      if (themeId === $.model.themeId) {
+        return $.model;
+      }
       publishThemeId(themeId);
       return $.evolve({
         themeId,

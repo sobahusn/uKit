@@ -281,12 +281,12 @@ describe("EnginesLayer helpers", () => {
       "ukit-merged.pdf",
     );
 
-    expect(formatSaveDirectoryLabel(null)).toBe("Default Downloads");
+    expect(formatSaveDirectoryLabel(null)).toBe("Downloads/ukit");
     expect(
       formatSaveDirectoryLabel(
         "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FuKit",
       ),
-    ).toBe("Download/uKit");
+    ).toBe("Downloads/uKit");
   });
 
   it("computes portrait A4 crop rectangles for UCam document framing", () => {

@@ -15,6 +15,7 @@ import {
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import { DEFAULT_SAVE_DIRECTORY_LABEL } from "../../core/storage/saveLocation";
 import {
   getTheme,
   layout,
@@ -504,24 +505,29 @@ export const SettingsComponent = SettingsDef.make({
 
                   m3SettingsRow(h, {
                     icon: "FolderOpen",
-                    title: "Default Save Location",
-                    valueLabel: model.saveDirectoryLabel ?? "Default Downloads",
-                    showChevron: true,
+                    title: "Save Location",
+                    valueLabel:
+                      model.saveDirectoryLabel ?? DEFAULT_SAVE_DIRECTORY_LABEL,
                     disabled:
                       h.isRunning(PickSaveDirectoryCommand) ||
                       h.isRunning(ResetSaveDirectoryCommand),
                     theme,
                     onPress: SettingsMessage.ClickedPickSaveDirectory(),
-                    rightContent:
-                      model.saveDirectoryUri !== null
-                        ? m3Chip(h, {
-                            label: "Reset",
-                            compact: true,
-                            theme,
-                            onPress:
-                              SettingsMessage.ClickedResetSaveDirectory(),
-                          })
-                        : undefined,
+                  }),
+                  m3SettingsInlineOptions(h, {
+                    theme,
+                    items: [
+                      {
+                        label: "Change Folder",
+                        active: false,
+                        onPress: SettingsMessage.ClickedPickSaveDirectory(),
+                      },
+                      {
+                        label: "Reset Default",
+                        active: model.saveDirectoryUri === null,
+                        onPress: SettingsMessage.ClickedResetSaveDirectory(),
+                      },
+                    ],
                   }),
                 ),
 

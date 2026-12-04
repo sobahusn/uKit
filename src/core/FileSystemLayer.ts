@@ -10,6 +10,12 @@ import {
   refreshTempCacheMetrics,
 } from "./storage/cacheMetrics";
 import {
+  ANDROID_PUBLIC_DOWNLOAD_INITIAL_URI,
+  DEFAULT_EXPORT_SUBDIR,
+  ensureSafUkitSubdirectory,
+  formatSaveDirectoryLabel,
+} from "./storage/saveLocation";
+import {
   sanitizeAsciiFileName,
   splitFileNameAndExtension,
 } from "../utils/pathSanitizer";
@@ -104,7 +110,7 @@ export class FileSystemService extends Context.Service<
 >()("@ukit/core/FileSystemService") {}
 
 const WORK_DIR_NAME = "ukit";
-const EXPORT_DIR_NAME = "ukit-exports";
+const EXPORT_DIR_NAME = DEFAULT_EXPORT_SUBDIR;
 
 const BASE64_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -468,36 +474,7 @@ export function resolveOutputFileName(
   return `${sanitizedCustom}.${expectedExt}`;
 }
 
-/**
- * Formats an Android SAF or local file URI into a concise display label.
- */
-export function formatSaveDirectoryLabel(
-  dirUri: string | null | undefined,
-): string {
-  if (!dirUri || dirUri.trim().length === 0) {
-    return "Default Downloads";
-  }
-  let decoded = dirUri;
-  try {
-    decoded = decodeURIComponent(dirUri);
-  } catch {
-    // use raw URI
-  }
-
-  const treeMarker = "/tree/";
-  const treeIdx = decoded.indexOf(treeMarker);
-  if (treeIdx >= 0) {
-    const rawTree = decoded.slice(treeIdx + treeMarker.length);
-    const cleaned = rawTree.replace(/^primary:/i, "").replace(/\/+$/, "");
-    if (cleaned.length > 0) {
-      return cleaned;
-    }
-  }
-
-  const stripped = decoded.replace(/\/+$/, "");
-  const lastSegment = stripped.split("/").pop() ?? "";
-  return lastSegment.length > 0 ? lastSegment : "Custom Folder";
-}
+export { formatSaveDirectoryLabel };
 
 function getWorkDirectory(): Directory {
   return new Directory(Paths.cache, WORK_DIR_NAME);
@@ -699,13 +676,19 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
       try: async (): Promise<PickedDirectoryResult | null> => {
         if (Platform.OS === "android") {
           const permission =
-            await FileSystemLegacy.StorageAccessFramework.requestDirectoryPermissionsAsync();
+            await FileSystemLegacy.StorageAccessFramework.requestDirectoryPermissionsAsync(
+              ANDROID_PUBLIC_DOWNLOAD_INITIAL_URI,
+            );
           if (!permission.granted) {
             return null;
           }
+          const resolvedUri = await ensureSafUkitSubdirectory(
+            permission.directoryUri,
+            FileSystemLegacy.StorageAccessFramework,
+          );
           return {
-            uri: permission.directoryUri,
-            label: formatSaveDirectoryLabel(permission.directoryUri),
+            uri: resolvedUri,
+            label: formatSaveDirectoryLabel(resolvedUri),
           };
         }
 
@@ -771,6 +754,10 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
         if (targetDirUri && targetDirUri.startsWith("content://")) {
           return yield* Effect.tryPromise({
             try: async (): Promise<SavedFileResult> => {
+              const resolvedDirUri = await ensureSafUkitSubdirectory(
+                targetDirUri,
+                FileSystemLegacy.StorageAccessFramework,
+              );
               const bytes = await readBytesResilient(sourceUri);
               const { stem } = splitFileNameAndExtension(resolvedName);
               const resolvedMime =
@@ -778,7 +765,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
                 detectFileType({ name: resolvedName }).mimeType;
               const safFileUri =
                 await FileSystemLegacy.StorageAccessFramework.createFileAsync(
-                  targetDirUri,
+                  resolvedDirUri,
                   stem || "ukit-output",
                   resolvedMime,
                 );
@@ -803,7 +790,7 @@ export const FileSystemLive: Layer.Layer<FileSystemService> = Layer.succeed(
           });
         }
 
-        // Custom file:// directory URI or default app Documents/ukit-exports
+        // Custom file:// directory URI or default app Documents/ukit
         const exportDir = targetDirUri
           ? new Directory(targetDirUri)
           : yield* ensureDirectoryExists(

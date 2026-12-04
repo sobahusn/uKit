@@ -40,6 +40,7 @@ import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
   resolveMaxDimensionPixels,
+  resolveTargetSaveDirectory,
   SettingsService,
 } from "../../core/SettingsLayer";
 import { formatCauseMessage } from "../../utils/formatters";
@@ -865,11 +866,15 @@ export class SaveOutputCommand extends Command.Service<SaveOutputCommand>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const fs = yield* FileSystemService;
+      const settings = yield* SettingsService;
       return ({ id, uri, name, mimeType, targetDirUri }) =>
         Effect.sync(() => {
           setDownloadButtonState(id, { status: "downloading", progress: 0 });
         }).pipe(
-          Effect.andThen(fs.saveToDevice(uri, name, targetDirUri, mimeType)),
+          Effect.andThen(resolveTargetSaveDirectory(fs, settings, targetDirUri)),
+          Effect.andThen((target) =>
+            fs.saveToDevice(uri, name, target.uri, mimeType),
+          ),
           Effect.match({
             onSuccess: (saved) => {
               setDownloadButtonState(id, { status: "completed", progress: 1 });

@@ -754,7 +754,7 @@ function ThemedTextInputView({
   );
 }
 
-function AnimatedThemeCardView({
+const AnimatedThemeCardView = React.memo(function AnimatedThemeCardView({
   selected,
   style,
   accessibilityLabel,
@@ -767,40 +767,27 @@ function AnimatedThemeCardView({
   readonly onPress?: (() => void) | undefined;
   readonly children: React.ReactNode;
 }) {
-  const animatedTheme = useAnimatedTheme();
-  const scale = useSharedValue(selected ? 1.02 : 1);
-
-  useEffect(() => {
-    scale.set(withSpring(selected ? 1.02 : 1, CONTROL_SPRING));
-  }, [selected, scale]);
-
-  const cardAnimStyle = useAnimatedStyle(() => {
-    const out: Record<string, unknown> = {
-      transform: [{ scale: scale.get() }],
-    };
-    if (animatedTheme) {
-      out.borderColor = selected
-        ? animatedTheme.colors.borderFocus.get()
-        : animatedTheme.colors.borderSubtle.get();
-    }
-    return out;
-  });
-
   return (
-    <AnimatedPressable
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       onPress={() => {
+        if (selected) {
+          return;
+        }
         void triggerLightHaptic();
         onPress?.();
       }}
-      style={[style as ViewStyle, cardAnimStyle]}
+      style={[
+        style as ViewStyle,
+        selected ? { transform: [{ scale: 1.02 }] } : undefined,
+      ]}
     >
       {children}
-    </AnimatedPressable>
+    </Pressable>
   );
-}
+});
 
 function AnimatedSwitchView({
   checked,

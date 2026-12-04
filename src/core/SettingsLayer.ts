@@ -1,7 +1,13 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
 import { File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
 import { THEME_IDS, type ThemeId } from "../theme/themes";
-import { FileSystemError, FileSystemService } from "./FileSystemLayer";
+import {
+  FileSystemError,
+  FileSystemService,
+  type FileSystemServiceShape,
+} from "./FileSystemLayer";
+import { DEFAULT_SAVE_DIRECTORY_LABEL } from "./storage/saveLocation";
 
 export type DefaultPdfPageSize = "Fit" | "A4" | "Letter";
 export type DefaultMaxImageResolution = "original" | "2048" | "1080";
@@ -233,7 +239,8 @@ export const SettingsLive: Layer.Layer<
   Effect.gen(function* () {
     const fs = yield* FileSystemService;
 
-    const loadSettings: Effect.Effect<LocalSettings, FileSystemError> =
+    // Read settings from disk without publishing to live listeners (prevents stale disk bounce)
+    const readSettingsFromDisk: Effect.Effect<LocalSettings, FileSystemError> =
       Effect.gen(function* () {
         const uri = getSettingsFileUri();
         const exists = yield* Effect.try({
@@ -247,21 +254,22 @@ export const SettingsLive: Layer.Layer<
             }),
         });
         if (!exists) {
-          publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
-          publishHapticsEnabled(DEFAULT_LOCAL_SETTINGS.hapticsEnabled);
           return DEFAULT_LOCAL_SETTINGS;
         }
         const rawText = yield* fs.readText(uri);
         try {
-          const parsed = normalizeSettings(JSON.parse(rawText));
-          publishThemeId(parsed.themeId);
-          publishHapticsEnabled(parsed.hapticsEnabled);
-          return parsed;
+          return normalizeSettings(JSON.parse(rawText));
         } catch {
-          publishThemeId(DEFAULT_LOCAL_SETTINGS.themeId);
-          publishHapticsEnabled(DEFAULT_LOCAL_SETTINGS.hapticsEnabled);
           return DEFAULT_LOCAL_SETTINGS;
         }
+      });
+
+    const loadSettings: Effect.Effect<LocalSettings, FileSystemError> =
+      Effect.gen(function* () {
+        const parsed = yield* readSettingsFromDisk;
+        publishThemeId(parsed.themeId);
+        publishHapticsEnabled(parsed.hapticsEnabled);
+        return parsed;
       });
 
     const saveSettings = (next: LocalSettings) =>
@@ -278,18 +286,21 @@ export const SettingsLive: Layer.Layer<
       saveSettings,
       setTheme: (themeId) =>
         Effect.gen(function* () {
+          // Apply synchronously in memory first; never re-hydrate stale disk state back into activeThemeId
           publishThemeId(themeId);
-          const current = yield* loadSettings.pipe(
+          const current = yield* readSettingsFromDisk.pipe(
             Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
           );
-          return yield* saveSettings({
+          const updated = normalizeSettings({
             ...current,
             themeId,
           });
+          yield* fs.writeText(getSettingsFileUri(), JSON.stringify(updated));
+          return updated;
         }),
       setSaveDirectory: (saveDirectoryUri, saveDirectoryLabel) =>
         Effect.gen(function* () {
-          const current = yield* loadSettings.pipe(
+          const current = yield* readSettingsFromDisk.pipe(
             Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
           );
           return yield* saveSettings({
@@ -299,14 +310,65 @@ export const SettingsLive: Layer.Layer<
           });
         }),
       getExportDirectoryUri: Effect.gen(function* () {
-        const current = yield* loadSettings.pipe(
+        const current = yield* readSettingsFromDisk.pipe(
           Effect.catch(() => Effect.succeed(DEFAULT_LOCAL_SETTINGS)),
         );
         return (
           current.saveDirectoryUri ??
-          new File(Paths.document, "ukit-exports").uri
+          new File(Paths.document, "ukit").uri
         );
       }),
     };
   }),
 );
+
+/**
+ * Resolves the target save directory for export operations.
+ * Reuses a persisted SAF directory URI when present; on Android without a granted URI,
+ * prompts once for `Downloads` (creating/resolving `Downloads/ukit`) and persists it,
+ * falling back cleanly to `FileSystem.documentDirectory + "ukit/"` if unavailable.
+ */
+export function resolveTargetSaveDirectory(
+  fs: FileSystemServiceShape,
+  settings: SettingsServiceShape,
+  explicitTargetDirUri?: string | null | undefined,
+): Effect.Effect<{ readonly uri: string | null; readonly label: string }, never> {
+  return Effect.gen(function* () {
+    if (explicitTargetDirUri && explicitTargetDirUri.trim().length > 0) {
+      return {
+        uri: explicitTargetDirUri,
+        label: DEFAULT_SAVE_DIRECTORY_LABEL,
+      };
+    }
+
+    const prefs = yield* settings.loadSettings.pipe(
+      Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
+    );
+    if (prefs.saveDirectoryUri && prefs.saveDirectoryUri.trim().length > 0) {
+      return {
+        uri: prefs.saveDirectoryUri,
+        label: prefs.saveDirectoryLabel ?? DEFAULT_SAVE_DIRECTORY_LABEL,
+      };
+    }
+
+    if (Platform.OS === "android") {
+      const picked = yield* fs.pickDownloadDirectory.pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      if (picked !== null) {
+        yield* settings
+          .setSaveDirectory(picked.uri, picked.label)
+          .pipe(Effect.ignore);
+        return {
+          uri: picked.uri,
+          label: picked.label,
+        };
+      }
+    }
+
+    return {
+      uri: null,
+      label: DEFAULT_SAVE_DIRECTORY_LABEL,
+    };
+  });
+}

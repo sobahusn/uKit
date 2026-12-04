@@ -14,6 +14,7 @@ import { refreshTempCacheMetrics } from "../../core/storage/cacheMetrics";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
+  resolveTargetSaveDirectory,
   SettingsService,
 } from "../../core/SettingsLayer";
 import { publishWorkspaceHandoff } from "../../core/WorkspaceHandoff";
@@ -281,6 +282,7 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
       const engines = yield* EnginesService;
       const fs = yield* FileSystemService;
       const history = yield* HistoryService;
+      const settings = yield* SettingsService;
 
       return ({ pages, pdfPageSize, outputFileName, saveDirectoryUri }) =>
         Effect.gen(function* () {
@@ -299,10 +301,15 @@ export class ExportScannedPdfCommand extends Command.Service<ExportScannedPdfCom
               outputName: finalName,
             },
           );
+          const target = yield* resolveTargetSaveDirectory(
+            fs,
+            settings,
+            saveDirectoryUri,
+          );
           const saved = yield* fs.saveToDevice(
             out.uri,
             finalName,
-            saveDirectoryUri,
+            target.uri,
             "application/pdf",
             "pdf",
           );

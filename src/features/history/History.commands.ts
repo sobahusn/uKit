@@ -4,7 +4,7 @@ import { setDownloadButtonState } from "../../components/ui/AnimatedDownloadButt
 import { FileSystemService } from "../../core/FileSystemLayer";
 import { HistoryService } from "../../core/HistoryLayer";
 import {
-  DEFAULT_LOCAL_SETTINGS,
+  resolveTargetSaveDirectory,
   SettingsService,
 } from "../../core/SettingsLayer";
 import { HistoryMessage } from "./History.schema";
@@ -113,17 +113,15 @@ export class SaveHistoryEntryCommand extends Command.Service<SaveHistoryEntryCom
             status: "downloading",
             progress: 0.45,
           });
-          const prefs = yield* settings.loadSettings.pipe(
-            Effect.orElseSucceed(() => DEFAULT_LOCAL_SETTINGS),
-          );
-          yield* fs.saveToDevice(uri, name, prefs.saveDirectoryUri, mimeType);
+          const target = yield* resolveTargetSaveDirectory(fs, settings);
+          yield* fs.saveToDevice(uri, name, target.uri, mimeType);
           setDownloadButtonState(`history:${id}`, {
             status: "completed",
             progress: 1,
           });
           return HistoryMessage.SucceededSaveEntry({
             id,
-            savedLabel: prefs.saveDirectoryLabel,
+            savedLabel: target.label,
           });
         }).pipe(
           Effect.catch((error) => {
