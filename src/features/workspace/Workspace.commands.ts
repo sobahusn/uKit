@@ -36,6 +36,7 @@ import {
   resetWorkspaceProgress,
 } from "../../core/ProgressBus";
 import { refreshTempCacheMetrics } from "../../core/storage/cacheMetrics";
+import { recordSuccessfulConversion } from "../../core/storage/supportMilestone";
 import { type PickedFile, PickerService } from "../../core/PickerLayer";
 import {
   DEFAULT_LOCAL_SETTINGS,
@@ -786,6 +787,7 @@ export class ProcessFilesCommand extends Command.Service<ProcessFilesCommand>()(
 
           yield* Effect.sync(() => {
             refreshTempCacheMetrics();
+            recordSuccessfulConversion();
             void triggerSuccessHaptic();
           });
 

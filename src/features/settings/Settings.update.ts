@@ -1,7 +1,12 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
+import * as Linking from "expo-linking";
 import { getCurrentAuthSession } from "../../core/AuthLayer";
 import { replayOnboarding } from "../../core/OnboardingStore";
+import {
+  getGuestProfileState,
+  openAvatarPicker,
+} from "../../core/storage/guestProfile";
 import {
   DEFAULT_LOCAL_SETTINGS,
   getCurrentThemeId,
@@ -42,6 +47,7 @@ function makeInitialSettingsModel(): SettingsModelType {
     filenamePattern: DEFAULT_LOCAL_SETTINGS.filenamePattern,
     tempCacheBytes: 0,
     savedOutputsBytes: 0,
+    guestDisplayName: getGuestProfileState().displayName,
     confirmClearCacheVisible: false,
     saveDirectoryUri: DEFAULT_LOCAL_SETTINGS.saveDirectoryUri,
     saveDirectoryLabel: DEFAULT_LOCAL_SETTINGS.saveDirectoryLabel,
@@ -103,6 +109,9 @@ export const updateSettings = SettingsDef.update(($, message) =>
       themeId === $.model.themeId ? $.model : $.evolve({ themeId }),
 
     AuthChanged: ({ authUser }) => $.evolve({ authUser }),
+
+    GuestProfileChanged: ({ displayName }) =>
+      $.evolve({ guestDisplayName: displayName }),
 
     CacheMetricsUpdated: ({ tempCacheBytes }) =>
       $.evolve({ tempCacheBytes }),
@@ -345,6 +354,16 @@ export const updateSettings = SettingsDef.update(($, message) =>
 
     ClickedReplayWelcome: () => {
       replayOnboarding();
+      return $.model;
+    },
+
+    ClickedEditProfile: () => {
+      openAvatarPicker();
+      return $.model;
+    },
+
+    ClickedOpenSupportUrl: ({ url }) => {
+      void Linking.openURL(url).catch(() => {});
       return $.model;
     },
 

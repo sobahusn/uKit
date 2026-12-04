@@ -17,6 +17,7 @@ export {
   m3ConfirmDeleteDialog,
   m3ImageCropper,
   m3PreviewViewer,
+  ukitGuestAvatar,
 } from "./AnimatedPrimitives";
 export {
   type ButtonVariant,

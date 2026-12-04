@@ -118,6 +118,14 @@ vi.mock("expo-secure-store", () => ({
   deleteItemAsync: async () => {},
 }));
 
+vi.mock("expo-linking", () => ({
+  openURL: vi.fn(async () => true),
+}));
+
+vi.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
+}));
+
 import {
   FileSystemService,
   type FileSystemServiceShape,

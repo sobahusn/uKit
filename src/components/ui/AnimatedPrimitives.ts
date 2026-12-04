@@ -328,6 +328,14 @@ const confirmDeleteDialogElement = Native.defineView(
   { viewName: "RCTView" },
 );
 
+const guestAvatarElement = Native.defineView(
+  () =>
+    new Native.Element<never, never, Record<string, never>, "ukit-guest-avatar">(
+      "ukit-guest-avatar",
+    ),
+  { viewName: "RCTView" },
+);
+
 export function m3BackgroundConversionPill<Msg>(
   _h: Native.H<Msg>,
   options: {
@@ -404,4 +412,24 @@ export function m3ConfirmDeleteDialog<Msg>(
     .prop("dangerSoftColor", theme.colors.status.dangerSoft)
     .on("confirm", options.onConfirm)
     .on("cancel", options.onCancel);
+}
+
+export function ukitGuestAvatar<Msg>(
+  _h: Native.H<Msg>,
+  options?: {
+    readonly size?: number | undefined;
+    readonly theme?: AppTheme | undefined;
+  },
+) {
+  const theme = options?.theme ?? THEMES.charcoal;
+  return (
+    guestAvatarElement as Native.Element<
+      Msg,
+      never,
+      Record<string, never>,
+      "ukit-guest-avatar"
+    >
+  )
+    .prop("size", options?.size ?? 36)
+    .prop("themeId", theme.id);
 }

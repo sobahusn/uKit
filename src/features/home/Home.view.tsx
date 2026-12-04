@@ -6,11 +6,12 @@ import {
   m3Chip,
   m3ErrorBanner,
   type UkitIconName,
+  ukitGuestAvatar,
   ukitIcon,
-  ukitImage,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
 import { themeChangesStream } from "../../core/SettingsLayer";
+import { guestProfileUpdatesStream } from "../../core/storage/guestProfile";
 import { workspaceHandoffStream } from "../../core/WorkspaceHandoff";
 import {
   type AppTheme,
@@ -274,6 +275,15 @@ const HomeAuthSub = Subscription.make(
   ),
 );
 
+const HomeGuestProfileSub = Subscription.make(
+  "home/guestProfile",
+  guestProfileUpdatesStream.pipe(
+    Stream.map((profile) =>
+      HomeMessage.GuestProfileChanged({ displayName: profile.displayName }),
+    ),
+  ),
+);
+
 const HomeWorkspaceHandoffSub = Subscription.make(
   "home/workspaceHandoff",
   workspaceHandoffStream.pipe(
@@ -398,7 +408,12 @@ function renderToolRows(
 export const HomeComponent = HomeDef.make({
   init: initHome,
   update: updateHome,
-  subscriptions: () => [HomeThemeSub, HomeAuthSub, HomeWorkspaceHandoffSub],
+  subscriptions: () => [
+    HomeThemeSub,
+    HomeAuthSub,
+    HomeGuestProfileSub,
+    HomeWorkspaceHandoffSub,
+  ],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
@@ -412,10 +427,7 @@ export const HomeComponent = HomeDef.make({
         ? TOOL_CATALOG
         : TOOL_CATALOG.filter((item) => item.category === model.activeCategory);
 
-    const firstName =
-      model.authUser !== null
-        ? (model.authUser.displayName.split(" ")[0] ?? model.authUser.displayName)
-        : "Guest";
+    const displayName = model.guestDisplayName || "Guest";
 
     return SafeArea(h)
       .prop("edges", ["top", "left", "right"])
@@ -442,7 +454,7 @@ export const HomeComponent = HomeDef.make({
                 h.view
                   .style({
                     minHeight: 38,
-                    paddingLeft: model.authUser?.avatarUrl ? 6 : 10,
+                    paddingLeft: 6,
                     paddingRight: 12,
                     paddingVertical: 5,
                     borderRadius: layout.radiusPill,
@@ -456,27 +468,11 @@ export const HomeComponent = HomeDef.make({
                   .prop("role", "button")
                   .prop(
                     "accessibilityLabel",
-                    model.authUser !== null
-                      ? `Profile: ${model.authUser.displayName}. Open Settings`
-                      : "Guest profile. Open Settings",
+                    `Profile: ${displayName}. Open Settings`,
                   )
                   .on("press", HomeMessage.ClickedProfileChip())
                   .children(
-                    model.authUser?.avatarUrl
-                      ? ukitImage(h, {
-                          uri: model.authUser.avatarUrl,
-                          width: 24,
-                          height: 24,
-                          borderRadius: 12,
-                        })
-                      : ukitIcon(h, {
-                          name: "User",
-                          size: 16,
-                          color:
-                            model.authUser !== null
-                              ? theme.colors.accent.primary
-                              : theme.colors.ink.secondary,
-                        }),
+                    ukitGuestAvatar(h, { size: 26, theme }),
                     h.text
                       .style({
                         ...typo.bodyMuted,
@@ -485,7 +481,7 @@ export const HomeComponent = HomeDef.make({
                         maxWidth: 112,
                       })
                       .prop("numberOfLines", 1)
-                      .children(firstName),
+                      .children(displayName),
                   ),
               ),
 

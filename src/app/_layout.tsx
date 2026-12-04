@@ -12,6 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppLoadingScreen } from "../components/ui/AppLoadingScreen";
+import { SupportMilestoneModal } from "../components/ui/SupportMilestoneModal";
 import {
   EffectUiProvider,
   useActiveTheme,
@@ -26,7 +27,15 @@ import {
 } from "../core/OnboardingStore";
 import { SettingsService } from "../core/SettingsLayer";
 import { PdfJsWebViewHost } from "../core/pdf/PdfJsWebViewHost";
+import { hydrateGuestProfile } from "../core/storage/guestProfile";
+import {
+  dismissSupportMilestoneModal,
+  getSupportMilestoneState,
+  hydrateSupportMilestones,
+  subscribeSupportMilestoneState,
+} from "../core/storage/supportMilestone";
 import { WelcomeScreen } from "../features/onboarding/WelcomeScreen";
+import { AvatarPickerModal } from "../features/profile/GuestAvatarView";
 import {
   AnimatedThemeProvider,
   useAnimatedTheme,
@@ -44,11 +53,18 @@ function ThemedRootShell() {
     getOnboardingState,
     getOnboardingState,
   );
+  const milestone = useSyncExternalStore(
+    subscribeSupportMilestoneState,
+    getSupportMilestoneState,
+    getSupportMilestoneState,
+  );
 
   ensureAppBootHydrated(
     () =>
       runtime.runPromise(
         Effect.gen(function* () {
+          hydrateSupportMilestones();
+          hydrateGuestProfile();
           const settings = yield* SettingsService;
           yield* settings.loadSettings;
         }).pipe(Effect.ignore),
@@ -104,6 +120,13 @@ function ThemedRootShell() {
           </Stack>
         </Animated.View>
       )}
+      <SupportMilestoneModal
+        visible={milestone.modalVisible}
+        count={milestone.modalCount}
+        theme={theme}
+        onDismiss={dismissSupportMilestoneModal}
+      />
+      <AvatarPickerModal theme={theme} />
     </Animated.View>
   );
 }

@@ -14,6 +14,7 @@ import {
   m3SettingsGroup,
   m3SettingsInlineOptions,
   m3SettingsRow,
+  ukitGuestAvatar,
   ukitIcon,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
@@ -22,7 +23,12 @@ import {
   cacheSizeUpdatesStream,
   computeCacheUsageMetrics,
 } from "../../core/storage/cacheMetrics";
+import { guestProfileUpdatesStream } from "../../core/storage/guestProfile";
 import { DEFAULT_SAVE_DIRECTORY_LABEL } from "../../core/storage/saveLocation";
+import {
+  SOCIABUZZ_SUPPORT_URL,
+  TRAKTEER_SUPPORT_URL,
+} from "../../core/storage/supportMilestone";
 import {
   getTheme,
   layout,
@@ -40,9 +46,6 @@ import {
   ResetSaveDirectoryCommand,
   SaveSettingsCommand,
   SetThemeCommand,
-  SignInGithubCommand,
-  SignInGoogleCommand,
-  SignOutCommand,
 } from "./Settings.commands";
 import { SettingsMessage } from "./Settings.schema";
 import { initSettings, SettingsDef, updateSettings } from "./Settings.update";
@@ -66,6 +69,15 @@ const SettingsCacheSub = Subscription.make(
   cacheSizeUpdatesStream.pipe(
     Stream.map((tempCacheBytes) =>
       SettingsMessage.CacheMetricsUpdated({ tempCacheBytes }),
+    ),
+  ),
+);
+
+const SettingsGuestProfileSub = Subscription.make(
+  "settings/guestProfile",
+  guestProfileUpdatesStream.pipe(
+    Stream.map((profile) =>
+      SettingsMessage.GuestProfileChanged({ displayName: profile.displayName }),
     ),
   ),
 );
@@ -95,7 +107,12 @@ function formatPatternLabel(pattern: "original" | "ukit" | "date"): string {
 export const SettingsComponent = SettingsDef.make({
   init: initSettings,
   update: updateSettings,
-  subscriptions: () => [SettingsThemeSub, SettingsAuthSub, SettingsCacheSub],
+  subscriptions: () => [
+    SettingsThemeSub,
+    SettingsAuthSub,
+    SettingsCacheSub,
+    SettingsGuestProfileSub,
+  ],
   view: (h, model) => {
     const theme = getTheme(model.themeId);
     const typo = makeTypography(theme);
@@ -109,15 +126,6 @@ export const SettingsComponent = SettingsDef.make({
     const isPurging = h.isRunning(PurgeAllDataCommand);
     const isClearingTemp = h.isRunning(ClearTempCacheCommand);
     const isClearingOutputs = h.isRunning(ClearSavedOutputsCommand);
-    const isAuthBusy =
-      h.isRunning(SignInGoogleCommand) ||
-      h.isRunning(SignInGithubCommand) ||
-      h.isRunning(SignOutCommand);
-
-    const accountSubtitle =
-      model.authUser !== null
-        ? `${model.authUser.provider === "google" ? "Google" : "GitHub"}${model.authUser.email ? ` • ${model.authUser.email}` : ""}`
-        : "Optional sign-in • Tools work offline";
 
     return SafeArea(h)
       .prop("edges", ["top", "left", "right"])
@@ -171,46 +179,43 @@ export const SettingsComponent = SettingsDef.make({
                 gap: 16,
               })
               .children(
-                // 1. ACCOUNT & SYNC
+                // 1. ACCOUNT & PROFILE
                 m3SettingsGroup(
                   h,
-                  { title: "Account & Sync", theme },
-                  m3SettingsRow(h, {
-                    icon: "User",
-                    title:
-                      model.authUser !== null
-                        ? model.authUser.displayName
-                        : "Guest Mode",
-                    subtitle: accountSubtitle,
-                    theme,
-                    rightContent:
-                      model.authUser === null
-                        ? h.view
-                            .style({ flexDirection: "row", gap: 6 })
-                            .children(
-                              m3Chip(h, {
-                                label: "Google",
-                                compact: true,
-                                disabled: isAuthBusy,
-                                theme,
-                                onPress: SettingsMessage.ClickedSignInGoogle(),
-                              }),
-                              m3Chip(h, {
-                                label: "GitHub",
-                                compact: true,
-                                disabled: isAuthBusy,
-                                theme,
-                                onPress: SettingsMessage.ClickedSignInGithub(),
-                              }),
-                            )
-                        : m3Chip(h, {
-                            label: isAuthBusy ? "..." : "Sign Out",
-                            compact: true,
-                            disabled: isAuthBusy,
-                            theme,
-                            onPress: SettingsMessage.ClickedSignOut(),
-                          }),
-                  }),
+                  { title: "Profile & Workspace", theme },
+                  h.view
+                    .style({
+                      minHeight: 64,
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    })
+                    .prop("role", "button")
+                    .prop("accessibilityLabel", "Edit Guest Profile")
+                    .on("press", SettingsMessage.ClickedEditProfile())
+                    .children(
+                      ukitGuestAvatar(h, { size: 42, theme }),
+                      h.view
+                        .style({ flex: 1, gap: 2 })
+                        .children(
+                          h.text
+                            .style({ ...typo.tileLabel })
+                            .prop("numberOfLines", 1)
+                            .children(model.guestDisplayName),
+                          h.text
+                            .style({ ...typo.bodyMuted, fontSize: 12 })
+                            .children("Local Guest Profile • Offline"),
+                        ),
+                      m3Chip(h, {
+                        label: "Edit Profile",
+                        compact: true,
+                        theme,
+                        onPress: SettingsMessage.ClickedEditProfile(),
+                      }),
+                    ),
                   m3SettingsDivider(h, theme),
                   m3SettingsRow(h, {
                     icon: "SlidersHorizontal",
@@ -689,10 +694,36 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                 ),
 
-                // 5. ABOUT
+                // 5. ABOUT & SUPPORT
                 m3SettingsGroup(
                   h,
-                  { title: "About", theme },
+                  { title: "About & Support", theme },
+                  m3SettingsRow(h, {
+                    icon: "Heart",
+                    title: "Support Indie Development",
+                    theme,
+                    rightContent: h.view
+                      .style({ flexDirection: "row", gap: 6 })
+                      .children(
+                        m3Chip(h, {
+                          label: "Trakteer",
+                          compact: true,
+                          theme,
+                          onPress: SettingsMessage.ClickedOpenSupportUrl({
+                            url: TRAKTEER_SUPPORT_URL,
+                          }),
+                        }),
+                        m3Chip(h, {
+                          label: "SociaBuzz",
+                          compact: true,
+                          theme,
+                          onPress: SettingsMessage.ClickedOpenSupportUrl({
+                            url: SOCIABUZZ_SUPPORT_URL,
+                          }),
+                        }),
+                      ),
+                  }),
+                  m3SettingsDivider(h, theme),
                   m3SettingsRow(h, {
                     icon: "Info",
                     title: "uKit Mobile v1.1.0 • 100% On-Device",

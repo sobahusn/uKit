@@ -5,6 +5,7 @@ export type UkitIconName =
   | "LayoutGrid"
   | "List"
   | "ArrowUpDown"
+  | "Heart"
   | "ScanLine"
   | "Camera"
   | "Wand2"

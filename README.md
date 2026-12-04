@@ -11,6 +11,8 @@
 [![Offline First](https://img.shields.io/badge/100%25-Offline-4ADE80?style=flat-square)](#why-ukit)
 [![Expo SDK](https://img.shields.io/badge/Expo_SDK-58%2B-000020?style=flat-square&logo=expo)](#build-from-source)
 [![Material Design 3](https://img.shields.io/badge/Material_Design-3-6750A4?style=flat-square)](#why-ukit)
+[![Trakteer](https://img.shields.io/badge/Support-Trakteer-BE1E2D?style=flat-square)](https://trakteer.id/sobahusn)
+[![SociaBuzz](https://img.shields.io/badge/Support-SociaBuzz-10B981?style=flat-square)](https://sociabuzz.com/sobahusn/tribe)
 [![License](https://img.shields.io/badge/License-MIT-94A3B8?style=flat-square)](#license)
 
 [Download APK](#download--get-started) · [Core Capabilities](#core-capabilities) · [Privacy & Security](#privacy--security) · [Build from Source](#build-from-source)
@@ -98,6 +100,15 @@ bun run test
 bunx eas-cli build --platform android --profile apk
 bunx eas-cli build --platform android --profile production
 ```
+
+---
+
+## Support the Project
+
+uKit Mobile is free, open-source, ad-free, and 100% offline. If uKit saves you time, consider supporting indie development:
+
+- **Trakteer:** [trakteer.id/sobahusn](https://trakteer.id/sobahusn)
+- **SociaBuzz:** [sociabuzz.com/sobahusn/tribe](https://sociabuzz.com/sobahusn/tribe)
 
 ---
 

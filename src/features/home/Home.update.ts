@@ -2,6 +2,7 @@ import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { getCurrentAuthSession } from "../../core/AuthLayer";
 import { getCurrentThemeId } from "../../core/SettingsLayer";
+import { getGuestProfileState } from "../../core/storage/guestProfile";
 import { consumePendingWorkspaceHandoff } from "../../core/WorkspaceHandoff";
 import { getAvailableActions } from "../../utils/mimeDetector";
 import {
@@ -21,6 +22,7 @@ function makeInitialHomeModel(): HomeModelType {
   return {
     themeId: getCurrentThemeId(),
     authUser: getCurrentAuthSession(),
+    guestDisplayName: getGuestProfileState().displayName,
     activeCategory: "ALL",
     defaultQuality: 70,
     defaultPageSize: "A4",
@@ -55,6 +57,9 @@ export const updateHome = HomeDef.update(($, message) =>
     ThemeChanged: ({ themeId }) => $.evolve({ themeId }),
 
     AuthChanged: ({ authUser }) => $.evolve({ authUser }),
+
+    GuestProfileChanged: ({ displayName }) =>
+      $.evolve({ guestDisplayName: displayName }),
 
     SelectedCategory: ({ category }) =>
       $.evolve({ activeCategory: category }),
