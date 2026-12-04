@@ -107,6 +107,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
   FailedSettings: { reason: Schema.String },
   ClickedPurgeAll: {},
   SucceededPurgeAll: { freedBytes: Schema.Number },
+  ClickedReplayWelcome: {},
   DismissedNotice: {},
 });
 export type SettingsMessageType = typeof SettingsMessage.Type;

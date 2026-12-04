@@ -694,9 +694,17 @@ export const SettingsComponent = SettingsDef.make({
                   { title: "About", theme },
                   m3SettingsRow(h, {
                     icon: "Info",
-                    title: "uKit Mobile v1.0.0 • 100% On-Device",
+                    title: "uKit Mobile v1.1.0 • 100% On-Device",
                     valueLabel: "Offline",
                     theme,
+                  }),
+                  m3SettingsDivider(h, theme),
+                  m3SettingsRow(h, {
+                    icon: "Wand2",
+                    title: "Replay Welcome Screen",
+                    showChevron: true,
+                    theme,
+                    onPress: SettingsMessage.ClickedReplayWelcome(),
                   }),
                 ),
               ),

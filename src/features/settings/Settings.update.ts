@@ -1,6 +1,7 @@
 import { Native } from "@effect/ui-native";
 import { Schema } from "effect";
 import { getCurrentAuthSession } from "../../core/AuthLayer";
+import { replayOnboarding } from "../../core/OnboardingStore";
 import {
   DEFAULT_LOCAL_SETTINGS,
   getCurrentThemeId,
@@ -341,6 +342,11 @@ export const updateSettings = SettingsDef.update(($, message) =>
             : "Cache Cleared",
         noticeRevision: $.model.noticeRevision + 1,
       }),
+
+    ClickedReplayWelcome: () => {
+      replayOnboarding();
+      return $.model;
+    },
 
     DismissedNotice: () =>
       $.evolve({ errorMessage: null, noticeMessage: null }),
