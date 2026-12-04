@@ -66,6 +66,16 @@ Built-in cryptographic and visual privacy tools that work completely offline:
 2. Tap the downloaded APK on your Android device (allow _"Install unknown apps"_ if prompted).
 3. Launch **uKit** — enjoy the branded startup transition, explore the 3-slide welcome tour (replayable anytime under **Settings → About**), and start processing files offline right away.
 
+### Security & APK Verification
+
+Because `uKit-Mobile-v1.1.0.apk` is signed and distributed directly via GitHub Releases rather than the Google Play Store, Android's Google Play Protect may show an *"App isn't recognized"* prompt during sideloading. After verifying the APK checksum below, tap **`More details`** → **`Install anyway`**.
+
+```bash
+sha256sum uKit-Mobile-v1.1.0.apk
+```
+
+Compare the output against the `SHA-256` checksum published on the [`v1.1.0` GitHub Release](https://github.com/sobahusn/ukit/releases/tag/v1.1.0) before installing.
+
 ---
 
 ## Build from Source
