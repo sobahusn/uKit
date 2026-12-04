@@ -249,8 +249,9 @@ export const WelcomeScreen = React.memo(function WelcomeScreen({
   onSlideChange,
   onComplete,
 }: WelcomeScreenProps) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const slideWidth = Math.max(300, Math.min(560, windowWidth));
+  const isCompactHeight = windowHeight < 700;
   const scrollX = useSharedValue(activeSlide * slideWidth);
   const currentPageShared = useSharedValue(activeSlide);
 
@@ -381,7 +382,12 @@ export const WelcomeScreen = React.memo(function WelcomeScreen({
       </View>
 
       {/* Indicators + Primary CTA */}
-      <View style={styles.footer}>
+      <View
+        style={[
+          styles.footer,
+          isCompactHeight ? { paddingBottom: 16, gap: 14 } : undefined,
+        ]}
+      >
         <View style={styles.dotsRow}>
           {SLIDES.map((slide, idx) => (
             <SlideDot

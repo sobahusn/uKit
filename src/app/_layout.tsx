@@ -3,8 +3,13 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useSyncExternalStore } from "react";
+import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppLoadingScreen } from "../components/ui/AppLoadingScreen";
 import {
@@ -62,23 +67,42 @@ function ThemedRootShell() {
     <Animated.View style={canvasStyle}>
       <StatusBar style={getThemeStatusBarStyle(theme)} animated />
       {onboarding.bootPhase === "loading" ? (
-        <AppLoadingScreen theme={theme} />
-      ) : onboarding.bootPhase === "welcome" ? (
-        <WelcomeScreen
-          theme={theme}
-          activeSlide={onboarding.activeSlide}
-          onSlideChange={setOnboardingSlide}
-          onComplete={completeOnboarding}
-        />
-      ) : (
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: "transparent" },
-          }}
+        <Animated.View
+          key="boot-loading"
+          exiting={FadeOut.duration(180)}
+          style={styles.stage}
         >
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+          <AppLoadingScreen theme={theme} progress={onboarding.bootProgress} />
+        </Animated.View>
+      ) : onboarding.bootPhase === "welcome" ? (
+        <Animated.View
+          key="boot-welcome"
+          entering={FadeIn.duration(220)}
+          exiting={FadeOut.duration(180)}
+          style={styles.stage}
+        >
+          <WelcomeScreen
+            theme={theme}
+            activeSlide={onboarding.activeSlide}
+            onSlideChange={setOnboardingSlide}
+            onComplete={completeOnboarding}
+          />
+        </Animated.View>
+      ) : (
+        <Animated.View
+          key="boot-ready"
+          entering={FadeIn.duration(200)}
+          style={styles.stage}
+        >
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: "transparent" },
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </Animated.View>
       )}
     </Animated.View>
   );
@@ -96,7 +120,7 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={styles.stage}>
       <SafeAreaProvider>
         <EffectUiProvider>
           <RootNavigator />
@@ -106,3 +130,9 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  stage: {
+    flex: 1,
+  },
+});
