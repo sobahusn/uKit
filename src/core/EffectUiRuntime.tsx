@@ -679,10 +679,12 @@ function ThemedBridgeText({
 function ThemedSafeAreaView({
   style,
   bgToken,
+  edges,
   children,
 }: {
   readonly style: Record<string, unknown>;
   readonly bgToken: ThemeColorToken | null;
+  readonly edges?: readonly ("top" | "right" | "bottom" | "left")[] | undefined;
   readonly children: React.ReactNode;
 }) {
   const animatedTheme = useAnimatedTheme();
@@ -694,7 +696,10 @@ function ThemedSafeAreaView({
   });
 
   return (
-    <AnimatedSafeArea style={[style as ViewStyle, safeStyle]}>
+    <AnimatedSafeArea
+      edges={edges ?? ["top", "right", "bottom", "left"]}
+      style={[style as ViewStyle, safeStyle]}
+    >
       {children}
     </AnimatedSafeArea>
   );
@@ -1853,8 +1858,16 @@ function renderBridgeNode(
             style.backgroundColor,
             prevTheme,
           );
+      const edges = Array.isArray(rest.edges)
+        ? (rest.edges as ("top" | "right" | "bottom" | "left")[])
+        : undefined;
       return (
-        <ThemedSafeAreaView key={node.id} style={style} bgToken={bgToken}>
+        <ThemedSafeAreaView
+          key={node.id}
+          style={style}
+          bgToken={bgToken}
+          edges={edges}
+        >
           {children}
         </ThemedSafeAreaView>
       );

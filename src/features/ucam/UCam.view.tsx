@@ -75,6 +75,7 @@ export const UCamComponent = UCamDef.make({
       model.saveDirectoryLabel ?? DEFAULT_SAVE_DIRECTORY_LABEL;
 
     return SafeArea(h)
+      .prop("edges", ["top", "left", "right"])
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
       .children(
         h.view

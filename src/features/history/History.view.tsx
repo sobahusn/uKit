@@ -459,6 +459,7 @@ export const HistoryComponent = HistoryDef.make({
           : "Delete File?";
 
     return SafeArea(h)
+      .prop("edges", ["top", "left", "right"])
       .style({ flex: 1, backgroundColor: theme.colors.bg.canvas })
       .children(
         h.view
