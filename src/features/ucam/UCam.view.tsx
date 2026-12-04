@@ -7,7 +7,6 @@ import {
   m3Chip,
   m3ErrorBanner,
   m3ProgressBar,
-  m3StatusToastPill,
   ukitIcon,
   ukitImage,
 } from "../../components/ui";
@@ -810,16 +809,6 @@ export const UCamComponent = UCamDef.make({
                           ),
                       ),
               ),
-
-            m3StatusToastPill(h, {
-              revision: model.noticeRevision,
-              label: model.noticeMessage,
-              placement: "top-overlay",
-              icon: "CheckCircle2",
-              durationMs: 1100,
-              topOffset: 10,
-              theme,
-            }),
           ),
       );
   },

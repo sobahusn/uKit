@@ -13,7 +13,6 @@ import {
   m3ImageCropper,
   m3PreviewViewer,
   m3QualityControl,
-  m3StatusToastPill,
   ukitIcon,
   ukitImage,
 } from "../../components/ui";
@@ -2492,17 +2491,6 @@ export const WorkspaceComponent = WorkspaceDef.make({
                     }),
                   )
               : null,
-
-            // Top-anchored smooth status toast pill (auto-dismisses after 1.1s)
-            m3StatusToastPill(h, {
-              revision: model.statusRevision,
-              label: model.statusNotice,
-              placement: "top-overlay",
-              icon: "CheckCircle2",
-              durationMs: 1100,
-              topOffset: 10,
-              theme,
-            }),
 
             // Full-Screen Pinch-to-Zoom PDF & Image Preview Overlay
             renderPreviewViewerModal(h, model, theme),

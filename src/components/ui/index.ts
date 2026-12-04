@@ -16,8 +16,6 @@ export {
   m3Collapsible,
   m3ImageCropper,
   m3PreviewViewer,
-  m3SavedStatusPill,
-  m3StatusToastPill,
 } from "./AnimatedPrimitives";
 export {
   type ButtonVariant,

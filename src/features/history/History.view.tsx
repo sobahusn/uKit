@@ -6,7 +6,6 @@ import {
   m3Button,
   m3Card,
   m3ErrorBanner,
-  m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
 import { historyEntriesUpdatesStream } from "../../core/HistoryLayer";
@@ -404,16 +403,6 @@ export const HistoryComponent = HistoryDef.make({
                         }),
                       ),
               ),
-
-            m3StatusToastPill(h, {
-              revision: model.noticeRevision,
-              label: model.noticeMessage,
-              placement: "top-overlay",
-              icon: "Trash2",
-              durationMs: 1100,
-              topOffset: 10,
-              theme,
-            }),
           ),
       );
   },

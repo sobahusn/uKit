@@ -115,11 +115,6 @@ import type { UkitIconName } from "../components/ui/Icon";
 import { InteractiveImageCropperHost } from "../components/ui/InteractiveImageCropper";
 import { PreviewViewerModalHost } from "../components/ui/PreviewViewerModal";
 import type { SortableFileItem } from "../components/ui/SortableList";
-import {
-  type StatusToastPillIcon,
-  type StatusToastPillPlacement,
-  StatusToastPillHost,
-} from "../components/ui/StatusToastPill";
 import { FeatureCarouselHost } from "../features/home/components/FeatureCarousel";
 import type { PdfAnnotation } from "../core/pdf/annotatePdf";
 import type { RedactionBox } from "../core/pdf/ghostRedact";
@@ -1588,44 +1583,6 @@ function renderBridgeNode(
             toggleSelectHandler && dispatch
               ? () => dispatch("toggleSelect", toggleSelectHandler, {})
               : undefined
-          }
-        />
-      );
-    }
-
-    case "ukit-status-pill": {
-      const placement: StatusToastPillPlacement =
-        rest.placement === "inline" ? "inline" : "top-overlay";
-      const icon: StatusToastPillIcon =
-        rest.icon === "CheckCircle2" ||
-        rest.icon === "Trash2" ||
-        rest.icon === "Copy"
-          ? rest.icon
-          : "Check";
-      return (
-        <StatusToastPillHost
-          key={node.id}
-          revision={typeof rest.revision === "number" ? rest.revision : 0}
-          isActive={Boolean(rest.isActive)}
-          label={typeof rest.label === "string" ? rest.label : null}
-          placement={placement}
-          icon={icon}
-          durationMs={
-            typeof rest.durationMs === "number" ? rest.durationMs : 1100
-          }
-          topOffset={typeof rest.topOffset === "number" ? rest.topOffset : 10}
-          backgroundColor={
-            typeof rest.backgroundColor === "string"
-              ? rest.backgroundColor
-              : "rgba(74, 222, 128, 0.14)"
-          }
-          foregroundColor={
-            typeof rest.foregroundColor === "string"
-              ? rest.foregroundColor
-              : "#4ADE80"
-          }
-          borderColor={
-            typeof rest.borderColor === "string" ? rest.borderColor : undefined
           }
         />
       );

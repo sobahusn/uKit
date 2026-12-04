@@ -7,12 +7,10 @@ import {
   m3Chip,
   m3Collapsible,
   m3ErrorBanner,
-  m3SavedStatusPill,
   m3SettingsDivider,
   m3SettingsGroup,
   m3SettingsInlineOptions,
   m3SettingsRow,
-  m3StatusToastPill,
   ukitIcon,
 } from "../../components/ui";
 import { authChangesStream } from "../../core/AuthLayer";
@@ -126,14 +124,14 @@ export const SettingsComponent = SettingsDef.make({
                     h.text.style({ ...typo.screenTitle }).children("Settings"),
                     h.text
                       .style({ ...typo.monoMeta, fontSize: 11 })
-                      .children(isLoading ? "Syncing..." : "Auto-save enabled"),
+                      .children(
+                        isLoading
+                          ? "Syncing..."
+                          : isSaving
+                            ? "Saving..."
+                            : "Auto-save enabled",
+                      ),
                   ),
-                m3SavedStatusPill(h, {
-                  savedRevision: model.savedRevision,
-                  isSaving,
-                  label: isSaving ? "Saving..." : "Saved",
-                  theme,
-                }),
               ),
 
             // Dismissible Error Banner
@@ -612,16 +610,6 @@ export const SettingsComponent = SettingsDef.make({
                   }),
                 ),
               ),
-
-            m3StatusToastPill(h, {
-              revision: model.noticeRevision,
-              label: model.noticeMessage,
-              placement: "top-overlay",
-              icon: "CheckCircle2",
-              durationMs: 1100,
-              topOffset: 10,
-              theme,
-            }),
           ),
       );
   },
