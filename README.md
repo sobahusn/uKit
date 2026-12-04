@@ -26,7 +26,7 @@ Most mobile file utilities force a frustrating trade-off: upload your sensitive 
 **uKit** is built for people who want desktop-grade document power in their pocket without ever leaving their device.
 
 - **Air-Gapped Local Execution:** Every PDF render, compression pass, pixel-level redaction burn, SHA-256 cryptographic seal, and image optimization runs locally on your device's CPU and GPU. Zero servers, zero telemetry, zero internet required.
-- **60fps Tactile Craft:** Powered by native-thread `react-native-reanimated` v4 physics, instant 1-frame switching across **5 curated Material Design 3 themes** (*Charcoal*, *Material Light*, *AMOLED Obsidian*, *Nordic Slate*, *Sage Forest*), and a non-blocking floating circular conversion pill so you can browse freely while jobs run.
+- **60fps Tactile Craft:** Powered by native-thread `react-native-reanimated` v4 physics, instant 1-frame switching across **5 curated Material Design 3 themes** (_Charcoal_, _Material Light_, _AMOLED Obsidian_, _Nordic Slate_, _Sage Forest_), and a non-blocking floating circular conversion pill so you can browse freely while jobs run.
 - **Instant `Downloads/ukit` Workflow:** Processed outputs export straight to your device's `Downloads/ukit` folder with one tap, tracked in a redesigned **History** tab featuring **List & Grid views**, **4-way sorting**, **Multi-Select**, and a theme-matched **Yes / Cancel** confirmation dialog.
 
 ---
@@ -34,7 +34,9 @@ Most mobile file utilities force a frustrating trade-off: upload your sensitive 
 ## Core Capabilities
 
 ### PDF Studio
+
 A complete, tactile PDF workbench designed for touch:
+
 - **Organize PDF:** Reorder pages effortlessly with 60fps long-press drag-and-drop, switch between Full-Screen 2-column and Minimized 3-column preview grids, scrub large documents with the interactive Fast-Scrollbar, or tap any page to inspect it in a pinch-to-zoom lightbox.
 - **Merge & Split:** Combine multi-PDF queues in exact order, or extract custom page ranges and visual selections.
 - **Edit & Annotate:** Add text boxes, highlights, freehand strokes, geometric shapes, and image stamps directly onto PDF pages.
@@ -42,11 +44,14 @@ A complete, tactile PDF workbench designed for touch:
 - **3-Tier Compression:** Shrink file sizes with **Light**, **Recommended**, or **Extreme** presets combining structural `pdf-lib` object-stream optimization with adaptive page re-sampling and automatic temporary-buffer cleanup.
 
 ### Privacy & Security
+
 Built-in cryptographic and visual privacy tools that work completely offline:
+
 - **GhostRedact:** Draws irreversible black-bar redactions burned directly into page pixels so hidden text can never be selected or recovered, paired with deep EXIF/XMP/Info metadata purging and an instant audit report.
 - **ProofSeal:** Stamps PDFs with an offline SHA-256 tamper-evident seal and verifies document integrity locally in seconds.
 
 ### UCam Scanner, Images & Archives
+
 - **UCam Document Scanner:** Capture multi-page physical documents via camera or photo library with **Original**, **Document Contrast**, **Monochrome**, and **Magic Color** enhancement presets plus A4/full auto-cropping.
 - **Smart Image Optimizer:** Batch-compress JPG, PNG, and WebP files with live byte-savings readouts, convert formats, strip EXIF metadata, and crop with rule-of-thirds aspect guides (`1:1`, `4:3`, `16:9`, Free).
 - **ZIP & Markdown Tools:** Inspect or extract ZIP archives safely (with zip-slip protection), bundle files into new ZIPs, generate offline QR code PNGs, and render Markdown documents cleanly to PDF or HTML.
@@ -56,8 +61,9 @@ Built-in cryptographic and visual privacy tools that work completely offline:
 ## Download & Get Started
 
 ### Install on Android (`v1.1.0`)
+
 1. Open the [**GitHub Releases (`v1.1.0`)**](https://github.com/sobahusn/ukit/releases/tag/v1.1.0) page and download **`uKit-Mobile-v1.1.0.apk`**.
-2. Tap the downloaded APK on your Android device (allow *"Install unknown apps"* if prompted).
+2. Tap the downloaded APK on your Android device (allow _"Install unknown apps"_ if prompted).
 3. Launch **uKit** — enjoy the branded startup transition, explore the 3-slide welcome tour (replayable anytime under **Settings → About**), and start processing files offline right away.
 
 ---
